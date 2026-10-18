@@ -1,0 +1,21 @@
+# Secrets and personal configuration
+.env
+.env.*
+!.env.example
+CLAUDE.local.md
+.claude/settings.local.json
+.DS_Store
+
+# Python & tooling
+__pycache__/
+.pytest_cache/
+.venv/
+*.pyc
+
+# Node
+node_modules/
+dist/
+
+# Artifacts
+*.log
+coverage/

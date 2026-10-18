@@ -1,0 +1,32 @@
+# 标准开发环境（需要本机 Docker）。
+# 说明：本仓库当前开发机未安装 Docker，开发与测试使用远程 PostgreSQL；
+# 有 Docker 的环境执行 `docker compose up -d` 即可启动 db/redis。
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-hssm}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hssm-dev}
+      POSTGRES_DB: ${POSTGRES_DB:-hssm_dev}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-hssm}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:

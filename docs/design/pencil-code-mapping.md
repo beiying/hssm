@@ -1,0 +1,62 @@
+# Pencil 原型 → 前端代码映射（hssm-v1.pen）
+
+- 设计源：`docs/design/hssm-v1.pen`（pen.dev，读取方式：Pencil MCP `execute` + `Get`/`GetVariables`）
+- 本轮覆盖：P01 登录、P02 Dashboard、P03 客户列表、P04 客户详情（G0/G1 范围页面）
+- 未覆盖：P05～P11（对应 G2+ 关卡，实现时先读对应 Frame）
+- 技术约束：Vue 3 + TS + Element Plus；未引入新 UI 框架
+
+## 设计变量 → CSS Token
+
+来源 `.pen` `GetVariables()`，落地于 `frontend/src/styles/tokens.css`（`:root`）：
+
+| .pen 变量 | 值 | CSS Token |
+|---|---|---|
+| primary / primary-hover / primary-tint | #0DB5A7 / #07998D / #E6F7F5 | --hssm-primary(-hover/-tint) |
+| bg / surface / surface-alt | #F5F7FA / #FFFFFF / #F8FAFC | --hssm-bg / surface(-alt) |
+| border / border-strong | #E5EAF0 / #D4DCE5 | --hssm-border(-strong) |
+| text-primary / secondary / muted | #171C24 / #758394 / #9AA6B6 | --hssm-text-* |
+| state-stable / subhealth / risk / imbalance / unassessed（各含 -tint） | 四态+未评估 | --hssm-state-* |
+| font-body / font-num | Noto Sans SC / Inter | --hssm-font-body / num |
+| radius-sm / radius-card / radius-btn | 6 / 14 / 9 | --hssm-radius-* |
+| sidebar-w / header-h | 240 / 68 | --hssm-sidebar-w / header-h |
+
+Element Plus 主色经 `--el-color-primary*` 映射到上述 Token；字体经 index.html 引入 Google Fonts（Noto Sans SC + Inter，含系统回退）。
+
+## Frame → 代码文件
+
+| .pen Frame / 组件 | 代码 |
+|---|---|
+| P01 登录 (xjKqg) | `frontend/src/views/LoginView.vue`（620/820 分栏、渐变品牌区、400px 表单卡） |
+| P02 Dashboard 工作台 (Akmu8) | `frontend/src/views/DashboardView.vue`（新增页面，路由 `/`） |
+| P03 客户列表 (I9nqFG) | `frontend/src/views/CustomersView.vue`（9 列表格、脱敏、客户端分页） |
+| P04 客户详情 (i3REr) | `frontend/src/views/CustomerDetailView.vue`（信息卡 + 案例表 + 右栏） |
+| AppSidebar (LflTG) | `frontend/src/components/AppSidebar.vue`（17 项导航，G2+ 项禁用+提示） |
+| AppHeader (p49zX) | `frontend/src/components/AppHeader.vue`（标题/chip 由 usePageContext 提供） |
+| PageHeader (g9k2JJ) | `frontend/src/components/PageHeader.vue` |
+| MetricCard (z8ELI，含 DemoTag 示例标) | `frontend/src/components/MetricCard.vue` |
+| StatusBadge (rJLSZ，点+文字) | `frontend/src/components/StatusBadge.vue` |
+| EmptyState (W7imd) | `frontend/src/components/EmptyState.vue` |
+| ModalDialog (R17EYb) | 沿用 ElDialog + tokens.css 全局样式（r14、按钮 r9） |
+| DataTable / SearchFilterBar / ChartCard 等 | 未单独建组件：表格与筛选栏样式内聚在对应页面（G1 仅 2 处使用，避免过度抽象）；G2+ 复用≥3 处时再抽出 |
+
+## 诚实性规则（要求 7/8 的落地）
+
+- **真实数据**：我的客户数/本周新增（customers API）、最近客户表（customers+cases API）、客户详情全部字段、客户列表全部列
+- **显式示例**（保持 .pen 的 DemoTag/（示例）标注）：待处理报告 12、待 OCR 校验 7、待审核 3、环形图、柱状图、AI 任务状态、待处理任务卡、Dashboard 问候副标题——页底注释明示真实/示例边界
+- **待实现交互**（点击提示，不伪装）：上传报告（P02/P04）、侧栏 G2+ 全部导航项、个人中心、通知中心、AI 任务列表链接、进入分析、状态/创建时间筛选（后端仅支持 search）、健康档案
+- **空态即真相**：P04 上传报告记录显示"暂无上传记录（待 G2）"而非 .pen 中的示例文件行（.pen 示例行属 G2 流程演示，渲染成真会违反要求 7）
+
+## 与原型的已知差异
+
+1. P03/P04 内嵌的"表格状态规范展示区（StatesGallery）"是设计规范画板，不随页面渲染；空态/加载态以 EmptyState/v-loading 实际生效
+2. P01 的"登录中…（加载状态示意）"行映射为登录按钮 loading 态，未保留静态示意行
+3. 图标库用 @element-plus/icons-vue 替代 .pen 的 lucide 系图标（保持技术栈），个别图形语义近似
+4. 联系方式按 .pen 口径前端脱敏显示（138****6721）；后端仍返回完整值（G1 API 未改）
+5. 分页为前端分页（每页 10 条，真实切片）；服务端分页 API 待开发
+6. `frontend/src/assets/hero.png` 现有文件未在 .pen 任何 Frame 中被引用，本轮未使用，待确认去留
+7. 响应式：<900px 隐藏侧栏与品牌区（.pen 仅定义 1440 桌面版）；移动端布局未在原型范围
+
+## 维护约定
+
+- 改设计先改 `.pen`，再同步 tokens.css 与对应组件；变量名保持一一对应
+- 新页面开工前：`Get("<Frame id>", visitor, {resolveVariables:true, resolveInstances:true})` 读取结构与覆盖，按上表文件落位

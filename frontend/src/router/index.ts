@@ -1,0 +1,47 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    {
+      path: '/login',
+      component: () => import('@/views/LoginView.vue'),
+      meta: { public: true },
+    },
+    {
+      path: '/',
+      component: () => import('@/layouts/MainLayout.vue'),
+      children: [
+        {
+          path: '',
+          component: () => import('@/views/DashboardView.vue'),
+          meta: { title: '工作台', context: '医生工作台 / 今日概览' },
+        },
+        {
+          path: 'customers',
+          component: () => import('@/views/CustomersView.vue'),
+          meta: { title: '客户列表', context: '我的工作区' },
+        },
+        {
+          path: 'customers/:id',
+          component: () => import('@/views/CustomerDetailView.vue'),
+          meta: { title: '客户详情', context: '' },
+        },
+      ],
+    },
+    { path: '/:pathMatch(.*)*', redirect: '/' },
+  ],
+})
+
+router.beforeEach((to) => {
+  const auth = useAuthStore()
+  if (!to.meta.public && !auth.token) {
+    return { path: '/login', query: { redirect: to.fullPath } }
+  }
+  if (to.path === '/login' && auth.token) {
+    return { path: '/' }
+  }
+})
+
+export default router

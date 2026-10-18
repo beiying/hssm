@@ -1,0 +1,7 @@
+---
+description: HSSM 前端 Vue 3、TypeScript、医生工作台规范
+globs: frontend/**
+alwaysApply: false
+---
+前端使用 Vue 3、TypeScript strict、Composition API、<script setup lang="ts">、Vite、Element Plus。API 统一封装，页面与业务组件分离；全局状态按需使用 Pinia。
+医生端导航按客户数据、AI 辅助分析、结构化干预、报告四组；八大系统状态使用文字+颜色，避免消费级花哨动画。前端不得绕开后端医学规则或审核门禁保存正式结论。

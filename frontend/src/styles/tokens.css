@@ -1,0 +1,59 @@
+/**
+ * HSSM 设计 Token —— 与 Pencil 设计变量一一对应
+ * 来源：docs/design/hssm-v1.pen（GetVariables）
+ * 变更设计变量时须同步更新本文件（见 docs/design/pencil-code-mapping.md）
+ */
+:root {
+  /* 品牌色 */
+  --hssm-primary: #0db5a7;
+  --hssm-primary-hover: #07998d;
+  --hssm-primary-tint: #e6f7f5;
+
+  /* 背景 / 表面 / 边框 */
+  --hssm-bg: #f5f7fa;
+  --hssm-surface: #ffffff;
+  --hssm-surface-alt: #f8fafc;
+  --hssm-border: #e5eaf0;
+  --hssm-border-strong: #d4dce5;
+
+  /* 文字 */
+  --hssm-text-primary: #171c24;
+  --hssm-text-secondary: #758394;
+  --hssm-text-muted: #9aa6b6;
+
+  /* 医学四态（颜色 + 文字双表达，见 Master-Prompt 十二） */
+  --hssm-state-stable: #22a95e;
+  --hssm-state-stable-tint: #e8f7ee;
+  --hssm-state-subhealth: #e8a23b;
+  --hssm-state-subhealth-tint: #fcf4e4;
+  --hssm-state-risk: #f97316;
+  --hssm-state-risk-tint: #fef0e6;
+  --hssm-state-imbalance: #e5484d;
+  --hssm-state-imbalance-tint: #fdebec;
+  --hssm-state-unassessed: #98a4b3;
+  --hssm-state-unassessed-tint: #f1f4f8;
+
+  /* 字体 */
+  --hssm-font-body: 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', sans-serif;
+  --hssm-font-num: 'Inter', 'Noto Sans SC', sans-serif;
+
+  /* 圆角 */
+  --hssm-radius-sm: 6px;
+  --hssm-radius-card: 14px;
+  --hssm-radius-btn: 9px;
+
+  /* 布局尺寸 */
+  --hssm-sidebar-w: 240px;
+  --hssm-header-h: 68px;
+
+  /* Element Plus 主色映射到 HSSM Token */
+  --el-color-primary: var(--hssm-primary);
+  --el-color-primary-dark-2: var(--hssm-primary-hover);
+  --el-color-primary-light-3: #4cc6ba;
+  --el-color-primary-light-5: #86dad1;
+  --el-color-primary-light-7: #bfede8;
+  --el-color-primary-light-8: #d9f4f0;
+  --el-color-primary-light-9: var(--hssm-primary-tint);
+  --el-border-radius-base: var(--hssm-radius-sm);
+}

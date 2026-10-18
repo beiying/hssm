@@ -1,0 +1,504 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import { Plus, Upload } from '@element-plus/icons-vue'
+import { getCustomer } from '@/api/customers'
+import { createCase, listCases } from '@/api/cases'
+import EmptyState from '@/components/EmptyState.vue'
+import PageHeader from '@/components/PageHeader.vue'
+import StatusBadge from '@/components/StatusBadge.vue'
+import { usePageContext } from '@/composables/usePageContext'
+import { GENDER_LABELS, type AnalysisCase, type Customer, type Gender } from '@/types/api'
+
+const route = useRoute()
+const router = useRouter()
+const customerId = Number(route.params.id)
+const { setContext } = usePageContext()
+
+const customer = ref<Customer | null>(null)
+const cases = ref<AnalysisCase[]>([])
+const loading = ref(false)
+const loadError = ref(false)
+
+const dialogVisible = ref(false)
+const creating = ref(false)
+const formRef = ref<FormInstance>()
+const today = new Date().toISOString().slice(0, 10)
+const form = ref({ name: '', case_date: today as string, notes: '' })
+
+const rules: FormRules = {
+  name: [
+    { required: true, message: '请输入案例名称', trigger: 'blur' },
+    { max: 200, message: '名称不超过 200 字', trigger: 'blur' },
+  ],
+}
+
+const genderAgeTag = computed(() => {
+  if (!customer.value) return ''
+  const gender = customer.value.gender
+    ? GENDER_LABELS[customer.value.gender as Gender]
+    : '性别未填'
+  const years = ageOf(customer.value.birth_date)
+  return years === null ? gender : `${gender} · ${years} 岁`
+})
+
+const latestCaseId = computed(() => cases.value[0]?.id ?? null)
+
+async function loadAll(): Promise<void> {
+  loading.value = true
+  loadError.value = false
+  try {
+    customer.value = await getCustomer(customerId)
+    setContext(`客户列表 / ${customer.value.name}`)
+    const result = await listCases(customerId)
+    cases.value = result.items
+  } catch {
+    loadError.value = true
+    setContext('客户列表')
+  } finally {
+    loading.value = false
+  }
+}
+
+function ageOf(birthDate: string | null): number | null {
+  if (!birthDate) return null
+  const birth = new Date(birthDate)
+  if (Number.isNaN(birth.getTime())) return null
+  const now = new Date()
+  let years = now.getFullYear() - birth.getFullYear()
+  const beforeBirthday =
+    now.getMonth() < birth.getMonth() ||
+    (now.getMonth() === birth.getMonth() && now.getDate() < birth.getDate())
+  if (beforeBirthday) years -= 1
+  return years >= 0 && years < 150 ? years : null
+}
+
+function maskPhone(phone: string | null): string {
+  if (!phone) return '—'
+  if (phone.length < 7) return phone
+  return `${phone.slice(0, 3)}****${phone.slice(-4)}`
+}
+
+function formatDateTime(value: string | null): string {
+  return value ? value.slice(0, 16).replace('T', ' ') : '—'
+}
+
+function formatDate(value: string | null): string {
+  return value ? value.slice(0, 10) : '—'
+}
+
+function openCreateDialog(): void {
+  form.value = { name: '', case_date: today, notes: '' }
+  dialogVisible.value = true
+}
+
+async function handleCreateCase(): Promise<void> {
+  const valid = await formRef.value?.validate().catch(() => false)
+  if (!valid) return
+  creating.value = true
+  try {
+    await createCase({
+      customer_id: customerId,
+      name: form.value.name.trim(),
+      case_date: form.value.case_date,
+      notes: form.value.notes.trim() || null,
+    })
+    ElMessage.success('分析案例创建成功')
+    dialogVisible.value = false
+    await loadAll()
+  } catch {
+    // 错误提示由 http 拦截器统一处理
+  } finally {
+    creating.value = false
+  }
+}
+
+function backToList(): void {
+  void router.push('/customers')
+}
+
+function pendingFeature(name: string): void {
+  ElMessage.info(`「${name}」待后续关卡实现（G2+）`)
+}
+
+onMounted(() => {
+  void loadAll()
+})
+</script>
+
+<template>
+  <div v-loading="loading" class="detail-page">
+    <el-alert
+      v-if="loadError"
+      title="客户不存在或无权访问"
+      type="warning"
+      :closable="false"
+      show-icon
+    >
+      <el-button link type="primary" @click="backToList">返回客户列表</el-button>
+    </el-alert>
+
+    <template v-if="customer && !loadError">
+      <PageHeader
+        title="客户详情"
+        subtitle="客户档案 · 分析案例 · 报告记录（数据范围：本人创建）"
+      >
+        <template #actions>
+          <el-button size="large" @click="pendingFeature('上传报告')">
+            <el-icon class="btn-icon"><Upload /></el-icon>上传报告
+          </el-button>
+          <el-button type="primary" size="large" @click="openCreateDialog">
+            <el-icon class="btn-icon"><Plus /></el-icon>新建分析案例
+          </el-button>
+        </template>
+      </PageHeader>
+
+      <div class="hssm-card info-card">
+        <div class="avatar">{{ customer.name.charAt(0) }}</div>
+        <div class="main">
+          <div class="name">{{ customer.name }}</div>
+          <div class="tags">
+            <span class="tag">{{ genderAgeTag }}</span>
+            <span v-if="customer.notes" class="tag">{{ customer.notes }}</span>
+          </div>
+        </div>
+        <div class="v-div" />
+        <div class="kv-grid">
+          <div class="kv">
+            <span class="k">联系方式</span>
+            <span class="v num">{{ maskPhone(customer.phone) }}</span>
+          </div>
+          <div class="kv">
+            <span class="k">出生日期</span>
+            <span class="v num">{{ formatDate(customer.birth_date) }}</span>
+          </div>
+          <div class="kv">
+            <span class="k">案例数</span>
+            <span class="v num">{{ customer.case_count }}</span>
+          </div>
+          <div class="kv">
+            <span class="k">创建时间</span>
+            <span class="v num">{{ formatDateTime(customer.created_at) }}</span>
+          </div>
+          <div class="kv">
+            <span class="k">最近活动</span>
+            <span class="v num">{{ formatDateTime(customer.updated_at) }}</span>
+          </div>
+          <div class="kv">
+            <span class="k">健康档案</span>
+            <a class="a-link" @click="pendingFeature('健康档案')">待完善</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="split">
+        <div class="hssm-card case-card">
+          <div class="table-head">
+            <span class="th grow">案例名称</span><span class="th w-date">案例日期</span>
+            <span class="th w-status">状态</span><span class="th w-note">备注</span>
+            <span class="th w-op">操作</span>
+          </div>
+          <div
+            v-for="c in cases"
+            :key="c.id"
+            class="table-row"
+            :class="{ current: c.id === latestCaseId }"
+          >
+            <span class="td name grow">{{ c.name }}</span>
+            <span class="td num w-date">{{ c.case_date }}</span>
+            <span class="td w-status">
+              <span v-if="c.id === latestCaseId" class="current-tag">已创建 · 当前</span>
+              <StatusBadge v-else state="unassessed" label="已创建" />
+            </span>
+            <span class="td w-note">{{ c.notes ?? '—' }}</span>
+            <span class="td w-op">
+              <a class="a-link" @click="pendingFeature('进入分析')">进入分析</a>
+            </span>
+          </div>
+          <EmptyState
+            v-if="cases.length === 0"
+            title="暂无分析案例"
+            desc="点击右上角「新建分析案例」创建第一个案例"
+          />
+          <p class="table-note">
+            进入案例后执行：报告上传 → OCR 校验 → 分析（G1 已实现案例
+            CRUD，状态流转自 G2 起）
+          </p>
+        </div>
+
+        <div class="right-col">
+          <div class="hssm-card file-card">
+            <div class="card-title">上传报告记录</div>
+            <EmptyState
+              title="暂无上传记录"
+              desc="报告上传功能待 G2 实现，届时在此展示文件与 OCR 状态"
+            />
+            <a class="a-link" @click="pendingFeature('报告上传')">前往报告上传 →</a>
+          </div>
+
+          <div class="hssm-card health-card">
+            <div class="card-title">健康档案</div>
+            <p class="health-desc">
+              健康问卷与既往病史等档案字段待正式问卷 V1
+              交付（依赖 D03）后开发；当前仅保留基础信息。
+            </p>
+          </div>
+        </div>
+      </div>
+    </template>
+  </div>
+
+  <el-dialog v-model="dialogVisible" title="新建分析案例" width="480px">
+    <el-form ref="formRef" :model="form" :rules="rules" label-position="top" hide-required-asterisk>
+      <el-form-item label="案例名称" prop="name">
+        <el-input v-model="form.name" maxlength="200" placeholder="例如：2026 年度体检分析" />
+      </el-form-item>
+      <el-form-item label="案例日期">
+        <el-date-picker v-model="form.case_date" type="date" value-format="YYYY-MM-DD" />
+      </el-form-item>
+      <el-form-item label="备注">
+        <el-input v-model="form.notes" type="textarea" :rows="2" placeholder="可不填" />
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button @click="dialogVisible = false">取消</el-button>
+      <el-button type="primary" :loading="creating" @click="handleCreateCase">创建</el-button>
+    </template>
+  </el-dialog>
+</template>
+
+<style scoped>
+.detail-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 320px;
+}
+
+.btn-icon {
+  margin-right: 6px;
+}
+
+.card-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--hssm-text-primary);
+  margin-bottom: 12px;
+}
+
+.info-card {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 20px;
+}
+
+.avatar {
+  width: 64px;
+  height: 64px;
+  border-radius: 32px;
+  background: var(--hssm-primary-tint);
+  color: var(--hssm-primary);
+  font-size: 24px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 160px;
+}
+
+.name {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--hssm-text-primary);
+}
+
+.tags {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tag {
+  background: var(--hssm-surface-alt);
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 11px;
+  color: var(--hssm-text-secondary);
+}
+
+.v-div {
+  width: 1px;
+  align-self: stretch;
+  background: var(--hssm-border);
+  flex-shrink: 0;
+}
+
+.kv-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(140px, 1fr));
+  gap: 10px 16px;
+}
+
+.kv {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.kv .k {
+  font-size: 11px;
+  color: var(--hssm-text-muted);
+}
+
+.kv .v {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--hssm-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.split {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.case-card {
+  flex: 1;
+  min-width: 560px;
+  overflow-x: auto;
+}
+
+.table-head,
+.table-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 640px;
+  padding: 0 16px;
+}
+
+.table-head {
+  height: 36px;
+  background: var(--hssm-surface-alt);
+}
+
+.th {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--hssm-text-muted);
+  flex-shrink: 0;
+}
+
+.th.grow,
+.td.grow {
+  flex: 1;
+  min-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.w-date { width: 96px; }
+.w-status { width: 120px; }
+.w-note { width: 110px; }
+.w-op { width: 64px; }
+
+.table-row {
+  height: 43px;
+  border-top: 1px solid var(--hssm-border);
+}
+
+.table-row.current {
+  background: var(--hssm-primary-tint);
+}
+
+.current-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--hssm-primary-tint);
+  color: var(--hssm-primary);
+  font-size: 11px;
+  line-height: 15px;
+  white-space: nowrap;
+}
+
+.td {
+  font-size: 12px;
+  color: var(--hssm-text-secondary);
+  flex-shrink: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.td.name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--hssm-text-primary);
+}
+
+.table-note {
+  margin: 0;
+  padding: 10px 16px 0;
+  border-top: 1px solid var(--hssm-border);
+  font-size: 11px;
+  color: var(--hssm-text-muted);
+}
+
+.right-col {
+  width: 380px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex-shrink: 0;
+}
+
+.file-card {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+}
+
+.file-card .a-link {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+
+.health-card {
+  padding: 16px;
+}
+
+.health-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--hssm-text-secondary);
+}
+
+@media (max-width: 1100px) {
+  .right-col {
+    width: 100%;
+  }
+
+  .case-card {
+    min-width: 0;
+  }
+}
+</style>

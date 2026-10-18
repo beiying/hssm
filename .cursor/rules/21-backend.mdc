@@ -1,0 +1,8 @@
+---
+description: HSSM 后端 FastAPI、ORM、审计和测试规则
+globs: backend/**
+alwaysApply: false
+---
+后端 Python 3.12+、FastAPI、Pydantic v2、SQLAlchemy 2.x、Alembic；API 为 /api/v1，明确 type hints，服务和路由职责分离。
+业务数据有访问范围校验；记录必要操作审计；保留版本与医学追溯。文件存对象存储而非数据库 Base64。
+每次更改实际运行相关 pytest 和 migration；未执行写未验证。不要引入非必要分布式服务。

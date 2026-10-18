@@ -1,0 +1,9 @@
+---
+description: HSSM 项目持久执行规则、单人开发与中文交付
+alwaysApply: true
+---
+# 项目总则
+本仓库根 `AGENTS.md` 是统一执行规范。先读当前任务卡和 `docs/workflow/current-status.md`，再检查现有代码及测试。
+一次仅交付一个可验证的能力切片；先简短计划、后动手、实测、记录并停止。不依赖 WBS，不自动切换下一关。
+遵守 Master Prompt 的 Vue 3/FastAPI/模块化单体技术栈，禁止为了演示而添加 V1 非范围功能。
+回答与交接记录使用中文；测试未执行必须标注“未验证”。

@@ -1,0 +1,42 @@
+"""业务层审计写入。G1 覆盖：登录(成功/失败)、查看敏感数据、创建客户/案例。"""
+from typing import Any
+
+from fastapi import Request
+from sqlalchemy.orm import Session
+
+from app.models.audit_log import AuditLog
+
+# PRD 16 章：审计事件至少含 login / view_sensitive_data 等；G1 先落地其中一部分
+EVENT_LOGIN = "login"
+EVENT_LOGIN_FAILURE = "login_failure"
+EVENT_VIEW_SENSITIVE_DATA = "view_sensitive_data"
+EVENT_CUSTOMER_CREATED = "customer_created"
+EVENT_CASE_CREATED = "case_created"
+
+
+def _client_ip(request: Request | None) -> str | None:
+    if request is None or request.client is None:
+        return None
+    return request.client.host
+
+
+def record(
+    db: Session,
+    event_type: str,
+    user_id: int | None = None,
+    entity_type: str | None = None,
+    entity_id: str | int | None = None,
+    meta: dict[str, Any] | None = None,
+    request: Request | None = None,
+) -> None:
+    db.add(
+        AuditLog(
+            event_type=event_type,
+            user_id=user_id,
+            entity_type=entity_type,
+            entity_id=str(entity_id) if entity_id is not None else None,
+            ip=_client_ip(request),
+            meta=meta,
+        )
+    )
+    db.commit()

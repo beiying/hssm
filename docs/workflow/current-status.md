@@ -1,0 +1,63 @@
+# HSSM 当前开发状态（每轮必须更新）
+
+- 最近更新时间：2026-10-18（G0/G1 页面已按第二轮 Pencil 原型改造为代码，见「Pencil 原型 UI 改造」节；原型记录见下方「设计原型记录」）
+- 当前仓库状态：G1 代码（含原型化 UI）已完成并实测验证；全部文件尚未做首次 git 提交
+- 当前能力关卡：G1（**已关闭**：2026-10-18 用户浏览器复核通过，含原型化 UI）
+- 当前任务卡：G1-foundation.md 范围内 UI 改造指令（依据 docs/design/hssm-v1.pen 第二轮原型）
+- 工程完成度：G1 范围内完成（登录 / Dashboard / Customer / AnalysisCase 闭环 + 原型化 UI）
+- 医学批准状态：尚未提供正式规则与验收凭证（D01～D12 均待核实；不阻断 G1）
+- 当前分支／提交：main／0 次提交（工作区全部为新增文件）
+
+## 已验证成果（真实命令与结果，2026-10-18）
+
+- `cd backend && uv run pytest`：**21 通过 / 0 失败**。覆盖：登录成功/错误密码/未知用户 401、无 token 与伪造 token 401、客户与案例 CRUD 重读一致性、越权访问 404（含向他人客户创建案例被拒）、非法输入 422 统一错误体、审计记录断言。测试在 `hssm_test` schema 每次运行先 DROP/CREATE 再真实执行 `alembic upgrade head`。
+- `cd backend && uv run alembic upgrade head`：成功（远程 PostgreSQL 16.12，`hssm` schema 建 4 张业务表 + alembic_version）。
+- `cd frontend && npm run build`：**通过**（vue-tsc 严格类型检查 + vite build，Node 22.17）。
+- curl 实测 API 链路（uvicorn :8000）：登录→创建客户→创建案例→刷新重读同一记录、`case_count` 联动；错误密码/未登录/伪造 token 均 401；非法 gender 返回 422 `validation_error`；`/docs` 与 `/openapi.json` 200；`hssm.audit_logs` 实际落库 login / login_failure / customer_created / case_created / view_sensitive_data。
+- 前端 dev server 冒烟：页面可访问（标题 HSSM 医生工作台），`/api` 代理到后端 health 200。
+
+## 本次执行记录
+| 项目 | 记录 |
+|---|---|
+| 实际修改文件 | 新增 backend/（app 全部源码 + migrations + tests + pyproject.toml + alembic.ini）、frontend/（Vue3+TS+Element Plus 工程）、docker-compose.yml、README.md（重写为项目说明）、.env.example（补 SECRET_KEY）、.gitignore（补 .DS_Store）、backend/.env（不入库） |
+| 新增/调整 API | POST /api/v1/auth/login、GET /api/v1/auth/me、GET /api/v1/health、GET+POST /api/v1/customers、GET /api/v1/customers/{id}、GET+POST /api/v1/cases、GET /api/v1/cases/{id} |
+| 新增/调整表/迁移 | 迁移 0001_initial：hssm schema 下 users、customers、analysis_cases、audit_logs |
+| 后端测试 | 已运行：21 通过 / 0 失败（uv run pytest） |
+| 前端类型/构建 | 已运行：npm run build 通过（vue-tsc + vite build） |
+| 手工链路检查 | API 链路已 curl 实测通过；前端页面加载与代理已验证；**浏览器完整点击链路待用户复核**（demo_doctor / Demo-Doctor-2026，开发库演示账号） |
+| 安全与医学边界 | bcrypt(12) 孆储密码；JWT 12h；统一错误体不泄露内部信息；数据按 created_by 隔离（他人资源 404）；敏感查看/登录/创建写审计；未生成任何医学结论 |
+
+## 2026-10-18 Pencil 原型 UI 改造（G0/G1 页面，依据 hssm-v1.pen）
+
+- **改动文件**：新增 `frontend/src/styles/tokens.css`、`components/{AppSidebar,AppHeader,PageHeader,MetricCard,StatusBadge,EmptyState}.vue`、`composables/usePageContext.ts`、`views/DashboardView.vue`；重写 `MainLayout.vue`、`LoginView.vue`、`CustomersView.vue`、`CustomerDetailView.vue`、`style.css`、`router/index.ts`、`index.html`；新增依赖 `@element-plus/icons-vue`；新建 `docs/design/pencil-code-mapping.md`（映射文档，本轮新建——指令中提到的该文件原本不存在）
+- **设计映射**：25 个 .pen 设计变量 → tokens.css CSS Token；Element Plus 主色映射至 HSSM Token；Frame→文件对照表见映射文档
+- **诚实性落地**：真实数据（我的客户数/本周新增/最近客户表/客户与案例 CRUD 展示）与显式示例（DemoTag+（示例）标题+页底注释）严格区分；P04 上传记录渲染诚实空态而非原型示例文件行；全部待实现交互（上传/OCR/分析/个人中心/通知/筛选）点击提示不伪装
+- **验证记录（实际运行）**：`npx vue-tsc -b` 通过（0 错误）；`npm run build` 通过；后端回归 `uv run pytest` 21/21 通过；Chrome headless 1440×900 截图 4 页（login/dashboard/customers/detail）经视觉分析核对：侧栏 240px+导航高亮、头部 68px+chip、指标卡示例标记、脱敏 139****1111、当前案例高亮"已创建 · 当前"均与原型一致，无溢出错位；临时截图辅助页 public/__seed.html 已删除
+- **遗留差异**：见 `docs/design/pencil-code-mapping.md`「与原型的已知差异」7 条（StatesGallery 不渲染、图标库替换、hero.png 未使用待确认、服务端分页待开发等）
+
+## 关键实现决策
+- 数据库：远程 Aliyun RDS PostgreSQL（dj_studio 库）。因该库 public schema 存在其他业务表（rag_classical*），HSSM 全部数据放独立 schema `hssm`（开发）与 `hssm_test`（测试），通过 `DB_SCHEMA` 控制 search_path。
+- 认证：JWT（HS256，12h）+ Authorization Bearer；无刷新机制（已知限制）。
+- 本机无 Docker：docker-compose.yml 已提供（postgres16+redis7）但本机未运行；验证均直连远程库。
+- 角色：User.role 仅为展示区分（PRD：V1 医生/健康管理师权限相同）。
+
+## 阻塞项
+参考 `docs/workflow/blockers-and-dependencies.md`（D01～D12 待业务方核实，均不阻断 G1/G2 工程）。
+本轮新增：无阻断项。遗留小项见 README「已知问题与限制」。
+
+## 设计原型记录（2026-10-18，第二轮重设计）
+
+第一轮 8 页（Element Plus 蓝色风格）已按用户要求废弃删除，PNG/HTML 留档于 `~/Downloads/hssm-v1/` 与 `docs/design/hssm-v1-export.html`。
+
+第二轮按「Prompt 02 · Medical SaaS Style」重做，依据 `docs/design/reference/medical-dashboard-style.png` 视觉参考：
+
+- 设计令牌（SetVariables 全量替换）：主色 #0DB5A7 / Hover #07998D / 浅灰底 #F5F7FA / 白卡片 / 文字 #171C24·#758394 / 边框 #E5EAF0；四级状态双通道色板（稳态绿/亚健康黄/风险橙/失衡红 + 未评估灰，颜色+文字，未评估≠第五级医学状态）；字体 Noto Sans SC + Inter；侧栏 240px、顶栏 68px、卡片圆角 14、按钮圆角 9、8px 间距体系。
+- 16 个可复用组件：AppSidebar（17 项导航+图标+个人中心/退出）、AppHeader（标题/上下文/搜索/通知/头像）、PageHeader、MetricCard、StatusBadge、SystemStateCard、DataTable、SearchFilterBar、ChartCard、EvidenceDrawer、AnalysisProgress、ReviewActionBar、EmptyState、LoadingState、ErrorState、ModalDialog。
+- 11 张页面：P01 登录（独立布局）、P02 Dashboard 工作台（4 摘要卡+环形图+柱状图+AI 任务+最近客户/待处理任务）、P03 客户列表（筛选+8 列表+分页+四状态规范区）、P04 客户详情、P05 报告上传、P06 OCR 校验（左原始报告预览/右指标表联动）、P07 八大系统总览（SystemStateCard 4×2+图例+追溯链）、P08 AI 分析解读（三栏：状态上下文/任务+三维+医生操作/证据侧栏）、P09 五大干预总览（含详情抽屉+两类合法空态）、P10 报告预览（八章节+版本历史+发布门禁）、P11 客户 H5 报告（390×844）。
+- 验证：11 页全部 Export PNG 逐页人工核对通过（排版、字段、无溢出、导航高亮、状态色+文字双通道）；未修改任何前后端源码。
+- 医学边界落实：演示数据全页标识；物理修复/精准抗衰空态并注明白名单未交付；AI 任务不显示虚假百分比；无 0-100 分/疾病概率/疗效承诺/交易/机构经营指标；报告版本不可覆盖 + 发布门禁。
+- 待业务确认：D01（模板范围）、D03（问卷）、D04（状态阈值）、D07（干预/复查规则）等原型中标注的依赖项。
+
+## 下一条建议指令
+1. 做首次 git 提交（建议含 backend/.python-version、uv.lock、docs/design/，排除 .env）；
+2. P05～P11 原型页对应 G2+ 关卡，待相应任务卡指定后再落地，不提前开发。

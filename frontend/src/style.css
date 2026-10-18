@@ -1,0 +1,102 @@
+@import './styles/tokens.css';
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--hssm-font-body);
+  font-size: 14px;
+  color: var(--hssm-text-primary);
+  background: var(--hssm-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 数字统一使用 Inter（设计变量 font-num） */
+.num {
+  font-family: var(--hssm-font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 通用卡片（对应 .pen 白色 r14 表面） */
+.hssm-card {
+  background: var(--hssm-surface);
+  border-radius: var(--hssm-radius-card);
+  border: 1px solid var(--hssm-border);
+}
+
+/* 主 / 次按钮（保持 Element Plus 组件，仅统一样式） */
+.el-button {
+  --el-button-border-radius: var(--hssm-radius-btn);
+}
+
+/* Element Plus 输入类控件统一圆角与高度 */
+.el-input__wrapper,
+.el-select__wrapper,
+.el-textarea__inner {
+  border-radius: var(--hssm-radius-btn) !important;
+}
+
+/* 弹窗圆角（对应 ModalDialog r14） */
+.el-dialog {
+  border-radius: var(--hssm-radius-card);
+}
+
+/* 表格（对应 DataTable：表头 #F8FAFC、12px 弱色，行高 41~43px） */
+.el-table {
+  --el-table-header-bg-color: var(--hssm-surface-alt);
+  --el-table-header-text-color: var(--hssm-text-muted);
+  --el-table-row-hover-bg-color: var(--hssm-surface-alt);
+  --el-table-border-color: var(--hssm-border);
+  --el-table-text-color: var(--hssm-text-secondary);
+  font-size: 12px;
+}
+
+.el-table th.el-table__cell {
+  font-weight: 500;
+  font-size: 12px;
+  height: 36px;
+  padding: 0;
+}
+
+.el-table .el-table__cell {
+  padding: 0;
+}
+
+.el-table .cell {
+  padding: 0 16px;
+  line-height: 41px;
+}
+
+/* 链接色统一主色 */
+.a-link {
+  color: var(--hssm-primary);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.a-link:hover {
+  color: var(--hssm-primary-hover);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--hssm-border-strong);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
