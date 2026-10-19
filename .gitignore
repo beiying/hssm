@@ -19,3 +19,5 @@ dist/
 # Artifacts
 *.log
 coverage/
+backend/var/
+*.rdb

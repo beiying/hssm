@@ -58,6 +58,28 @@ export interface ListResult<T> {
   total: number
 }
 
+export type OcrStatus = 'pending' | 'parsing' | 'parsed' | 'failed'
+
+export interface OcrTaskBrief {
+  id: number
+  status: OcrStatus
+  engine: string
+  is_demo: boolean
+  error: string | null
+}
+
+export interface ReportFile {
+  id: number
+  analysis_case_id: number
+  original_filename: string
+  mime: string
+  size: number
+  checksum: string
+  notes: string | null
+  created_at: string
+  ocr_task: OcrTaskBrief | null
+}
+
 export const GENDER_LABELS: Record<Gender, string> = {
   male: '男',
   female: '女',
@@ -67,3 +89,13 @@ export const GENDER_LABELS: Record<Gender, string> = {
 export const CASE_STATUS_LABELS: Record<string, string> = {
   created: '已创建',
 }
+
+export const OCR_STATUS_LABELS: Record<OcrStatus, string> = {
+  pending: '排队中',
+  parsing: '解析中',
+  parsed: '解析完成',
+  failed: '解析失败',
+}
+
+/** 20MB 与后端 MAX_UPLOAD_MB 对齐 */
+export const MAX_UPLOAD_MB = 20

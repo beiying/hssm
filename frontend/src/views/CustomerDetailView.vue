@@ -1,15 +1,25 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { Plus, Upload } from '@element-plus/icons-vue'
 import { getCustomer } from '@/api/customers'
 import { createCase, listCases } from '@/api/cases'
+import { listCustomerFiles } from '@/api/files'
 import EmptyState from '@/components/EmptyState.vue'
 import PageHeader from '@/components/PageHeader.vue'
+import ReportFilesDialog from '@/components/ReportFilesDialog.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { usePageContext } from '@/composables/usePageContext'
-import { GENDER_LABELS, type AnalysisCase, type Customer, type Gender } from '@/types/api'
+import {
+  GENDER_LABELS,
+  OCR_STATUS_LABELS,
+  type AnalysisCase,
+  type Customer,
+  type Gender,
+  type OcrStatus,
+  type ReportFile,
+} from '@/types/api'
 
 const route = useRoute()
 const router = useRouter()
@@ -18,8 +28,11 @@ const { setContext } = usePageContext()
 
 const customer = ref<Customer | null>(null)
 const cases = ref<AnalysisCase[]>([])
+const files = ref<ReportFile[]>([])
+const filesDialogVisible = ref(false)
 const loading = ref(false)
 const loadError = ref(false)
+let pollTimer: ReturnType<typeof setInterval> | null = null
 
 const dialogVisible = ref(false)
 const creating = ref(false)
@@ -53,12 +66,42 @@ async function loadAll(): Promise<void> {
     setContext(`客户列表 / ${customer.value.name}`)
     const result = await listCases(customerId)
     cases.value = result.items
+    await loadFiles()
   } catch {
     loadError.value = true
     setContext('客户列表')
   } finally {
     loading.value = false
   }
+}
+
+async function loadFiles(): Promise<void> {
+  const result = await listCustomerFiles(customerId)
+  files.value = result.items
+}
+
+// 存在未完成任务时轮询刷新（对话框上传后状态回传）
+const hasPendingTask = computed(() =>
+  files.value.some(
+    (f) => f.ocr_task && (f.ocr_task.status === 'pending' || f.ocr_task.status === 'parsing')
+  )
+)
+
+watch(hasPendingTask, (pending) => {
+  if (pending && pollTimer === null) {
+    pollTimer = setInterval(() => void loadFiles(), 3000)
+  } else if (!pending && pollTimer !== null) {
+    clearInterval(pollTimer)
+    pollTimer = null
+  }
+})
+
+onBeforeUnmount(() => {
+  if (pollTimer !== null) clearInterval(pollTimer)
+})
+
+function handleFilesChanged(): void {
+  void loadFiles()
 }
 
 function ageOf(birthDate: string | null): number | null {
@@ -145,7 +188,7 @@ onMounted(() => {
         subtitle="客户档案 · 分析案例 · 报告记录（数据范围：本人创建）"
       >
         <template #actions>
-          <el-button size="large" @click="pendingFeature('上传报告')">
+          <el-button size="large" @click="filesDialogVisible = true">
             <el-icon class="btn-icon"><Upload /></el-icon>上传报告
           </el-button>
           <el-button type="primary" size="large" @click="openCreateDialog">
@@ -229,12 +272,45 @@ onMounted(() => {
 
         <div class="right-col">
           <div class="hssm-card file-card">
-            <div class="card-title">上传报告记录</div>
+            <div class="card-title-row">
+              <span class="card-title">上传报告记录（{{ files.length }}）</span>
+              <a class="a-link" @click="filesDialogVisible = true">管理文件</a>
+            </div>
+            <div
+              v-for="f in files.slice(0, 5)"
+              :key="f.id"
+              class="file-row"
+              :class="{ failed: f.ocr_task?.status === 'failed' }"
+            >
+              <span class="file-icon" />
+              <span class="file-name" :title="f.original_filename">{{ f.original_filename }}</span>
+              <template v-if="f.ocr_task">
+                <span
+                  v-if="f.ocr_task.status === 'parsed'"
+                  class="current-tag"
+                  style="background: var(--hssm-state-stable-tint); color: var(--hssm-state-stable)"
+                >
+                  解析完成
+                </span>
+                <span
+                  v-else-if="f.ocr_task.status === 'failed'"
+                  class="current-tag"
+                  style="background: var(--hssm-state-imbalance-tint); color: var(--hssm-state-imbalance)"
+                >
+                  解析失败
+                </span>
+                <span v-else class="current-tag">{{ OCR_STATUS_LABELS[f.ocr_task.status as OcrStatus] }}</span>
+                <span
+                  v-if="f.ocr_task.is_demo && f.ocr_task.status === 'parsed'"
+                  class="demo-mark"
+                >演示</span>
+              </template>
+            </div>
             <EmptyState
+              v-if="files.length === 0"
               title="暂无上传记录"
-              desc="报告上传功能待 G2 实现，届时在此展示文件与 OCR 状态"
+              desc="点击右上角「上传报告」上传检测报告文件"
             />
-            <a class="a-link" @click="pendingFeature('报告上传')">前往报告上传 →</a>
           </div>
 
           <div class="hssm-card health-card">
@@ -248,6 +324,13 @@ onMounted(() => {
       </div>
     </template>
   </div>
+
+  <ReportFilesDialog
+    v-model="filesDialogVisible"
+    :customer-id="customerId"
+    :cases="cases"
+    @update:model-value="handleFilesChanged"
+  />
 
   <el-dialog v-model="dialogVisible" title="新建分析案例" width="480px">
     <el-form ref="formRef" :model="form" :rules="rules" label-position="top" hide-required-asterisk>
@@ -476,9 +559,62 @@ onMounted(() => {
   flex-direction: column;
 }
 
-.file-card .a-link {
-  align-self: flex-start;
-  margin-top: 4px;
+.card-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.card-title-row .card-title {
+  margin-bottom: 0;
+}
+
+.file-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 0;
+  border-top: 1px solid var(--hssm-border);
+}
+
+.file-row:first-of-type {
+  border-top: none;
+}
+
+.file-row.failed {
+  background: var(--hssm-state-imbalance-tint);
+  border-radius: 6px;
+  padding-left: 6px;
+  padding-right: 6px;
+}
+
+.file-icon {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 7px;
+  background: var(--hssm-surface-alt);
+  border: 1px solid var(--hssm-border);
+}
+
+.file-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--hssm-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.demo-mark {
+  background: var(--hssm-state-unassessed-tint);
+  color: var(--hssm-state-unassessed);
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  flex-shrink: 0;
 }
 
 .health-card {

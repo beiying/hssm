@@ -1,12 +1,12 @@
 # HSSM 当前开发状态（每轮必须更新）
 
-- 最近更新时间：2026-10-18（G0/G1 页面已按第二轮 Pencil 原型改造为代码，见「Pencil 原型 UI 改造」节；原型记录见下方「设计原型记录」）
-- 当前仓库状态：G1 代码（含原型化 UI）已完成并实测验证；全部文件尚未做首次 git 提交
-- 当前能力关卡：G1（**已关闭**：2026-10-18 用户浏览器复核通过，含原型化 UI）
-- 当前任务卡：G1-foundation.md 范围内 UI 改造指令（依据 docs/design/hssm-v1.pen 第二轮原型）
-- 工程完成度：G1 范围内完成（登录 / Dashboard / Customer / AnalysisCase 闭环 + 原型化 UI）
-- 医学批准状态：尚未提供正式规则与验收凭证（D01～D12 均待核实；不阻断 G1）
-- 当前分支／提交：main／0 次提交（工作区全部为新增文件）
+- 最近更新时间：2026-10-18（G2 已关闭：用户浏览器复核通过）
+- 当前仓库状态：G1 已提交（a6a5c18）；G2 改动本次提交
+- 当前能力关卡：G2（**已关闭**：工程验证 + 用户浏览器复核通过）
+- 当前任务卡：docs/tasks/G2-report-upload.md（已完成，验证结果已回填）
+- 工程完成度：G1 关闭；G2 范围内完成（上传/存储/异步任务/状态机/UI）
+- 医学批准状态：尚未提供正式规则与验收凭证（D01～D12 待核实；D01 影响 G2 正式 OCR 验收，不影响工程框架）
+- 当前分支／提交：main／a6a5c18 + 工作区未提交改动
 
 ## 已验证成果（真实命令与结果，2026-10-18）
 
@@ -35,6 +35,13 @@
 - **验证记录（实际运行）**：`npx vue-tsc -b` 通过（0 错误）；`npm run build` 通过；后端回归 `uv run pytest` 21/21 通过；Chrome headless 1440×900 截图 4 页（login/dashboard/customers/detail）经视觉分析核对：侧栏 240px+导航高亮、头部 68px+chip、指标卡示例标记、脱敏 139****1111、当前案例高亮"已创建 · 当前"均与原型一致，无溢出错位；临时截图辅助页 public/__seed.html 已删除
 - **遗留差异**：见 `docs/design/pencil-code-mapping.md`「与原型的已知差异」7 条（StatesGallery 不渲染、图标库替换、hero.png 未使用待确认、服务端分页待开发等）
 
+## 2026-10-18 G2 执行记录（报告上传 / 对象存储 / OCR Task）
+
+- **实现**：`report_files` + `ocr_tasks` 两表（迁移 0002，已升 dev 库）；`StorageBackend` 抽象 + `LocalFileStorage`（`backend/var/storage`，gitignored）；Dramatiq+Redis worker（`OCR_WORKER_MODE=queue|inline`，测试用 inline）；Mock OCR 引擎（`is_demo=true` + disclaimer + 低置信合成数据，文件名含 fail 触发失败路径）；API：`POST /api/v1/reports/upload`、`GET /cases/{id}/files`、`GET /customers/{id}/files`、`GET /files/{id}`、`GET /ocr/tasks/{id}`；前端 `ReportFilesDialog`（案例选择+Dropzone+文件表）+ 客户详情右栏真实文件列表 + 3s 轮询；审计 file_uploaded/file_viewed
+- **验证（真实运行）**：pytest **28/28**（含 7 个新用例覆盖四类验收）；alembic 干净库升级 ✓；前端 build ✓；queue 模式端到端：redis-server + uvicorn + dramatiq worker 实测上传→pending→worker 消费→parsed、失败路径、401/422、文件落盘；Chrome 截图核对 UI（4 文件、失败红底、演示标记）✓
+- **排查记录**：dramatiq worker 首启不消费——根因 `app/workers/__init__.py` 未导入 actor 模块导致无消费者，已修复并由积压消息消费验证
+- **遗留**：OCR 重试与文件下载端点未做（建议并入 G3）；本机 Redis 已 brew 安装并运行（6379）；详细记录见任务卡「验证结果」节
+
 ## 关键实现决策
 - 数据库：远程 Aliyun RDS PostgreSQL（dj_studio 库）。因该库 public schema 存在其他业务表（rag_classical*），HSSM 全部数据放独立 schema `hssm`（开发）与 `hssm_test`（测试），通过 `DB_SCHEMA` 控制 search_path。
 - 认证：JWT（HS256，12h）+ Authorization Bearer；无刷新机制（已知限制）。
@@ -59,5 +66,6 @@
 - 待业务确认：D01（模板范围）、D03（问卷）、D04（状态阈值）、D07（干预/复查规则）等原型中标注的依赖项。
 
 ## 下一条建议指令
-1. 做首次 git 提交（建议含 backend/.python-version、uv.lock、docs/design/，排除 .env）；
-2. P05～P11 原型页对应 G2+ 关卡，待相应任务卡指定后再落地，不提前开发。
+1. 用户浏览器打开 http://localhost:5173（demo_doctor / Demo-Doctor-2026）→ 客户详情 → 上传报告 → 拖入 PDF/图片，观察任务状态从排队/解析中到解析完成（演示标记）；
+2. 复核通过后提交 G2 改动；
+3. 创建 G3 任务卡（OCR 人工校验 / 指标标准化；D01/D02 口径未交付部分先以 is_demo 夹具实现）。

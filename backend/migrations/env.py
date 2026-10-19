@@ -6,12 +6,14 @@ from sqlalchemy import engine_from_config, pool
 
 from app.core.config import get_settings
 from app.db.base import Base
-from app.models import (
+from app.models import (  # noqa: F401  确保模型注册到 metadata
     analysis_case,
     audit_log,
     customer,
+    ocr_task,
+    report_file,
     user,
-)  # noqa: F401  确保模型注册到 metadata
+)
 
 config = config = context.config
 if config.config_file_name is not None:

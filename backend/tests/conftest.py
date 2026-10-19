@@ -1,5 +1,6 @@
 """pytest 配置：测试使用独立 schema（hssm_test），先真实执行 Alembic 迁移。"""
 import os
+import tempfile
 from pathlib import Path
 
 
@@ -34,6 +35,8 @@ os.environ["DB_SCHEMA"] = "hssm_test"
 os.environ["ENV"] = "test"
 os.environ["SECRET_KEY"] = "test-secret-key-0123456789abcdef0123456789abcdef"
 os.environ.setdefault("ACCESS_TOKEN_EXPIRE_MINUTES", "60")
+os.environ["OCR_WORKER_MODE"] = "inline"  # 测试不依赖 Redis/worker 进程
+os.environ["STORAGE_LOCAL_ROOT"] = tempfile.mkdtemp(prefix="hssm-test-storage-")
 
 import pytest
 import sqlalchemy as sa

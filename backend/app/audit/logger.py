@@ -12,6 +12,8 @@ EVENT_LOGIN_FAILURE = "login_failure"
 EVENT_VIEW_SENSITIVE_DATA = "view_sensitive_data"
 EVENT_CUSTOMER_CREATED = "customer_created"
 EVENT_CASE_CREATED = "case_created"
+EVENT_FILE_UPLOADED = "file_uploaded"
+EVENT_FILE_VIEWED = "file_viewed"
 
 
 def _client_ip(request: Request | None) -> str | None:

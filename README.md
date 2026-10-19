@@ -30,6 +30,11 @@ uv sync                              # 安装依赖
 uv run alembic upgrade head          # 数据库迁移（首次部署/表结构变更时执行）
 uv run uvicorn app.main:app --port 8000
 
+# OCR worker（G2 异步任务；Redis 需在 6379 运行，如 redis-server --daemonize yes）
+cd backend
+uv run dramatiq app.workers --processes 1 --threads 2
+# 无 Redis/worker 环境可在 backend/.env 设 OCR_WORKER_MODE=inline（上传后同步解析）
+
 # 前端（http://localhost:5173，已配置 /api 代理到 8000）
 cd frontend
 npm install
@@ -50,10 +55,10 @@ uv run python -m app.cli check-db    # 数据库连通检查
 
 | 命令 | 结果（2026-10-18） |
 |---|---|
-| `cd backend && uv run pytest` | **21 通过 / 0 失败**（含 401、越权 404、CRUD 重读、422、审计断言；测试库 hssm_test 每次重建并真实执行迁移） |
-| `cd backend && uv run alembic upgrade head` | 成功（hssm schema 建表 4 张） |
+| `cd backend && uv run pytest` | **28 通过 / 0 失败**（G1 用例 + G2 上传/状态机/越权/审计；测试库 hssm_test 每次重建并真实执行迁移） |
+| `cd backend && uv run alembic upgrade head` | 成功（0001→0002，hssm schema 共 6 张表） |
 | `cd frontend && npm run build` | **通过**（vue-tsc 严格类型检查 + vite build） |
-| curl API 链路 | 登录→建客户→建案例→刷新重读一致；错误密码/无 token/伪造 token 均 401；非法参数 422 统一错误体 |
+| curl API 链路 | G1：登录→建客户→建案例→重读一致、401/422；G2（queue 模式）：上传→pending→worker 消费→parsed（演示标记）、失败路径、文件落盘 |
 
 ## API（/api/v1，Bearer Token 认证）
 
@@ -68,6 +73,11 @@ uv run python -m app.cli check-db    # 数据库连通检查
 | GET | /cases?customer_id= | 案例列表 |
 | POST | /cases | 创建案例（customer 必须属于本人） |
 | GET | /cases/{id} | 案例详情（越权 404，记审计） |
+| POST | /reports/upload | 上传报告文件（multipart：file+case_id，PDF/JPG/PNG/XLSX ≤20MB） |
+| GET | /cases/{id}/files | 案例文件列表（含 OCR 任务状态） |
+| GET | /customers/{id}/files | 客户全部文件 |
+| GET | /files/{id} | 文件元数据（越权 404） |
+| GET | /ocr/tasks/{id} | OCR 任务详情（状态机：pending→parsing→parsed/failed） |
 
 错误响应统一为 `{"code": "...", "message": "...", "details": [...]}`。
 
@@ -75,8 +85,10 @@ uv run python -m app.cli check-db    # 数据库连通检查
 
 - `users`：登录用户（bcrypt 密码哈希；V1 医生/健康管理师权限相同）
 - `customers`：客户档案（G1 最小字段，`created_by` 数据隔离）
-- `analysis_cases`：分析案例（`status=created`，G2 起扩展状态流转）
-- `audit_logs`：审计（login / login_failure / view_sensitive_data / customer_created / case_created）
+- `analysis_cases`：分析案例（`status=created`，G3 起扩展状态流转）
+- `audit_logs`：审计（login / login_failure / view_sensitive_data / customer_created / case_created / file_uploaded / file_viewed）
+- `report_files`：报告文件元数据（内容存对象存储——当前本地目录 `backend/var/storage`，G2）
+- `ocr_tasks`：OCR 任务（pending/parsing/parsed/failed；Mock 引擎结果 `is_demo=true`，正式引擎待 D01）
 
 ## 已知问题与限制
 
@@ -85,7 +97,7 @@ uv run python -m app.cli check-db    # 数据库连通检查
 - 前端 TS 类型为手工维护，尚未按 Master Prompt 建议从 OpenAPI 自动生成
 - Element Plus 全量引入导致构建 chunk >500KB（G1 取舍，后续可改按需引入）
 - `fastapi.testclient` 存在 httpx 弃用告警（库层面，不影响结果）
-- 完整浏览器点击链路建议人工复核一次（页面加载、API 代理、构建与接口链路均已实测）
+- G2：OCR 为 Mock 演示引擎（结果 is_demo 标记，正式引擎与验收口径待 D01）；重试与文件下载端点未实现（建议并入 G3）；对象存储当前为本地目录实现（切云时新增 StorageBackend 实现并改配置即可）
 - 生产部署（Caddy、HTTPS、审计加固、密钥管理）属 G11，未开始
 
 ## 安全说明

@@ -17,6 +17,13 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 720  # 12 小时工作时段
     db_schema: str | None = None  # 测试隔离用：设置后引擎 search_path 指向该 schema
     cors_origins: str = "http://localhost:5173"
+    # 对象存储（G2）：local=本地目录模拟，S3 实现待云凭据后接入
+    storage_backend: str = "local"
+    storage_local_root: str = "var/storage"
+    redis_url: str = "redis://localhost:6379/0"
+    # OCR 任务执行模式：queue=Dramatiq+Redis 异步；inline=进程内同步（测试/无 worker 环境）
+    ocr_worker_mode: str = "queue"
+    max_upload_mb: int = 20
 
     @property
     def cors_origin_list(self) -> list[str]:
