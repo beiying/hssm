@@ -14,7 +14,7 @@ def create_app() -> FastAPI:
         title="HSSM API",
         version="0.1.0",
         docs_url="/docs",
-        description="HSSM V1.0 后端接口（G1：登录 / 客户 / 分析案例）",
+        description="HSSM V1.0 后端接口（G1 登录/客户/案例；G2 上传/OCR 任务；G3 人工校验/指标标准化）",
     )
     app.add_middleware(
         CORSMiddleware,

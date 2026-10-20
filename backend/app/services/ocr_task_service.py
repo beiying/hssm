@@ -1,17 +1,20 @@
-"""OCR 任务状态机：pending → parsing → parsed / failed（全程留痕）。"""
+"""OCR 任务状态机：pending → parsing → waiting_review → confirmed → calculable / failed。"""
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from fastapi import HTTPException, status
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app.models.ocr_indicator import OcrIndicator
 from app.models.ocr_task import (
     OcrTask,
     STATUS_FAILED,
     STATUS_PARSING,
-    STATUS_PARSED,
     STATUS_PENDING,
+    STATUS_WAITING_REVIEW,
 )
+from app.services import indicator_service
 from app.services.ocr_engine import MockOcrEngine, OcrParseError
 
 
@@ -44,11 +47,39 @@ def run_task(db: Session, task: OcrTask) -> OcrTask:
         db.refresh(task)
         return task
 
-    task.status = STATUS_PARSED
     task.result = result
     task.is_demo = bool(result.get("is_demo", True))
+    indicator_service.create_rows_from_result(db, task, result)
+    task.status = STATUS_WAITING_REVIEW  # PRD 7.2：解析完成即待校验
     task.finished_at = datetime.now(UTC)
     db.commit()
+    db.refresh(task)
+    return task
+
+
+def retry_task(db: Session, task: OcrTask) -> OcrTask:
+    """重试：failed 任务，或 waiting_review 但无指标行的历史任务（如 G2 迁移数据）。
+
+    清空旧产物与指标行后重新解析。
+    """
+    legacy_empty = task.status == STATUS_WAITING_REVIEW and len(task.indicators) == 0
+    if task.status != STATUS_FAILED and not legacy_empty:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "conflict", "message": "仅解析失败的任务可以重试"},
+        )
+    db.execute(delete(OcrIndicator).where(OcrIndicator.ocr_task_id == task.id))
+    task.status = STATUS_PENDING
+    task.error = None
+    task.result = None
+    task.started_at = None
+    task.finished_at = None
+    task.confirmed_by = None
+    task.confirmed_at = None
+    task.calculated_at = None
+    db.commit()
+    db.refresh(task)
+    dispatch(db, task)
     db.refresh(task)
     return task
 

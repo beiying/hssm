@@ -22,6 +22,12 @@ class LocalFileStorage:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(bytes(data))
 
+    def read(self, key: str) -> bytes:
+        target = self._resolve(key)
+        if not target.is_file():
+            raise StorageError(f"对象不存在：{key}")
+        return target.read_bytes()
+
     def size(self, key: str) -> int:
         target = self._resolve(key)
         if not target.is_file():

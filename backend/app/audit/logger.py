@@ -14,6 +14,9 @@ EVENT_CUSTOMER_CREATED = "customer_created"
 EVENT_CASE_CREATED = "case_created"
 EVENT_FILE_UPLOADED = "file_uploaded"
 EVENT_FILE_VIEWED = "file_viewed"
+EVENT_OCR_INDICATOR_EDITED = "ocr_indicator_edited"
+EVENT_OCR_CONFIRMED = "ocr_confirmed"
+EVENT_OCR_TASK_RETRIED = "ocr_task_retried"
 
 
 def _client_ip(request: Request | None) -> str | None:

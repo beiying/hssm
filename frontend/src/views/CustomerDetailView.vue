@@ -6,6 +6,7 @@ import { Plus, Upload } from '@element-plus/icons-vue'
 import { getCustomer } from '@/api/customers'
 import { createCase, listCases } from '@/api/cases'
 import { listCustomerFiles } from '@/api/files'
+import { retryOcrTask } from '@/api/ocr'
 import EmptyState from '@/components/EmptyState.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ReportFilesDialog from '@/components/ReportFilesDialog.vue'
@@ -165,6 +166,32 @@ function pendingFeature(name: string): void {
   ElMessage.info(`「${name}」待后续关卡实现（G2+）`)
 }
 
+function taskTagClass(status: OcrStatus): string {
+  if (status === 'failed') return 'tag-err'
+  if (status === 'confirmed' || status === 'calculable') return 'tag-ok'
+  if (status === 'waiting_review') return 'tag-warn'
+  return ''
+}
+
+function reviewable(status: OcrStatus | undefined): boolean {
+  return status === 'waiting_review' || status === 'confirmed' || status === 'calculable'
+}
+
+function goReview(taskId: number): void {
+  void router.push(`/ocr-review/${taskId}`)
+}
+
+async function retryFile(file: ReportFile): Promise<void> {
+  if (!file.ocr_task) return
+  try {
+    await retryOcrTask(file.ocr_task.id)
+    ElMessage.success('已重新发起解析')
+    await loadFiles()
+  } catch {
+    // 统一错误处理
+  }
+}
+
 onMounted(() => {
   void loadAll()
 })
@@ -285,25 +312,23 @@ onMounted(() => {
               <span class="file-icon" />
               <span class="file-name" :title="f.original_filename">{{ f.original_filename }}</span>
               <template v-if="f.ocr_task">
-                <span
-                  v-if="f.ocr_task.status === 'parsed'"
-                  class="current-tag"
-                  style="background: var(--hssm-state-stable-tint); color: var(--hssm-state-stable)"
-                >
-                  解析完成
+                <span class="current-tag" :class="taskTagClass(f.ocr_task.status)">
+                  {{ OCR_STATUS_LABELS[f.ocr_task.status as OcrStatus] }}
                 </span>
                 <span
-                  v-else-if="f.ocr_task.status === 'failed'"
-                  class="current-tag"
-                  style="background: var(--hssm-state-imbalance-tint); color: var(--hssm-state-imbalance)"
-                >
-                  解析失败
-                </span>
-                <span v-else class="current-tag">{{ OCR_STATUS_LABELS[f.ocr_task.status as OcrStatus] }}</span>
-                <span
-                  v-if="f.ocr_task.is_demo && f.ocr_task.status === 'parsed'"
+                  v-if="f.ocr_task.is_demo && f.ocr_task.status === 'waiting_review'"
                   class="demo-mark"
                 >演示</span>
+                <a
+                  v-if="reviewable(f.ocr_task.status)"
+                  class="a-link row-op"
+                  @click="goReview(f.ocr_task.id)"
+                >校验</a>
+                <a
+                  v-else-if="f.ocr_task.status === 'failed'"
+                  class="a-link row-op"
+                  @click="retryFile(f)"
+                >重试</a>
               </template>
             </div>
             <EmptyState
@@ -520,6 +545,26 @@ onMounted(() => {
   font-size: 11px;
   line-height: 15px;
   white-space: nowrap;
+}
+
+.current-tag.tag-ok {
+  background: var(--hssm-state-stable-tint);
+  color: var(--hssm-state-stable);
+}
+
+.current-tag.tag-err {
+  background: var(--hssm-state-imbalance-tint);
+  color: var(--hssm-state-imbalance);
+}
+
+.current-tag.tag-warn {
+  background: var(--hssm-state-subhealth-tint);
+  color: var(--hssm-state-subhealth);
+}
+
+.row-op {
+  flex-shrink: 0;
+  font-size: 11px;
 }
 
 .td {

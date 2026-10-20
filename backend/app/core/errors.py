@@ -38,9 +38,13 @@ def register_exception_handlers(app: FastAPI) -> None:
         request: Request, exc: StarletteHTTPException
     ) -> JSONResponse:
         message = _ERROR_MESSAGE_OVERRIDES.get(exc.status_code)
-        if message is None:
-            message = str(exc.detail)
         code = _ERROR_CODES.get(exc.status_code, f"http_{exc.status_code}")
+        # detail 为 dict 时允许业务侧给出更具体的 message/code（如门禁拒绝原因）
+        if isinstance(exc.detail, dict):
+            message = exc.detail.get("message", message)
+            code = exc.detail.get("code", code)
+        elif message is None:
+            message = str(exc.detail)
         return JSONResponse(
             status_code=exc.status_code,
             content=error_body(code, message),

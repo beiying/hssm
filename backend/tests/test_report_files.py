@@ -43,9 +43,9 @@ def test_upload_full_chain_persists_and_parses(client, alice_token):
     assert body["original_filename"] == "2026 体检报告.pdf"
     assert body["size"] == len(_PDF_HEAD)
     assert body["checksum"] == hashlib.sha256(_PDF_HEAD).hexdigest()
-    # inline 模式下任务同步完成：parsed + 演示标记 + 合成结果
+    # inline 模式下任务同步完成：waiting_review（G3 起解析完成即待校验）+ 演示标记
     task = body["ocr_task"]
-    assert task["status"] == "parsed"
+    assert task["status"] == "waiting_review"
     assert task["is_demo"] is True
     assert task["engine"] == "mock"
 
@@ -61,10 +61,10 @@ def test_upload_full_chain_persists_and_parses(client, alice_token):
     resp = client.get(f"/api/v1/ocr/tasks/{task['id']}", headers=auth_header(alice_token))
     assert resp.status_code == 200
     detail = resp.json()
-    assert detail["status"] == "parsed"
+    assert detail["status"] == "waiting_review"
     assert detail["started_at"] and detail["finished_at"]
     assert detail["result"]["is_demo"] is True
-    assert len(detail["result"]["items"]) == 3
+    assert len(detail["result"]["items"]) == 7  # G3：Mock 固定 7 行样本
 
     # 刷新后重读（持久化 + 文件列表）
     resp = client.get(f"/api/v1/cases/{case_id}/files", headers=auth_header(alice_token))

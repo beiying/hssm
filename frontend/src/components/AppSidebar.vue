@@ -61,14 +61,14 @@ const navGroups: NavGroup[] = [
     items: [
       { label: '客户信息', icon: Files, pending: 'G3' },
       { label: '报告上传', icon: Upload, pending: 'G2' },
-      { label: 'OCR 校验', icon: DocumentChecked, pending: 'G3' },
+      { label: 'OCR 校验', icon: DocumentChecked, to: '/ocr-review' },
     ],
   },
   {
     title: 'AI 辅助分析',
     items: [
       { label: '系统总览', icon: Monitor, pending: 'G4' },
-      { label: '异常指标', icon: Warning, pending: 'G3' },
+      { label: '异常指标', icon: Warning, pending: 'G4' },
       { label: 'AI 分析解读', icon: MagicStick, pending: 'G6' },
       { label: '疾病风险', icon: TrendCharts, pending: 'G7' },
     ],

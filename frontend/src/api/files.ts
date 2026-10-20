@@ -1,5 +1,5 @@
 import { http } from './http'
-import type { ListResult, ReportFile } from '@/types/api'
+import type { ContentTokenResult, ListResult, ReportFile } from '@/types/api'
 
 export async function uploadReport(
   caseId: number,
@@ -26,3 +26,15 @@ export async function listCustomerFiles(customerId: number): Promise<ListResult<
   const { data } = await http.get<ListResult<ReportFile>>(`/customers/${customerId}/files`)
   return data
 }
+
+export async function getFile(fileId: number): Promise<ReportFile> {
+  const { data } = await http.get<ReportFile>(`/files/${fileId}`)
+  return data
+}
+
+/** 签发短时效文件预览地址（iframe 内嵌原件对照用，5 分钟内有效） */
+export async function createContentToken(fileId: number): Promise<ContentTokenResult> {
+  const { data } = await http.post<ContentTokenResult>(`/files/${fileId}/content-token`)
+  return data
+}
+

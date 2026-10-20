@@ -28,6 +28,16 @@ const router = createRouter({
           component: () => import('@/views/CustomerDetailView.vue'),
           meta: { title: '客户详情', context: '' },
         },
+        {
+          path: 'ocr-review',
+          component: () => import('@/views/OcrReviewListView.vue'),
+          meta: { title: 'OCR 校验', context: '客户数据上传 / OCR 校验' },
+        },
+        {
+          path: 'ocr-review/:taskId',
+          component: () => import('@/views/OcrReviewDetailView.vue'),
+          meta: { title: 'OCR 校验', context: '客户数据上传 / OCR 校验' },
+        },
       ],
     },
     { path: '/:pathMatch(.*)*', redirect: '/' },

@@ -58,7 +58,7 @@ uv run python -m app.cli check-db    # 数据库连通检查
 | `cd backend && uv run pytest` | **28 通过 / 0 失败**（G1 用例 + G2 上传/状态机/越权/审计；测试库 hssm_test 每次重建并真实执行迁移） |
 | `cd backend && uv run alembic upgrade head` | 成功（0001→0002，hssm schema 共 6 张表） |
 | `cd frontend && npm run build` | **通过**（vue-tsc 严格类型检查 + vite build） |
-| curl API 链路 | G1：登录→建客户→建案例→重读一致、401/422；G2（queue 模式）：上传→pending→worker 消费→parsed（演示标记）、失败路径、文件落盘 |
+| curl API 链路 | G1：登录→建客户→建案例→重读一致、401/422；G2（queue 模式）：上传→worker 消费→解析（演示标记）、失败路径、文件落盘；G3：待校验→门禁拒绝→修正留痕→confirm→calculable、重试、短时效文件流 token |
 
 ## API（/api/v1，Bearer Token 认证）
 
@@ -77,7 +77,14 @@ uv run python -m app.cli check-db    # 数据库连通检查
 | GET | /cases/{id}/files | 案例文件列表（含 OCR 任务状态） |
 | GET | /customers/{id}/files | 客户全部文件 |
 | GET | /files/{id} | 文件元数据（越权 404） |
-| GET | /ocr/tasks/{id} | OCR 任务详情（状态机：pending→parsing→parsed/failed） |
+| POST | /files/{id}/content-token | 签发短时效（5 分钟）文件预览 token（iframe 场景） |
+| GET | /files/{id}/content | 原始文件流（Bearer 头或 `?token=`；越权 404，记审计） |
+| GET | /ocr/tasks?status= | 我的 OCR 任务工作列表（含客户/案例/文件上下文） |
+| GET | /ocr/tasks/{id} | OCR 任务详情（状态机：pending→parsing→waiting_review→confirmed→calculable / failed，含指标行） |
+| PUT | /ocr/tasks/{id}/indicators/{row_id} | 人工修正/更换映射/逐条确认（引擎原始输出快照不可变，自动重算标准化） |
+| POST | /ocr/tasks/{id}/confirm | 校验门禁：全部待校验行处置后方可确认；≥1 行有效映射才 calculable |
+| POST | /ocr/tasks/{id}/retry | 重试解析（failed 任务，或无指标行的历史任务） |
+| GET | /indicator-dictionary | 标准指标字典（D02 未交付，当前全部 is_demo 夹具） |
 
 错误响应统一为 `{"code": "...", "message": "...", "details": [...]}`。
 
@@ -88,7 +95,9 @@ uv run python -m app.cli check-db    # 数据库连通检查
 - `analysis_cases`：分析案例（`status=created`，G3 起扩展状态流转）
 - `audit_logs`：审计（login / login_failure / view_sensitive_data / customer_created / case_created / file_uploaded / file_viewed）
 - `report_files`：报告文件元数据（内容存对象存储——当前本地目录 `backend/var/storage`，G2）
-- `ocr_tasks`：OCR 任务（pending/parsing/parsed/failed；Mock 引擎结果 `is_demo=true`，正式引擎待 D01）
+- `ocr_tasks`：OCR 任务（pending/parsing/waiting_review/confirmed/calculable/failed；Mock 引擎结果 `is_demo=true`，正式引擎待 D01）
+- `indicator_dictionary`：标准指标字典（22 条 is_demo 夹具 + 别名 + 单位换算规则，待 D02 转正，G3）
+- `ocr_indicators`：OCR 指标行（raw_* 现行值与 normalized_* 并存；`ocr_original` 引擎输出快照不可变；修正/复核留痕，G3）
 
 ## 已知问题与限制
 
@@ -97,7 +106,9 @@ uv run python -m app.cli check-db    # 数据库连通检查
 - 前端 TS 类型为手工维护，尚未按 Master Prompt 建议从 OpenAPI 自动生成
 - Element Plus 全量引入导致构建 chunk >500KB（G1 取舍，后续可改按需引入）
 - `fastapi.testclient` 存在 httpx 弃用告警（库层面，不影响结果）
-- G2：OCR 为 Mock 演示引擎（结果 is_demo 标记，正式引擎与验收口径待 D01）；重试与文件下载端点未实现（建议并入 G3）；对象存储当前为本地目录实现（切云时新增 StorageBackend 实现并改配置即可）
+- G2：OCR 为 Mock 演示引擎（结果 is_demo 标记，正式引擎与验收口径待 D01）；对象存储当前为本地目录实现（切云时新增 StorageBackend 实现并改配置即可）；重试与文件流端点已在 G3 落地
+- G3：指标字典与单位换算为 is_demo 夹具（正式字典/参考范围策略待 D02）；「超出参考范围」仅为数据层比较非医学结论；confirmed→calculable 的数据充分度规则为夹具级（D03 未交付）；PDF 原件预览依赖浏览器内置查看器（token URL 已验证，Chrome headless 截图下不渲染属工具限制）
+- 环境注意：开发库 RDS 域名当前解析出双 A 记录，其中 28.0.0.130 的 PostgreSQL 握手不通（172.16.3.179 正常）；如遇连接失败可将 `DATABASE_URL` 主机临时替换为可用 IP
 - 生产部署（Caddy、HTTPS、审计加固、密钥管理）属 G11，未开始
 
 ## 安全说明

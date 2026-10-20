@@ -22,26 +22,54 @@ class MockOcrEngine:
             "is_demo": True,
             "disclaimer": "演示数据：Mock 引擎合成，非真实 OCR 结果；正式引擎待 D01 交付后接入",
             "items": [
-                {
+                {  # 低置信 → 人工校验
                     "raw_name": "总胆固醇",
                     "value": "5.20",
                     "unit": "mmol/L",
                     "reference_raw": "3.10 - 5.70",
                     "confidence": 0.52,
                 },
-                {
+                {  # 低置信 → 人工校验
                     "raw_name": "低密度脂蛋白胆固醇",
                     "value": "3.36",
                     "unit": "mmol/L",
                     "reference_raw": "2.07 - 3.37",
                     "confidence": 0.48,
                 },
-                {
+                {  # 低置信 → 人工校验
                     "raw_name": "空腹血糖",
                     "value": "5.4",
                     "unit": "mmol/L",
                     "reference_raw": "3.90 - 6.10",
                     "confidence": 0.55,
+                },
+                {  # 高置信正常 → 无需校验，直接标准化
+                    "raw_name": "血红蛋白",
+                    "value": "135",
+                    "unit": "g/L",
+                    "reference_raw": "115 - 150",
+                    "confidence": 0.93,
+                },
+                {  # 超出报告原始参考范围（数据层比较）→ 人工校验
+                    "raw_name": "尿酸",
+                    "value": "480",
+                    "unit": "μmol/L",
+                    "reference_raw": "208 - 428",
+                    "confidence": 0.88,
+                },
+                {  # 别名（血葡萄糖→空腹血糖）+ 字典内单位换算 mg/dL→mmol/L
+                    "raw_name": "血葡萄糖",
+                    "value": "99",
+                    "unit": "mg/dL",
+                    "reference_raw": "70 - 99",
+                    "confidence": 0.91,
+                },
+                {  # 无法映射到字典 → 人工校验，标准化留空
+                    "raw_name": "血清视黄醇结合蛋白",
+                    "value": "42",
+                    "unit": "mg/L",
+                    "reference_raw": "25 - 70",
+                    "confidence": 0.82,
                 },
             ],
         }

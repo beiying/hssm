@@ -10,6 +10,8 @@ from app.models import (  # noqa: F401  确保模型注册到 metadata
     analysis_case,
     audit_log,
     customer,
+    indicator_dictionary,
+    ocr_indicator,
     ocr_task,
     report_file,
     user,

@@ -1,12 +1,12 @@
 # HSSM 当前开发状态（每轮必须更新）
 
-- 最近更新时间：2026-10-18（G2 已关闭：用户浏览器复核通过）
-- 当前仓库状态：G1 已提交（a6a5c18）；G2 改动本次提交
-- 当前能力关卡：G2（**已关闭**：工程验证 + 用户浏览器复核通过）
-- 当前任务卡：docs/tasks/G2-report-upload.md（已完成，验证结果已回填）
-- 工程完成度：G1 关闭；G2 范围内完成（上传/存储/异步任务/状态机/UI）
-- 医学批准状态：尚未提供正式规则与验收凭证（D01～D12 待核实；D01 影响 G2 正式 OCR 验收，不影响工程框架）
-- 当前分支／提交：main／a6a5c18 + 工作区未提交改动
+- 最近更新时间：2026-10-20（G3 已关闭：工程验证 + 用户浏览器复核通过，改动已提交）
+- 当前仓库状态：G1（a6a5c18）、G2（2f24bbf）、G3 均已提交，工作区干净
+- 当前能力关卡：G3（**已关闭**：工程验证 + 用户浏览器复核通过）
+- 当前任务卡：docs/tasks/G3-ocr-review-normalization.md（已完成关闭，验证结果已回填）
+- 工程完成度：G1、G2、G3 关闭；G4 未开工（无任务卡）
+- 医学批准状态：尚未提供正式规则与验收凭证（D01～D12 待核实；D02 影响 G3 标准化正式化，当前全部 is_demo 夹具）
+- 当前分支／提交：main／G3 提交见 git log
 
 ## 已验证成果（真实命令与结果，2026-10-18）
 
@@ -15,6 +15,21 @@
 - `cd frontend && npm run build`：**通过**（vue-tsc 严格类型检查 + vite build，Node 22.17）。
 - curl 实测 API 链路（uvicorn :8000）：登录→创建客户→创建案例→刷新重读同一记录、`case_count` 联动；错误密码/未登录/伪造 token 均 401；非法 gender 返回 422 `validation_error`；`/docs` 与 `/openapi.json` 200；`hssm.audit_logs` 实际落库 login / login_failure / customer_created / case_created / view_sensitive_data。
 - 前端 dev server 冒烟：页面可访问（标题 HSSM 医生工作台），`/api` 代理到后端 health 200。
+
+## 已验证成果（G3，真实命令与结果，2026-10-20）
+
+- `cd backend && uv run pytest -q`：**38 通过 / 0 失败**（TDD：新用例先 RED 后 GREEN；hssm_test schema 重建并真实迁移 0001→0003）
+- `cd backend && uv run alembic upgrade head`：成功（dev 库新增 indicator_dictionary/ocr_indicators，ocr_tasks 扩三列，历史 parsed→waiting_review，22 条 is_demo 字典夹具入库）
+- `cd frontend && npm run build`：通过（vue-tsc 严格模式 0 错误）
+- queue 模式端到端（redis+uvicorn+dramatiq）：上传→waiting_review（7 行指标：3 低置信/1 异常/1 别名换算 99 mg/dL→5.4945 mmol/L/1 未映射留空）→门禁 409（含具体未处置条数）→修正 480→420（ocr_original 快照保留+edited_by 留痕+flag 回 normal）→confirm→calculable（confirmed_by/at、calculated_at）→重复 confirm 409；审计 ocr_confirmed/ocr_indicator_edited/ocr_task_retried 落库；content-token 300s 取文件字节一致、跨文件 401、无凭据 401；fail 文件重试链路通
+- Chrome headless 截图 + DOM 复核：列表页与 P06 详情页布局、8 列指标表、待校验黄色高亮、计数（待处置 5 / 2/7）、PNG 原件真实渲染均核对通过；PDF iframe 预览 headless 不渲染（工具限制），token URL 已 curl 验证，真实浏览器效果待用户复核
+
+## 2026-10-20 G3 执行记录（OCR 人工校验 / 指标标准化）
+
+- **实现**：迁移 0003（`indicator_dictionary` 22 条 is_demo 夹具 + `ocr_indicators` raw/normalized 并存 + ocr_tasks 确认留痕列与状态值域迁移）；状态机 pending→parsing→**waiting_review→confirmed→calculable**/failed；`indicator_service`（别名匹配、字典内单位换算、数据层 abnormal 比较、修正留痕、门禁：全处置才可确认、≥1 有效映射才 calculable）；Mock 引擎扩至 7 行固定样本（覆盖低置信/异常/别名换算/未映射）；API 7 个新增端点（见 README）；文件流短时效签名 token（5 分钟、绑定文件、防重放）；前端 P06 校验页（左右/上下自适应布局、8 列指标表、修正对话框、逐条确认、空任务「重新解析」）+ 校验列表页 + 侧栏/客户详情/上传对话框接线
+- **诚实性落地**：演示标注三处（状态条徽标、disclaimer 提示条、页脚注释）；未映射指标标准化留空不猜测；「超出参考范围」明示为数据层比较非医学结论；calculable 仅表数据资格；字典/换算 is_demo 全链路可见
+- **排查与修复**：① G2 遗留 waiting_review 无指标行任务可被 0/0 确认——补后端边界（confirm 拒绝 + retry 放行重建）与前端空态，补测试；② 8 列表 1440 宽度横向裁切——改自适应布局；③ 杀掉一个 G2 遗留旧 dramatiq worker（旧代码混消费同一队列）；④ RDS DNS 双 A 记录其一 PG 握手不通（28.0.0.130 坏 / 172.16.3.179 好）——本轮以 HSSM_TEST_DATABASE_URL/DATABASE_URL 环境变量临时指向可用 IP，README 已登记
+- **遗留**：confirmed→calculable 数据充分度为夹具级规则（D03）；字典与换算为演示夹具（D02）；PDF 原件 iframe 预览经用户真实浏览器复核通过（复核期间按用户反馈将预览区调整为约 3/4 屏高、宽上限 960px）
 
 ## 本次执行记录
 | 项目 | 记录 |
@@ -66,6 +81,6 @@
 - 待业务确认：D01（模板范围）、D03（问卷）、D04（状态阈值）、D07（干预/复查规则）等原型中标注的依赖项。
 
 ## 下一条建议指令
-1. 用户浏览器打开 http://localhost:5173（demo_doctor / Demo-Doctor-2026）→ 客户详情 → 上传报告 → 拖入 PDF/图片，观察任务状态从排队/解析中到解析完成（演示标记）；
-2. 复核通过后提交 G2 改动；
-3. 创建 G3 任务卡（OCR 人工校验 / 指标标准化；D01/D02 口径未交付部分先以 is_demo 夹具实现）。
+1. 用户指示后创建 G4 任务卡（State 规则引擎与八大系统；D04 四级阈值/八系统聚合未交付，先建 is_demo 规则夹具与技术框架，不产出正式医学结论）；
+2. 若业务方已交付 D02（标准指标字典）或 D04（阈值与聚合规则），请先提供书面材料，可让 G3 夹具转正 / G4 直接按正式规则实现；
+3. 本机 uvicorn :8000、dramatiq worker、前端 dev server 仍在运行，如不再使用可自行停止。

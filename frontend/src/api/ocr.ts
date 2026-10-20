@@ -1,0 +1,58 @@
+import { http } from './http'
+import type {
+  IndicatorDictionaryItem,
+  IndicatorUpdatePayload,
+  ListResult,
+  OcrIndicator,
+  OcrStatus,
+  OcrTaskDetail,
+  OcrTaskListItem,
+} from '@/types/api'
+
+export interface OcrTaskListResult {
+  items: OcrTaskListItem[]
+  total: number
+}
+
+export interface OcrConfirmResult {
+  task: OcrTaskDetail
+  note: string | null
+}
+
+export async function listMyOcrTasks(status?: OcrStatus): Promise<OcrTaskListResult> {
+  const params = status ? { status } : {}
+  const { data } = await http.get<OcrTaskListResult>('/ocr/tasks', { params })
+  return data
+}
+
+export async function getOcrTask(taskId: number): Promise<OcrTaskDetail> {
+  const { data } = await http.get<OcrTaskDetail>(`/ocr/tasks/${taskId}`)
+  return data
+}
+
+export async function updateOcrIndicator(
+  taskId: number,
+  rowId: number,
+  payload: IndicatorUpdatePayload
+): Promise<OcrIndicator> {
+  const { data } = await http.put<OcrIndicator>(
+    `/ocr/tasks/${taskId}/indicators/${rowId}`,
+    payload
+  )
+  return data
+}
+
+export async function confirmOcrTask(taskId: number): Promise<OcrConfirmResult> {
+  const { data } = await http.post<OcrConfirmResult>(`/ocr/tasks/${taskId}/confirm`)
+  return data
+}
+
+export async function retryOcrTask(taskId: number): Promise<OcrTaskDetail> {
+  const { data } = await http.post<OcrTaskDetail>(`/ocr/tasks/${taskId}/retry`)
+  return data
+}
+
+export async function listIndicatorDictionary(): Promise<ListResult<IndicatorDictionaryItem>> {
+  const { data } = await http.get<ListResult<IndicatorDictionaryItem>>('/indicator-dictionary')
+  return data
+}

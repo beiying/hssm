@@ -1,0 +1,241 @@
+"""OCR 指标行：字典映射、标准化、单位换算、人工校验与门禁。
+
+本层是数据层处理：不产生任何状态判断、风险等级、诊断或建议；
+"abnormal" 仅表示数值超出报告原始参考范围的数据层比较结果。
+标准化仅按字典规则执行，无法映射/换算/解析时保持为空，不得猜测。
+"""
+import re
+from datetime import UTC, datetime
+from typing import Any
+
+from fastapi import HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models.indicator_dictionary import IndicatorDictionary
+from app.models.ocr_indicator import (
+    FLAG_ABNORMAL,
+    FLAG_LOW_CONFIDENCE,
+    FLAG_NORMAL,
+    FLAG_UNRECOGNIZED,
+    OcrIndicator,
+)
+from app.models.ocr_task import OcrTask, STATUS_CALCULABLE, STATUS_CONFIRMED, STATUS_WAITING_REVIEW
+from app.models.user import User
+
+# 低置信阈值（D01 验收口径未交付前的工程默认值）
+LOW_CONFIDENCE_THRESHOLD = 0.75
+
+_REFERENCE_RE = re.compile(
+    r"(-?\d+(?:\.\d+)?)\s*[-–~]\s*(-?\d+(?:\.\d+)?)"
+)
+
+
+def parse_value(raw: str | None) -> float | None:
+    if raw is None:
+        return None
+    try:
+        return float(str(raw).strip())
+    except ValueError:
+        return None
+
+
+def parse_reference(raw: str | None) -> tuple[float, float] | None:
+    if raw is None:
+        return None
+    m = _REFERENCE_RE.search(str(raw))
+    if m is None:
+        return None
+    return float(m.group(1)), float(m.group(2))
+
+
+def _normalize_name(name: str) -> str:
+    return re.sub(r"\s+", "", name).lower()
+
+
+def match_dictionary(db: Session, raw_name: str) -> IndicatorDictionary | None:
+    """按标准名或别名精确匹配（忽略空白与大小写）。"""
+    target = _normalize_name(raw_name)
+    if not target:
+        return None
+    for entry in db.scalars(select(IndicatorDictionary)).all():
+        candidates = [entry.standard_name, *entry.aliases]
+        if any(_normalize_name(c) == target for c in candidates):
+            return entry
+    return None
+
+
+def _apply_conversion(
+    entry: IndicatorDictionary, raw_unit: str | None, value: float
+) -> float | None:
+    if raw_unit == entry.standard_unit:
+        return value
+    for rule in entry.unit_conversion or []:
+        if rule.get("from_unit") == raw_unit:
+            return round(value * float(rule["factor"]), 4)
+    return None  # 无换算规则：不换算、不猜测
+
+
+def refresh_row_state(row: OcrIndicator, entry: IndicatorDictionary | None) -> None:
+    """按现行 raw 字段与映射重算 flag / normalized_*。"""
+    value = parse_value(row.raw_value)
+    row.normalized_indicator_id = entry.id if entry is not None else None
+    if entry is None:
+        row.normalized_value = None
+        row.normalized_unit = None
+        row.flag = FLAG_UNRECOGNIZED
+    else:
+        row.normalized_unit = entry.standard_unit
+        if value is None:
+            row.normalized_value = None
+        else:
+            row.normalized_value = _apply_conversion(entry, row.raw_unit, value)
+        confidence = row.confidence if row.confidence is not None else 1.0
+        if confidence < LOW_CONFIDENCE_THRESHOLD:
+            row.flag = FLAG_LOW_CONFIDENCE
+        else:
+            bounds = parse_reference(row.raw_reference_range)
+            if (
+                bounds is not None
+                and value is not None
+                and not (bounds[0] <= value <= bounds[1])
+            ):
+                row.flag = FLAG_ABNORMAL
+            else:
+                row.flag = FLAG_NORMAL
+
+
+def _needs_review(row: OcrIndicator) -> bool:
+    if row.flag != FLAG_NORMAL:
+        return True
+    # 有值但无法解析为数值：无法标准化，必须人工处置
+    return row.raw_value is not None and parse_value(row.raw_value) is None
+
+
+def create_rows_from_result(db: Session, task: OcrTask, result: dict[str, Any]) -> None:
+    """解析成功后按引擎输出创建指标行（raw 与引擎快照 ocr_original 并存）。"""
+    for item in result.get("items", []):
+        raw_name = str(item.get("raw_name", "")).strip()
+        entry = match_dictionary(db, raw_name)
+        row = OcrIndicator(
+            ocr_task_id=task.id,
+            raw_name=raw_name,
+            raw_value=item.get("value"),
+            raw_unit=item.get("unit"),
+            raw_reference_range=item.get("reference_raw"),
+            confidence=float(item["confidence"]) if item.get("confidence") is not None else None,
+            ocr_original={
+                "name": raw_name,
+                "value": item.get("value"),
+                "unit": item.get("unit"),
+                "reference_raw": item.get("reference_raw"),
+                "confidence": item.get("confidence"),
+            },
+        )
+        refresh_row_state(row, entry)
+        row.needs_review = _needs_review(row)
+        db.add(row)
+    db.commit()
+
+
+def get_row(db: Session, row_id: int) -> OcrIndicator | None:
+    return db.get(OcrIndicator, row_id)
+
+
+def update_row(
+    db: Session,
+    user: User,
+    row: OcrIndicator,
+    fields: set[str],
+    payload: Any,
+) -> OcrIndicator:
+    """人工修正/换映射/逐条确认。raw_* 为现行值，引擎原始输出留在 ocr_original。"""
+    raw_fields = ("raw_name", "raw_value", "raw_unit", "raw_reference_range")
+    changed: list[str] = []
+    for name in raw_fields:
+        if name in fields and getattr(payload, name) != getattr(row, name):
+            setattr(row, name, getattr(payload, name))
+            changed.append(name)
+
+    # 映射来源：显式指定 > 名称变更后自动重匹配 > 维持现状
+    entry: IndicatorDictionary | None = None
+    if "normalized_indicator_id" in fields:
+        requested = getattr(payload, "normalized_indicator_id")
+        if requested is not None:
+            entry = db.get(IndicatorDictionary, requested)
+            if entry is None:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail={
+                        "code": "validation_error",
+                        "message": "指定的标准指标不存在（字典中无此条目）",
+                    },
+                )
+        # requested 为 None：显式解除映射
+    elif "raw_name" in changed:
+        entry = match_dictionary(db, row.raw_name)
+    else:
+        if row.normalized_indicator_id is not None:
+            entry = db.get(IndicatorDictionary, row.normalized_indicator_id)
+
+    refresh_row_state(row, entry)
+
+    if changed:
+        row.edited_by = user.id
+        row.edited_at = datetime.now(UTC)
+    if getattr(payload, "reviewed", False):
+        row.reviewed_by = user.id
+        row.reviewed_at = datetime.now(UTC)
+        row.needs_review = False
+    else:
+        row.needs_review = _needs_review(row)
+
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+def confirm_task(db: Session, user: User, task: OcrTask) -> tuple[OcrTask, str | None]:
+    """校验门禁：全部 needs_review 行处置后方可确认。
+
+    confirmed = 医生已完成校验；calculable = 存在 ≥1 行有效映射（D03 数据
+    充分度规则未交付前的夹具级判定），否则停留 confirmed 并说明原因。
+    """
+    if task.status != STATUS_WAITING_REVIEW:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "conflict", "message": "仅待校验状态的任务可以确认"},
+        )
+    if not task.indicators:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "conflict",
+                "message": "任务无可校验指标行（历史数据），请先重新解析",
+            },
+        )
+    pending = [r for r in task.indicators if r.needs_review]
+    if pending:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "conflict",
+                "message": f"存在 {len(pending)} 条未处置的待校验指标（低置信/异常/未映射），请先逐条确认或修正",
+            },
+        )
+
+    task.status = STATUS_CONFIRMED
+    task.confirmed_by = user.id
+    task.confirmed_at = datetime.now(UTC)
+
+    mapped = [r for r in task.indicators if r.normalized_indicator_id is not None]
+    note: str | None = None
+    if mapped:
+        task.status = STATUS_CALCULABLE
+        task.calculated_at = datetime.now(UTC)
+    else:
+        note = "无有效指标映射，暂不可计算（数据不足，不产生结论）"
+
+    db.commit()
+    db.refresh(task)
+    return task, note

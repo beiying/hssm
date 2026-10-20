@@ -6,10 +6,13 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
 
-# G2 状态集；PRD 7.2 的「待校验/已确认/可计算」流转属 G3
+# PRD 7.2 状态机：pending → parsing → waiting_review（G3 起，原 parsed 已迁移）
+#   → confirmed（门禁通过：全部待校验行已处置）→ calculable（≥1 行有效映射，G4 计算资格）
 STATUS_PENDING = "pending"
 STATUS_PARSING = "parsing"
-STATUS_PARSED = "parsed"
+STATUS_WAITING_REVIEW = "waiting_review"
+STATUS_CONFIRMED = "confirmed"
+STATUS_CALCULABLE = "calculable"
 STATUS_FAILED = "failed"
 
 
@@ -30,6 +33,10 @@ class OcrTask(Base):
     error: Mapped[str | None] = mapped_column(Text)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # G3 校验留痕：谁在何时确认、何时取得可计算资格
+    confirmed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    calculated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -38,3 +45,6 @@ class OcrTask(Base):
     )
 
     file: Mapped["ReportFile"] = relationship(back_populates="ocr_task")  # noqa: F821
+    indicators: Mapped[list["OcrIndicator"]] = relationship(  # noqa: F821
+        order_by="OcrIndicator.id", cascade="all, delete-orphan"
+    )

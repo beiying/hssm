@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { UploadFilled } from '@element-plus/icons-vue'
 import { listCaseFiles, uploadReport } from '@/api/files'
+import { retryOcrTask } from '@/api/ocr'
 import EmptyState from '@/components/EmptyState.vue'
 import {
   MAX_UPLOAD_MB,
@@ -19,6 +21,8 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void }>()
+
+const router = useRouter()
 
 const visible = computed({
   get: () => props.modelValue,
@@ -118,10 +122,32 @@ function onPick(event: Event): void {
 }
 
 function statusBadgeStyle(status: OcrStatus): { state: string; label: string } {
-  // 解析中/排队用主色青系（非医学状态），完成/失败用医学色板的绿/红仅表任务成败
-  if (status === 'parsed') return { state: 'stable', label: OCR_STATUS_LABELS[status] }
+  // 任务状态非医学状态：待校验黄仅示「需要处理」，确认/可计算绿、失败红
   if (status === 'failed') return { state: 'imbalance', label: OCR_STATUS_LABELS[status] }
+  if (status === 'waiting_review') return { state: 'subhealth', label: OCR_STATUS_LABELS[status] }
+  if (status === 'confirmed' || status === 'calculable')
+    return { state: 'stable', label: OCR_STATUS_LABELS[status] }
   return { state: 'unassessed', label: OCR_STATUS_LABELS[status] }
+}
+
+function reviewable(status: OcrStatus): boolean {
+  return status === 'waiting_review' || status === 'confirmed' || status === 'calculable'
+}
+
+function goReview(taskId: number): void {
+  visible.value = false
+  void router.push(`/ocr-review/${taskId}`)
+}
+
+async function retryFile(file: ReportFile): Promise<void> {
+  if (!file.ocr_task) return
+  try {
+    await retryOcrTask(file.ocr_task.id)
+    ElMessage.success('已重新发起解析')
+    await refresh()
+  } catch {
+    // 统一错误处理
+  }
 }
 
 function extLabel(filename: string): string {
@@ -216,7 +242,7 @@ function formatTime(value: string): string {
                   {{ statusBadgeStyle(f.ocr_task.status).label }}
                 </span>
                 <span
-                  v-if="f.ocr_task.is_demo && f.ocr_task.status === 'parsed'"
+                  v-if="f.ocr_task.is_demo && f.ocr_task.status === 'waiting_review'"
                   class="demo-mark"
                   title="Mock 引擎合成结果，非真实 OCR"
                 >
@@ -226,11 +252,11 @@ function formatTime(value: string): string {
               <template v-else>—</template>
             </span>
             <span class="td w-op" :title="f.ocr_task?.status === 'failed' ? f.ocr_task?.error ?? '' : ''">
-              <template v-if="f.ocr_task?.status === 'parsed'">
-                <a class="a-link" title="解析结果详情待 G3 校验界面提供">查看</a>
+              <template v-if="f.ocr_task && reviewable(f.ocr_task.status)">
+                <a class="a-link" title="进入人工校验" @click="goReview(f.ocr_task.id)">校验</a>
               </template>
               <template v-else-if="f.ocr_task?.status === 'failed'">
-                <a class="a-link" @click="ElMessage.info('重试待实现（可并入 G3 校验流程）')">重试</a>
+                <a class="a-link" @click="retryFile(f)">重试</a>
               </template>
               <template v-else>—</template>
             </span>
@@ -455,6 +481,11 @@ function formatTime(value: string): string {
 .badge.stable {
   background: var(--hssm-state-stable-tint);
   color: var(--hssm-state-stable);
+}
+
+.badge.subhealth {
+  background: var(--hssm-state-subhealth-tint);
+  color: var(--hssm-state-subhealth);
 }
 
 .badge.imbalance {

@@ -1,0 +1,754 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { ArrowLeft } from '@element-plus/icons-vue'
+import { getFile } from '@/api/files'
+import {
+  confirmOcrTask,
+  getOcrTask,
+  listIndicatorDictionary,
+  retryOcrTask,
+  updateOcrIndicator,
+} from '@/api/ocr'
+import { createContentToken } from '@/api/files'
+import EmptyState from '@/components/EmptyState.vue'
+import PageHeader from '@/components/PageHeader.vue'
+import StatusBadge, { type StateKey } from '@/components/StatusBadge.vue'
+import { usePageContext } from '@/composables/usePageContext'
+import {
+  INDICATOR_FLAG_LABELS,
+  OCR_STATUS_LABELS,
+  type IndicatorDictionaryItem,
+  type IndicatorFlag,
+  type OcrIndicator,
+  type OcrStatus,
+  type OcrTaskDetail,
+  type ReportFile,
+} from '@/types/api'
+
+const route = useRoute()
+const router = useRouter()
+const { setContext } = usePageContext()
+
+const taskId = Number(route.params.taskId)
+const task = ref<OcrTaskDetail | null>(null)
+const file = ref<ReportFile | null>(null)
+const dictionary = ref<IndicatorDictionaryItem[]>([])
+const previewUrl = ref<string | null>(null)
+const loading = ref(false)
+const loadError = ref(false)
+const confirming = ref(false)
+const retrying = ref(false)
+
+// ---- 编辑对话框 ----
+const editVisible = ref(false)
+const editSaving = ref(false)
+const editRow = ref<OcrIndicator | null>(null)
+const editForm = ref({
+  raw_name: '',
+  raw_value: '' as string | null,
+  raw_unit: '' as string | null,
+  raw_reference_range: '' as string | null,
+  mapping: null as number | null,
+  alsoReview: true,
+})
+
+const dictById = computed(() => {
+  const map = new Map<number, IndicatorDictionaryItem>()
+  for (const d of dictionary.value) map.set(d.id, d)
+  return map
+})
+
+const dictGroups = computed(() => {
+  const groups = new Map<string, IndicatorDictionaryItem[]>()
+  for (const d of dictionary.value) {
+    const list = groups.get(d.category) ?? []
+    list.push(d)
+    groups.set(d.category, list)
+  }
+  return Array.from(groups.entries()).map(([category, items]) => ({ category, items }))
+})
+
+const isImage = computed(() => (file.value?.mime ?? '').startsWith('image/'))
+const isPdf = computed(() => file.value?.mime === 'application/pdf')
+const editable = computed(() => task.value?.status === 'waiting_review')
+const pendingRows = computed(() => task.value?.indicators.filter((r) => r.needs_review) ?? [])
+const reviewedCount = computed(
+  () => (task.value?.indicators.length ?? 0) - pendingRows.value.length
+)
+/** G2 迁移遗留：waiting_review 但无指标行的任务需重新解析 */
+const legacyEmpty = computed(
+  () => editable.value && (task.value?.indicators.length ?? 0) === 0
+)
+
+function taskBadge(status: OcrStatus): { state: StateKey; label: string } {
+  // 任务状态非医学状态：待校验用亚健康黄仅示「需要处理」，失败红、完成绿
+  if (status === 'failed') return { state: 'imbalance', label: OCR_STATUS_LABELS[status] }
+  if (status === 'waiting_review' || status === 'pending' || status === 'parsing')
+    return { state: status === 'waiting_review' ? 'subhealth' : 'unassessed', label: OCR_STATUS_LABELS[status] }
+  return { state: 'stable', label: OCR_STATUS_LABELS[status] }
+}
+
+function flagBadge(flag: IndicatorFlag): { state: StateKey; label: string } {
+  const state: StateKey =
+    flag === 'abnormal'
+      ? 'risk'
+      : flag === 'low_confidence'
+        ? 'subhealth'
+        : flag === 'unrecognized'
+          ? 'unassessed'
+          : 'stable'
+  return { state, label: INDICATOR_FLAG_LABELS[flag] }
+}
+
+function mappingLabel(row: OcrIndicator): string {
+  if (row.normalized_indicator_id == null) return '未映射'
+  return dictById.value.get(row.normalized_indicator_id)?.standard_name ?? `#${row.normalized_indicator_id}`
+}
+
+function normalizedLabel(row: OcrIndicator): string {
+  if (row.normalized_indicator_id == null) return '—'
+  if (row.normalized_value == null) return `单位待定（${row.normalized_unit ?? '—'}）`
+  return `${row.normalized_value} ${row.normalized_unit ?? ''}`.trim()
+}
+
+function confidenceLabel(row: OcrIndicator): string {
+  return row.confidence == null ? '—' : `${Math.round(row.confidence * 100)}%`
+}
+
+function timeLabel(value: string | null): string {
+  return value ? value.slice(0, 16).replace('T', ' ') : '—'
+}
+
+function sizeLabel(size: number): string {
+  if (size < 1024) return `${size} B`
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(0)} KB`
+  return `${(size / 1024 / 1024).toFixed(1)} MB`
+}
+
+async function loadTask(): Promise<void> {
+  loading.value = true
+  loadError.value = false
+  try {
+    task.value = await getOcrTask(taskId)
+    const f = await getFile(task.value.file_id)
+    file.value = f
+    setContext(`OCR 校验 / ${f.original_filename}`)
+    if (f.mime.startsWith('image/') || f.mime === 'application/pdf') {
+      const tokenResult = await createContentToken(f.id)
+      previewUrl.value = tokenResult.url
+    } else {
+      previewUrl.value = null
+    }
+  } catch {
+    loadError.value = true
+    setContext('OCR 校验')
+  } finally {
+    loading.value = false
+  }
+}
+
+function openEdit(row: OcrIndicator): void {
+  editRow.value = row
+  editForm.value = {
+    raw_name: row.raw_name,
+    raw_value: row.raw_value,
+    raw_unit: row.raw_unit,
+    raw_reference_range: row.raw_reference_range,
+    mapping: row.normalized_indicator_id,
+    alsoReview: true,
+  }
+  editVisible.value = true
+}
+
+async function saveEdit(): Promise<void> {
+  if (editRow.value == null || task.value == null) return
+  editSaving.value = true
+  try {
+    const updated = await updateOcrIndicator(task.value.id, editRow.value.id, {
+      raw_name: editForm.value.raw_name.trim(),
+      raw_value: editForm.value.raw_value?.trim() || null,
+      raw_unit: editForm.value.raw_unit?.trim() || null,
+      raw_reference_range: editForm.value.raw_reference_range?.trim() || null,
+      normalized_indicator_id: editForm.value.mapping,
+      reviewed: editForm.value.alsoReview,
+    })
+    replaceRow(updated)
+    editVisible.value = false
+    ElMessage.success(editForm.value.alsoReview ? '已修正并确认本行' : '已修正（待确认）')
+  } catch {
+    // 错误提示由 http 拦截器统一处理
+  } finally {
+    editSaving.value = false
+  }
+}
+
+async function reviewRow(row: OcrIndicator): Promise<void> {
+  if (task.value == null) return
+  try {
+    const updated = await updateOcrIndicator(task.value.id, row.id, { reviewed: true })
+    replaceRow(updated)
+    ElMessage.success('已确认本行（与原件一致）')
+  } catch {
+    // 统一错误处理
+  }
+}
+
+function replaceRow(updated: OcrIndicator): void {
+  if (task.value == null) return
+  const index = task.value.indicators.findIndex((r) => r.id === updated.id)
+  if (index >= 0) task.value.indicators[index] = updated
+}
+
+async function handleConfirm(): Promise<void> {
+  if (task.value == null) return
+  confirming.value = true
+  try {
+    const result = await confirmOcrTask(task.value.id)
+    task.value = result.task
+    if (result.note) {
+      ElMessage.warning(result.note)
+    } else {
+      ElMessage.success('校验完成：任务已进入「可计算」状态，可供健康状态引擎使用')
+    }
+  } catch {
+    // 门禁拒绝等原因由拦截器/错误体展示
+  } finally {
+    confirming.value = false
+  }
+}
+
+async function handleRetry(): Promise<void> {
+  if (task.value == null) return
+  retrying.value = true
+  try {
+    task.value = await retryOcrTask(task.value.id)
+    ElMessage.success('已重新解析')
+  } catch {
+    // 统一错误处理
+  } finally {
+    retrying.value = false
+  }
+}
+
+function backToList(): void {
+  void router.push('/ocr-review')
+}
+
+onMounted(async () => {
+  void loadTask()
+  try {
+    const result = await listIndicatorDictionary()
+    dictionary.value = result.items
+  } catch {
+    // 字典加载失败不阻断校验（映射列显示 id 兜底）
+  }
+})
+</script>
+
+<template>
+  <div v-loading="loading" class="review-page">
+    <el-alert
+      v-if="loadError"
+      title="任务不存在或无权访问"
+      type="warning"
+      :closable="false"
+      show-icon
+    >
+      <el-button link type="primary" @click="backToList">返回校验列表</el-button>
+    </el-alert>
+
+    <template v-if="task && !loadError">
+      <PageHeader
+        :title="`OCR 校验：${file?.original_filename ?? '…'}`"
+        :subtitle="`${task.indicators.length} 条指标 · 原始值与标准化值并存 · 逐条留痕`"
+      >
+        <template #actions>
+          <el-button size="large" @click="backToList">
+            <el-icon class="btn-icon"><ArrowLeft /></el-icon>返回列表
+          </el-button>
+          <el-button
+            v-if="task.status === 'failed' || legacyEmpty"
+            type="primary"
+            size="large"
+            :loading="retrying"
+            @click="handleRetry"
+          >
+            {{ legacyEmpty ? '重新解析' : '重试解析' }}
+          </el-button>
+          <el-button
+            v-else-if="editable"
+            type="primary"
+            size="large"
+            :loading="confirming"
+            :disabled="pendingRows.length > 0 || task.indicators.length === 0"
+            :title="
+              pendingRows.length > 0
+                ? `还有 ${pendingRows.length} 条未处置`
+                : task.indicators.length === 0
+                  ? '无指标行，请先重新解析'
+                  : '确认完成校验'
+            "
+            @click="handleConfirm"
+          >
+            确认完成（{{ reviewedCount }}/{{ task.indicators.length }}）
+          </el-button>
+        </template>
+      </PageHeader>
+
+      <div class="status-bar hssm-card">
+        <StatusBadge :state="taskBadge(task.status).state" :label="taskBadge(task.status).label" />
+        <span v-if="task.is_demo" class="demo-tag" title="Mock 引擎合成结果，非真实 OCR">
+          演示数据
+        </span>
+        <span class="meta">引擎 {{ task.engine }} · 解析完成 {{ timeLabel(task.finished_at) }}</span>
+        <span v-if="task.confirmed_at" class="meta">
+          医生确认 {{ timeLabel(task.confirmed_at) }}
+        </span>
+        <span v-if="task.calculated_at" class="meta">取得可计算资格 {{ timeLabel(task.calculated_at) }}</span>
+        <span class="meta warn">
+          {{
+            legacyEmpty
+              ? '本任务无指标行（历史数据），请重新解析'
+              : `待处置 ${pendingRows.length} 条（低置信 / 超出参考范围 / 未映射）`
+          }}
+        </span>
+      </div>
+
+      <el-alert
+        v-if="task.is_demo"
+        class="demo-alert"
+        type="info"
+        :closable="false"
+        show-icon
+        :title="(task.result?.disclaimer as string) ?? '当前解析结果为演示数据（is_demo）'"
+      />
+
+      <el-alert
+        v-if="task.status === 'failed'"
+        type="error"
+        :closable="false"
+        show-icon
+        :title="task.error ?? '解析失败'"
+        description="可点击右上角「重试解析」重新执行；失败原因已记录留痕。"
+      />
+
+      <div v-if="task.status !== 'failed'" class="review-layout">
+        <!-- 左：原始报告预览（P06） -->
+        <div class="hssm-card preview-card">
+          <div class="card-title">原始报告</div>
+          <div class="preview-body">
+            <img v-if="isImage && previewUrl" :src="previewUrl" alt="报告原图" class="preview-img" />
+            <iframe
+              v-else-if="isPdf && previewUrl"
+              :src="previewUrl"
+              class="preview-frame"
+              title="报告 PDF 预览"
+            />
+            <EmptyState
+              v-else
+              title="该格式暂不支持预览"
+              :desc="`Excel 等结构化文件请下载后对照（${sizeLabel(file?.size ?? 0)}）`"
+            />
+          </div>
+          <div class="preview-foot">
+            <span class="file-meta num">{{ file?.original_filename }} · {{ sizeLabel(file?.size ?? 0) }}</span>
+            <a v-if="previewUrl" class="a-link" :href="previewUrl" target="_blank" rel="noopener">
+              新窗口打开
+            </a>
+          </div>
+        </div>
+
+        <!-- 右：指标表（P06 联动） -->
+        <div class="hssm-card table-card">
+          <div class="card-title-row">
+            <span class="card-title">指标校验（{{ task.indicators.length }}）</span>
+            <span class="hint">原始列为报告现行值（可修正）；标准化列仅按字典规则生成</span>
+          </div>
+          <div class="ind-table">
+            <div class="ind-head">
+              <span class="h c-name">指标</span><span class="h c-val">原始值</span>
+              <span class="h c-ref">参考范围</span><span class="h c-conf">置信度</span>
+              <span class="h c-map">标准映射</span><span class="h c-norm">标准化值</span>
+              <span class="h c-flag">标记</span><span class="h c-op">操作</span>
+            </div>
+            <EmptyState
+              v-if="task.indicators.length === 0"
+              title="暂无指标行"
+              :desc="legacyEmpty ? '该任务为历史数据，点击右上角「重新解析」生成待校验指标' : '解析未产出指标'"
+            />
+            <div
+              v-for="row in task.indicators"
+              :key="row.id"
+              class="ind-row"
+              :class="{ pending: row.needs_review, done: !row.needs_review }"
+            >
+              <span class="c name c-name">
+                {{ row.raw_name }}
+                <span
+                  v-if="row.edited_by != null"
+                  class="edited-mark"
+                  :title="`OCR 原值：${row.ocr_original.value ?? '—'} ${row.ocr_original.unit ?? ''}`"
+                >
+                  已修正
+                </span>
+              </span>
+              <span class="c num c-val">{{ row.raw_value ?? '—' }} {{ row.raw_unit ?? '' }}</span>
+              <span class="c num c-ref">{{ row.raw_reference_range ?? '—' }}</span>
+              <span class="c num c-conf">{{ confidenceLabel(row) }}</span>
+              <span class="c c-map" :class="{ unmapped: row.normalized_indicator_id == null }">
+                {{ mappingLabel(row) }}
+              </span>
+              <span class="c num c-norm">{{ normalizedLabel(row) }}</span>
+              <span class="c c-flag">
+                <StatusBadge :state="flagBadge(row.flag).state" :label="flagBadge(row.flag).label" />
+                <span v-if="!row.needs_review" class="ok-mark">已处置</span>
+              </span>
+              <span class="c c-op">
+                <template v-if="editable">
+                  <a class="a-link" @click="openEdit(row)">修正</a>
+                  <a v-if="row.needs_review" class="a-link ok" @click="reviewRow(row)">确认</a>
+                </template>
+                <template v-else>—</template>
+              </span>
+            </div>
+          </div>
+          <p class="foot-note">
+            「超出参考范围」仅为数值与报告原始参考范围的数据层比较，不构成医学结论；
+            未映射指标不猜测标准化；确认门禁要求全部待校验行处置完成。字典与换算当前为
+            is_demo 演示夹具（待 D02 交付转正）。
+          </p>
+        </div>
+      </div>
+    </template>
+
+    <!-- 修正对话框 -->
+    <el-dialog v-model="editVisible" title="修正指标行" width="560px">
+      <div v-if="editRow" class="edit-body">
+        <div class="orig-line">
+          OCR 原始输出：{{ editRow.ocr_original.name }} ·
+          {{ editRow.ocr_original.value ?? '—' }} {{ editRow.ocr_original.unit ?? '' }} ·
+          参考范围 {{ editRow.ocr_original.reference_raw ?? '—' }}（原值不可变，永久留痕）
+        </div>
+        <el-form label-position="top" hide-required-asterisk>
+          <div class="form-grid">
+            <el-form-item label="指标名称">
+              <el-input v-model="editForm.raw_name" maxlength="200" />
+            </el-form-item>
+            <el-form-item label="数值">
+              <el-input v-model="editForm.raw_value" placeholder="如 5.20" />
+            </el-form-item>
+            <el-form-item label="单位">
+              <el-input v-model="editForm.raw_unit" placeholder="如 mmol/L" />
+            </el-form-item>
+            <el-form-item label="参考范围">
+              <el-input v-model="editForm.raw_reference_range" placeholder="如 3.10 - 5.70" />
+            </el-form-item>
+          </div>
+          <el-form-item label="标准指标映射">
+            <el-select
+              v-model="editForm.mapping"
+              filterable
+              clearable
+              placeholder="不映射（保留原始值）"
+              style="width: 100%"
+            >
+              <el-option-group
+                v-for="g in dictGroups"
+                :key="g.category"
+                :label="g.category"
+              >
+                <el-option
+                  v-for="d in g.items"
+                  :key="d.id"
+                  :label="`${d.standard_name}（${d.standard_unit}）`"
+                  :value="d.id"
+                />
+              </el-option-group>
+            </el-select>
+            <div class="map-hint">
+              映射后按字典单位规则自动换算；无换算规则时保留原单位待定，不猜测。
+            </div>
+          </el-form-item>
+          <el-checkbox v-model="editForm.alsoReview">
+            保存后视为本行已对照原件确认（处置完成）
+          </el-checkbox>
+        </el-form>
+      </div>
+      <template #footer>
+        <el-button @click="editVisible = false">取消</el-button>
+        <el-button type="primary" :loading="editSaving" @click="saveEdit">保存</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<style scoped>
+.review-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 320px;
+}
+
+.btn-icon {
+  margin-right: 6px;
+}
+
+.status-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  flex-wrap: wrap;
+}
+
+.demo-tag {
+  background: var(--hssm-state-unassessed-tint);
+  color: var(--hssm-state-unassessed);
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.status-bar .meta {
+  font-size: 12px;
+  color: var(--hssm-text-muted);
+}
+
+.status-bar .meta.warn {
+  margin-left: auto;
+  color: var(--hssm-state-subhealth);
+  font-weight: 500;
+}
+
+.review-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: stretch;
+}
+
+/* 超宽屏恢复 P06 原型的左右并排布局 */
+@media (min-width: 1720px) {
+  .review-layout {
+    flex-direction: row;
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .preview-card {
+    width: 34%;
+  }
+}
+
+.card-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--hssm-text-primary);
+  margin-bottom: 10px;
+}
+
+.card-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.card-title-row .card-title {
+  margin-bottom: 0;
+}
+
+.card-title-row .hint {
+  font-size: 11px;
+  color: var(--hssm-text-muted);
+}
+
+.preview-card {
+  width: 100%;
+  min-width: 320px;
+  max-width: 960px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+}
+
+.preview-body {
+  flex: 1;
+  /* 预览卡整体约占视口 3/4（扣除标题/底栏约 96px） */
+  min-height: clamp(480px, calc(75vh - 96px), 1000px);
+  border: 1px solid var(--hssm-border);
+  border-radius: 8px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--hssm-surface-alt);
+}
+
+.preview-img {
+  max-width: 100%;
+  max-height: clamp(480px, calc(75vh - 100px), 960px);
+  object-fit: contain;
+}
+
+.preview-frame {
+  width: 100%;
+  height: clamp(520px, calc(75vh - 70px), 1000px);
+  border: none;
+}
+
+.preview-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+}
+
+.file-meta {
+  font-size: 11px;
+  color: var(--hssm-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.table-card {
+  flex: 1;
+  min-width: 600px;
+  padding: 16px;
+  overflow-x: auto;
+}
+
+.ind-head,
+.ind-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 880px;
+  padding: 0 12px;
+}
+
+.ind-head {
+  height: 34px;
+  background: var(--hssm-surface-alt);
+  border-radius: 6px;
+}
+
+.h {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--hssm-text-muted);
+  flex-shrink: 0;
+}
+
+.ind-row {
+  min-height: 46px;
+  border-top: 1px solid var(--hssm-border);
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.ind-row.pending {
+  background: var(--hssm-state-subhealth-tint);
+}
+
+.c {
+  font-size: 12px;
+  color: var(--hssm-text-secondary);
+  flex-shrink: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c.name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--hssm-text-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.edited-mark {
+  background: var(--hssm-primary-tint);
+  color: var(--hssm-primary);
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  cursor: help;
+}
+
+.c.unmapped {
+  color: var(--hssm-state-unassessed);
+}
+
+.c-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ok-mark {
+  font-size: 11px;
+  color: var(--hssm-state-stable);
+}
+
+.c-op {
+  display: inline-flex;
+  gap: 10px;
+}
+
+.c-op .ok {
+  color: var(--hssm-state-stable);
+  font-weight: 500;
+}
+
+.c-name { width: 170px; }
+.c-val { width: 110px; }
+.c-ref { width: 110px; }
+.c-conf { width: 64px; }
+.c-map { width: 150px; }
+.c-norm { width: 130px; }
+.c-flag { width: 190px; }
+.c-op { width: 90px; }
+
+.foot-note {
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--hssm-border);
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--hssm-text-muted);
+}
+
+.edit-body .orig-line {
+  background: var(--hssm-surface-alt);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 12px;
+  color: var(--hssm-text-secondary);
+  margin-bottom: 12px;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 12px;
+}
+
+.map-hint {
+  font-size: 11px;
+  color: var(--hssm-text-muted);
+  line-height: 1.6;
+}
+
+.demo-alert :deep(.el-alert__title) {
+  font-size: 12px;
+}
+</style>
