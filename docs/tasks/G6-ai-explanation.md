@@ -55,7 +55,7 @@
 [x] 迁移 0006 干净库可执行（hssm_test schema 同样通过；无新表外键破坏 G1~G5）
 [x] LLMProvider 与解释组装可独立单测；任务状态机/引用绑定/版本链集成测试（TDD：先 RED 后 GREEN）
 [x] API 实测（pytest + curl）：start/查询/retry/cancel/doctor-review/401/404/409/422/审计
-[x] 前端 P08 构建通过 + 页面实测（截图/浏览器复核：三栏布局、证据侧栏、医生操作、演示标注、空态）——headless 截图 4 张核对通过，**真实浏览器点击链路待用户复核**
+[x] 前端 P08 构建通过 + 页面实测（截图/浏览器复核：三栏布局、证据侧栏、医生操作、演示标注、空态）——headless 截图 4 张核对通过 + **用户真实浏览器复核通过（2026-10-21）**
 [x] 安全与医学边界复核（零外发、输出 schema 无结论字段、引用快照不可变、原始版本不可覆盖、is_demo 全链路）
 [x] `docs/workflow/current-status.md` 与 `authenticity-register.md` 已更新
 [x] 本轮停止，不自动开始 G7
