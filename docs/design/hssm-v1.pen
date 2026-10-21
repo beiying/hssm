@@ -435,41 +435,6 @@
             },
             {
               "type": "frame",
-              "id": "p0P0o",
-              "name": "导航-AI 分析解读",
-              "width": "fill_container",
-              "cornerRadius": "$radius-btn",
-              "gap": 10,
-              "padding": [
-                9,
-                12
-              ],
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "icon",
-                  "id": "WOjbf",
-                  "name": "Icon",
-                  "width": 16,
-                  "height": 16,
-                  "icon": "sparkles",
-                  "library": "lucide",
-                  "fill": "$text-secondary"
-                },
-                {
-                  "type": "text",
-                  "id": "g9brG",
-                  "name": "Label",
-                  "fill": "$text-secondary",
-                  "content": "AI 分析解读",
-                  "fontFamily": "$font-body",
-                  "fontSize": 13,
-                  "fontWeight": "normal"
-                }
-              ]
-            },
-            {
-              "type": "frame",
               "id": "gpj1R",
               "name": "导航-疾病风险",
               "width": "fill_container",
@@ -497,6 +462,41 @@
                   "name": "Label",
                   "fill": "$text-secondary",
                   "content": "疾病风险",
+                  "fontFamily": "$font-body",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "p0P0o",
+              "name": "导航-AI 分析解读",
+              "width": "fill_container",
+              "cornerRadius": "$radius-btn",
+              "gap": 10,
+              "padding": [
+                9,
+                12
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "WOjbf",
+                  "name": "Icon",
+                  "width": 16,
+                  "height": 16,
+                  "icon": "sparkles",
+                  "library": "lucide",
+                  "fill": "$text-secondary"
+                },
+                {
+                  "type": "text",
+                  "id": "g9brG",
+                  "name": "Label",
+                  "fill": "$text-secondary",
+                  "content": "AI 分析解读",
                   "fontFamily": "$font-body",
                   "fontSize": 13,
                   "fontWeight": "normal"
