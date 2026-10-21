@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.api.v1 import auth, cases, customers, indicators, ocr, reports, state
+from app.api.v1 import auth, cases, customers, indicators, knowledge, ocr, reports, state
 from app.db.base import get_db
 
 api_router = APIRouter(prefix="/api/v1")
@@ -13,6 +13,7 @@ api_router.include_router(reports.router)
 api_router.include_router(ocr.router)
 api_router.include_router(indicators.router)
 api_router.include_router(state.router)
+api_router.include_router(knowledge.router)
 
 
 @api_router.get("/health", tags=["health"])

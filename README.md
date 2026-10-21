@@ -13,7 +13,7 @@
 ## 目录结构
 
 ```
-backend/           FastAPI 后端（app/{api,core,db,models,schemas,services,audit} + migrations + tests）
+backend/           FastAPI 后端（app/{api,audit,core,db,knowledge,models,rules,schemas,services,storage,workers} + migrations + tests）
 frontend/          Vue 3 前端（src/{api,layouts,router,stores,types,views}）
 docs/              基线文档（PRD / Master Prompt）与工作流文档
 docker-compose.yml 标准开发环境（db + redis；本机无 Docker 时可直接连远程库）
@@ -53,12 +53,12 @@ uv run python -m app.cli check-db    # 数据库连通检查
 
 ## 验证命令（实测记录）
 
-| 命令 | 结果（2026-10-20，G4） |
+| 命令 | 结果（2026-10-21，G5） |
 |---|---|
-| `cd backend && uv run pytest` | **63 通过 / 0 失败**（G1～G3 用例 + G4 引擎纯函数/夹具结构/API 25 项；测试库 hssm_test 每次重建并真实执行迁移 0001→0004） |
-| `cd backend && uv run alembic upgrade head` | 成功（0003→0004：state_rules/state_rule_executions/system_state_results + 20 条 is_demo 演示规则入库，hssm schema 共 12 张表） |
-| `cd frontend && npm run build` | **通过**（vue-tsc 严格类型检查 + vite build） |
-| curl API 链路 | G1：登录→建客户→建案例→重读一致、401/422；G2（queue 模式）：上传→worker 消费→解析（演示标记）、失败路径、文件落盘；G3：待校验→门禁拒绝→修正留痕→confirm→calculable、重试、短时效文件流 token；G4：无 calculable 门禁 409→计算（八系统+追溯+版本）→医生最终结论（算法值保留）→重算（历史 execution 留痕、医生结论不被覆盖）、401/422/越权 404 |
+| `cd backend && uv run pytest` | **91 通过 / 0 失败**（G1～G4 用例 + G5 provider/夹具/API 28 项；测试库 hssm_test 每次重建并真实执行迁移 0001→0005） |
+| `cd backend && uv run alembic upgrade head` | 成功（0004→0005：knowledge_documents/knowledge_chunks（vector(1024)）+ 12 篇 is_demo 合成文档 / 48 chunk 入库，hssm schema 共 14 张表） |
+| `cd frontend && npm run build` | **通过**（vue-tsc 严格类型检查 + vite build；G5 无前端改动，回归确认） |
+| curl API 链路 | G1：登录→建客户→建案例→重读一致、401/422；G2（queue 模式）：上传→worker 消费→解析（演示标记）、失败路径、文件落盘；G3：待校验→门禁拒绝→修正留痕→confirm→calculable、重试、短时效文件流 token；G4：无 calculable 门禁 409→计算（八系统+追溯+版本）→医生最终结论（算法值保留）→重算（历史 execution 留痕、医生结论不被覆盖）、401/422/越权 404；G5：知识检索（排序/来源元数据/二次一致）→无匹配空列表→system 过滤→未登录 401/空白 query 与 top_k 超限与非法 system 422→文档列表 is_demo 全标→审计 knowledge_searched/knowledge_documents_listed 落库 |
 
 ## API（/api/v1，Bearer Token 认证）
 
@@ -88,6 +88,8 @@ uv run python -m app.cli check-db    # 数据库连通检查
 | POST | /cases/{id}/state/calculate | 执行 State 计算：规则引擎纯函数裁决八大系统（无可计算任务 409；每次生成新 execution，历史全保留；LLM 不参与） |
 | GET | /cases/{id}/state | 案例最新系统状态（恒定八系统；含追溯链：输入值→标准化值→命中规则→规则版本；未计算时返回显式空态） |
 | PUT | /cases/{id}/state/{system}/doctor-final | 医生最终结论（state 四级之一 + reason 必填；与算法结果分存互不覆盖，写审计） |
+| POST | /knowledge/search | 知识证据素材检索（query 必填、top_k 1~20 默认 5、可选 system 过滤；pgvector 余弦 top-k + 最低分阈值；结果仅证据素材字段无任何医学结论；本地演示嵌入结果确定一致；写审计） |
+| GET | /knowledge/documents | 知识文档列表（is_demo 全标 + chunk 计数；写审计） |
 
 错误响应统一为 `{"code": "...", "message": "...", "details": [...]}`。
 
@@ -104,6 +106,8 @@ uv run python -m app.cli check-db    # 数据库连通检查
 - `state_rules`：State 规则（条件 JSONB + priority/exclusive_group/action/version；20 条 is_demo 夹具，待 D04 转正，G4）
 - `state_rule_executions`：一次计算的完整留痕（input_snapshot/trace/result_summary JSONB；不可变，重算新增）
 - `system_state_results`：案例×系统最新结果（algorithm 侧与 doctor_final_* 分存互不覆盖；重算仅刷新算法侧，G4）
+- `knowledge_documents`：知识文档（source_type/source_name/version/system/evidence_level/is_demo；12 篇 is_demo 合成夹具随迁移版本化，待 D05 转正，G5）
+- `knowledge_chunks`：知识分块（seq/section/page + embedding `vector(1024)`；文档外键 + (document_id, seq) 唯一；G6 结论级引用的素材来源，G5）
 
 ## 已知问题与限制
 
@@ -115,6 +119,7 @@ uv run python -m app.cli check-db    # 数据库连通检查
 - G2：OCR 为 Mock 演示引擎（结果 is_demo 标记，正式引擎与验收口径待 D01）；对象存储当前为本地目录实现（切云时新增 StorageBackend 实现并改配置即可）；重试与文件流端点已在 G3 落地
 - G3：指标字典与单位换算为 is_demo 夹具（正式字典/参考范围策略待 D02）；「超出参考范围」仅为数据层比较非医学结论；confirmed→calculable 的数据充分度规则为夹具级（D03 未交付）；PDF 原件预览依赖浏览器内置查看器（token URL 已验证，Chrome headless 截图下不渲染属工具限制）
 - G4：State 规则为 20 条 is_demo 演示夹具（阈值数字与系统归属均非医学依据，待 D04 正式规则交付后仅替换规则数据、引擎不动）；医生最终结论目前仅后端 API + 只读并列展示，完整覆盖编辑交互并入 G9；追溯抽屉顶部结论对比表为 el-descriptions 简单呈现（后续可随 G9 优化）
+- G5：知识库 12 篇文档全部为自写 is_demo 合成文本（非真实文献，禁止作为正式医学依据或进入正式报告）；embedding 为本地哈希演示实现（`local_hash`，1024 维、确定性、离线零外发，检索质量为演示级词面近似，实测相关查询 ≥0.19/无关 ≤0.05、阈值 0.1 分离）；正式 embedding API 与知识源白名单/证据等级（demo-a/demo-b 为占位值域）待 D05 交付后接入——Provider 接口已预留，切换仅改配置与数据；知识向量检索暂未建 ANN 索引（演示数据量 48 chunk 全量扫描足够，正式化时加 ivfflat/hnsw）
 - 环境注意：开发库 RDS 域名当前解析出双 A 记录，其中 28.0.0.130 的 PostgreSQL 握手不通（172.16.3.179 正常）；如遇连接失败可将 `DATABASE_URL` 主机临时替换为可用 IP
 - 生产部署（Caddy、HTTPS、审计加固、密钥管理）属 G11，未开始
 

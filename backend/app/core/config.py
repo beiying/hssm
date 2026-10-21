@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     # OCR 任务执行模式：queue=Dramatiq+Redis 异步；inline=进程内同步（测试/无 worker 环境）
     ocr_worker_mode: str = "queue"
     max_upload_mb: int = 20
+    # 嵌入提供方（G5）：local_hash=本地确定性演示嵌入（离线零外发）；正式 API 待 D05/部署
+    embedding_provider: str = "local_hash"
 
     @property
     def cors_origin_list(self) -> list[str]:

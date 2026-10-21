@@ -44,17 +44,31 @@
 4. 诚实性与隔离：检索响应无任何医学结论/建议字段；审计 knowledge_searched 落库；全程无外部网络调用（Provider 为本地实现，抓包/代码审均可证）
 
 ## 完成定义
-[ ] 读过现有源码且复用夹具与可插拔抽象模式（不重复造轮子）
-[ ] 迁移 0005 干净库可执行（含 extension no-op 与夹具插入；hssm_test schema 同样通过）
-[ ] Provider 与分块摄入可独立单测；检索 service 集成测试（TDD：先 RED 后 GREEN）
-[ ] API 实测（pytest + curl）：检索/列表/401/422/审计
-[ ] 安全与医学边界复核（is_demo 全链路、无 LLM、零外发、无结论输出、全局知识+审计的访问模型）
-[ ] `docs/workflow/current-status.md` 与 `authenticity-register.md` 已更新
-[ ] 本轮停止，不自动开始 G6
+[x] 读过现有源码且复用夹具与可插拔抽象模式（不重复造轮子）（夹具复用 G3/G4 bulk_insert+is_demo 模式；Provider 抽象参照 G2 StorageBackend Protocol；审计/路由/迁移风格全部沿用）
+[x] 迁移 0005 干净库可执行（含 extension no-op 与夹具插入；hssm_test schema 同样通过）（conftest 每次会话 DROP/CREATE hssm_test 后真实执行 0001→0005；dev 库 0004→0005 实测成功）
+[x] Provider 与分块摄入可独立单测；检索 service 集成测试（TDD：先 RED 后 GREEN）（RED 实录：ModuleNotFoundError 三文件收集失败；GREEN 后 28 项全过）
+[x] API 实测（pytest + curl）：检索/列表/401/422/审计（pytest 28 项 + curl 12 步，见下）
+[x] 安全与医学边界复核（is_demo 全链路、无 LLM、零外发、无结论输出、全局知识+审计的访问模型）（响应字段白名单断言锁定；Provider 纯本地 hashlib 实现，无网络调用代码路径）
+[x] `docs/workflow/current-status.md` 与 `authenticity-register.md` 已更新（README 同步更新）
+[x] 本轮停止，不自动开始 G6
 
 ## 验证结果
 - 实际命令：
+  - `cd backend && uv run pytest`（全量）
+  - `cd backend && DATABASE_URL=<IP 直连> uv run alembic upgrade head`
+  - `cd frontend && npm run build`（无前端改动，回归确认）
+  - uvicorn（:8000）+ curl 12 步（登录/检索/一致性/空态/过滤/401/422×3/文档列表/审计 SQL 核查）
 - 真实输出摘要：
+  - pytest **91 通过 / 0 失败**（G1～G4 回归 63 + G5 新增 28：provider 8 / 夹具 8 / API 12；测试库 hssm_test 每次重建并真实迁移 0001→0005）
+  - 迁移 dev 库成功：knowledge_documents 12 行（is_demo 全 true）/ knowledge_chunks 48 行；外键 0 孤儿；序列 last_value 12/48；embedding 列 typmod=1024
+  - curl：检索「总胆固醇升高的机制」top1=总胆固醇与血管健康·判读与说明（score 0.2580）> top2 同文档·代谢机制（0.2539）> top3 低密度脂蛋白文档（0.2154）；同一查询两次响应逐字节一致；「量子纠缠与夸克碰撞实验」→ results=[]；system=vascular 全 vascular 命中 / system=gut 空；未登录 401；空白 query、top_k=21、system=cardio 均 422；文档列表 12 篇全 is_demo + chunk_count=4；audit_logs 实测 knowledge_searched（meta 含 query/top_k/system/result_count）与 knowledge_documents_listed（meta 含 count）
+  - npm run build ✓ built in 397ms
 - 未运行项与原因：
+  - 前端页面/浏览器截图验证：本卡无前端页面（任务卡明确 P08 证据侧栏属 G6），验证经 pytest + curl
+  - 正式 embedding API 联调：任务卡明确留接口不接入（需密钥/费用/文本外发评估）
 - 修改文件／API／数据表：
-- 新阻塞、下一建议：
+  - 新增：`backend/app/knowledge/`（`__init__.py`/`provider.py`/`local_hash_embedding.py`/`vector_type.py`/`search_service.py` + `fixtures/knowledge_documents.py`）、`app/models/knowledge_document.py`、`app/models/knowledge_chunk.py`、`app/schemas/knowledge.py`、`app/api/v1/knowledge.py`、`migrations/versions/0005_g5_knowledge_rag.py`、`tests/test_knowledge_{provider,fixtures,api}.py`（共 13 个文件）
+  - 修改：`app/api/v1/router.py`（注册路由）、`app/models/__init__.py`、`app/audit/logger.py`（+2 事件）、`app/core/config.py`（+embedding_provider 设置）、`app/db/base.py` 与 `migrations/env.py`（search_path 追加 ,public——实测必需：pgvector 扩展装于共享库 public 属主他人，不追加 vector 类型无法解析；业务表仍全落首位 schema，G1～G4 行为不变）、README.md、docs/workflow/{current-status,authenticity-register}.md、本任务卡
+  - API：+`POST /api/v1/knowledge/search`、+`GET /api/v1/knowledge/documents`
+  - 表/迁移：0005 新增 `knowledge_documents`、`knowledge_chunks`（embedding vector(1024)）；依赖已装 vector 扩展（no-op 确认）；零新增 Python 依赖
+- 新阻塞、下一建议：无新阻塞。遗留（已知并登记）：D05 未交付前知识文档全为 is_demo 合成文本与占位证据等级；检索质量为演示级词面近似；未建 ANN 索引（正式化时加 ivfflat/hnsw）；结论级引用表归 G6。下一建议：用户复核 G5 后起草 G6 任务卡（AI 三维解释，消费 G4+G5）

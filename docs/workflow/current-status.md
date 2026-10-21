@@ -1,12 +1,12 @@
 # HSSM 当前开发状态（每轮必须更新）
 
-- 最近更新时间：2026-10-21（G4 已关闭并提交 8dc5a2f；G5 任务卡已起草并确认四项前置，待执行）
-- 当前仓库状态：G1～G4 全部提交（最新 8dc5a2f）；工作区含 G5 任务卡（本次新增，随本轮单独提交）
-- 当前能力关卡：G5（**未开工**，任务卡已创建）
-- 当前任务卡：docs/tasks/G5-knowledge-rag.md（待执行；四项开工前置条件已于 2026-10-21 确认，均按推荐执行）
-- 工程完成度：G1、G2、G3、G4 关闭；G5 未开工
-- 医学批准状态：尚未提供正式规则与验收凭证（D01～D12 待核实；D05 影响 G5 正式知识源与证据等级，当前只能 is_demo 合成文档）
-- 当前分支／提交：main／8dc5a2f（G4 已提交）
+- 最近更新时间：2026-10-21（G5 工程与验证完成，待用户复核；G4 已关闭并提交 8dc5a2f）
+- 当前仓库状态：G1～G4 已提交；本轮 G5 全部改动（后端 + 文档）随本轮提交
+- 当前能力关卡：G5（**工程完成待复核**，验证结果见任务卡）
+- 当前任务卡：docs/tasks/G5-knowledge-rag.md（四项前置确认后已执行完毕）
+- 工程完成度：G1～G4 关闭；G5 完成待复核；G6+ 未开工
+- 医学批准状态：尚未提供正式规则与验收凭证（D01～D12 待核实；D05 影响 G5 正式知识源与证据等级，当前知识库 12 篇全部 is_demo 合成文档）
+- 当前分支／提交：main／（G5 本轮提交，见 git log；上一提交 a18c6b2 为 G5 任务卡起草）
 
 ## 已验证成果（真实命令与结果，2026-10-18）
 
@@ -23,6 +23,23 @@
 - `cd frontend && npm run build`：通过（vue-tsc 严格模式 0 错误）
 - queue 模式端到端（redis+uvicorn+dramatiq）：上传→waiting_review（7 行指标：3 低置信/1 异常/1 别名换算 99 mg/dL→5.4945 mmol/L/1 未映射留空）→门禁 409（含具体未处置条数）→修正 480→420（ocr_original 快照保留+edited_by 留痕+flag 回 normal）→confirm→calculable（confirmed_by/at、calculated_at）→重复 confirm 409；审计 ocr_confirmed/ocr_indicator_edited/ocr_task_retried 落库；content-token 300s 取文件字节一致、跨文件 401、无凭据 401；fail 文件重试链路通
 - Chrome headless 截图 + DOM 复核：列表页与 P06 详情页布局、8 列指标表、待校验黄色高亮、计数（待处置 5 / 2/7）、PNG 原件真实渲染均核对通过；PDF iframe 预览 headless 不渲染（工具限制），token URL 已 curl 验证，真实浏览器效果待用户复核
+
+## 2026-10-21 G5 执行记录（知识库 / RAG 检索底座）
+
+- **实现（TDD：28 项新用例先 RED 后 GREEN）**：
+  - `app/knowledge/`：`EmbeddingProvider` Protocol（可插拔，`EMBEDDING_PROVIDER` 配置切换）+ `LocalHashEmbedding`（**1024 维字符二元组特征哈希**，md5 确定性、离线、零外发；实测 256 维/含一元组时哈希碰撞基线过高——无关文本余弦可达 0.14 与相关 0.2+ 难分离，改 1024 维仅二元组后相关 ≥0.19、无关 ≤0.05，检索阈值 0.1 两侧约 2 倍余量）+ `vector_type.py`（自研 pgvector 列类型映射，**零新增依赖**）+ `search_service`（pgvector `<=>` 余弦 top-k + 最低分阈值「无匹配→空列表不伪造」）
+  - 夹具：12 篇自写合成中文说明文档 / 48 chunk（八系统全覆盖，非真实文献摘录，`is_demo=true` + source_name 标注；evidence_level 为 demo-a/demo-b 占位值域），随迁移 0005 版本化插入（向量迁移内确定性计算，干净库 alembic upgrade head 可完整重建；显式主键 + setval 重置序列）
+  - 迁移 0005：`CREATE EXTENSION IF NOT EXISTS vector`（共享库已装于 public，实测 no-op）+ `knowledge_documents`（含 system 列支撑 API 过滤）+ `knowledge_chunks`（`vector(1024)`、(document_id, seq) 唯一）
+  - API：`POST /api/v1/knowledge/search`（query 必填非空、top_k 1~20 默认 5、可选 system 八系统枚举校验；结果仅证据素材字段，**白名单断言锁定无任何医学结论/建议字段**）+ `GET /api/v1/knowledge/documents`（is_demo 全标 + chunk_count）；均登录 + 审计（knowledge_searched / knowledge_documents_listed）
+  - 必要小改动：`db/base.py` 与 `migrations/env.py` search_path 追加 `,public`（实测发现 pgvector 扩展装在共享库 public 且属主他人，不追加则 vector 类型无法解析；业务表仍全部落 hssm/hssm_test 首位 schema，G1～G4 行为不变）
+- **验证（真实运行）**：
+  - `uv run pytest` **91/91**（G1～G4 63 项回归全过；测试库重建真实迁移 0001→0005）
+  - `alembic upgrade head` dev 库成功（12 文档/48 chunk 实测入库；外键 0 孤儿；序列 12/48；向量列 typmod=1024；SQL 层余弦检索排序正确）
+  - `npm run build` 通过（本轮无前端改动，回归确认）
+  - curl 12 步实测：登录→检索（排序 0.258>0.254、字段齐全、is_demo=true）→同一查询两次结果完全一致→无匹配（量子物理）空列表→未登录 401→空白 query 422→top_k=21 422→非法 system 422→system=vascular 过滤命中且全 vascular→system=gut 查胆固醇空→文档列表 12 篇全 is_demo→审计两事件带完整 meta 落库
+- **排查与修复**：① `<=>` 操作符类型传播导致 `1.0 - 距离` 的字面量被向量 bind_processor 处理——加 `return_type=sa.Float` 修复；② 哈希碰撞基线问题（见上）改维度与特征方案并以测试锁定；③ 杀掉一个 G4 遗留旧 uvicorn（PID 73407 旧代码）重启加载 G5；④ 验证脚本两次笔误（表无 code 列、审计列名为 metadata 非 meta）当场修正
+- **遗留**：D05 未交付前知识文档全为 is_demo 合成文本（生产不可启用）、evidence_level 为占位值域；正式 embedding API（OpenAI 兼容）留 Provider 接口待密钥与外发评估；未建 ANN 索引（48 chunk 全量扫描足够，正式化时加 ivfflat/hnsw）；结论级引用表归 G6
+- **诚实性与边界**：检索响应无结论字段（测试白名单锁定）；全程无 LLM、零外部网络调用（Provider 本地实现）；演示素材三重标注（is_demo + source_name「演示合成文本」+ 文内「不构成医学依据」）
 
 ## 2026-10-20 G4 执行记录（State 规则引擎 / 八大系统状态）
 
@@ -95,5 +112,5 @@
 - 待业务确认：D01（模板范围）、D03（问卷）、D04（状态阈值）、D07（干预/复查规则）等原型中标注的依赖项。
 
 ## 下一条建议指令
-1. 用提示词库 P02（docs/workflow/prompt-library.md）指定 docs/tasks/G5-knowledge-rag.md 执行 G5（四项前置已确认：本地确定性演示嵌入 / 自写合成演示文档 8～12 篇 / 暴露 search+documents 两端点 / citations 表归 G6 不预建）；
-2. 若业务方已交付 D04（四级阈值/聚合算法/多对多映射）或 D05（知识源白名单/证据等级/冲突规则），请先提供书面材料并走 P06 规则审查，可分别将 G4 演示规则、G5 演示文档转正。
+1. 复核 G5：可参照任务卡「验证结果」节用 curl 重跑（dev 库已有 12 篇演示文档与演示账号 demo_doctor / Demo-Doctor-2026）；确认后起草 G6 任务卡（AI 三维解释与结论级引用，同时消费 G4 状态结果与 G5 检索素材）；
+2. 若业务方已交付 D04（四级阈值/聚合算法/多对多映射）或 D05（知识源白名单/证据等级/冲突规则），请先提供书面材料并走 P06 规则审查，可分别将 G4 演示规则、G5 演示文档转正（G5 仅替换数据与 Provider 配置，代码结构不动）。

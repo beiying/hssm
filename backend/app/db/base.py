@@ -15,7 +15,11 @@ def _engine_kwargs() -> dict:
     settings = get_settings()
     kwargs: dict = {"pool_pre_ping": True}
     if settings.db_schema:
-        kwargs["connect_args"] = {"options": f"-csearch_path={settings.db_schema}"}
+        # public 兜底解析共享扩展类型（pgvector 安装于共享库 public，属主为其他租户）；
+        # 业务表仍始终落在首个 schema（hssm/hssm_test）。
+        kwargs["connect_args"] = {
+            "options": f"-csearch_path={settings.db_schema},public"
+        }
     return kwargs
 
 

@@ -11,6 +11,8 @@ from app.models import (  # noqa: F401  确保模型注册到 metadata
     audit_log,
     customer,
     indicator_dictionary,
+    knowledge_chunk,
+    knowledge_document,
     ocr_indicator,
     ocr_task,
     report_file,
@@ -31,10 +33,10 @@ target_metadata = Base.metadata
 
 
 def _engine_options() -> dict:
-    """测试等场景通过 DB_SCHEMA 指定隔离 schema。"""
+    """测试等场景通过 DB_SCHEMA 指定隔离 schema（public 兜底解析 pgvector 类型）。"""
     if settings.db_schema:
         return {
-            "connect_args": {"options": f"-csearch_path={settings.db_schema}"},
+            "connect_args": {"options": f"-csearch_path={settings.db_schema},public"},
             "pool_pre_ping": True,
         }
     return {"pool_pre_ping": True}
