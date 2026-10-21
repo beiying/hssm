@@ -38,6 +38,11 @@ const router = createRouter({
           component: () => import('@/views/OcrReviewDetailView.vue'),
           meta: { title: 'OCR 校验', context: '客户数据上传 / OCR 校验' },
         },
+        {
+          path: 'state-overview',
+          component: () => import('@/views/StateOverviewView.vue'),
+          meta: { title: '系统总览', context: 'AI 辅助分析 / 系统总览' },
+        },
       ],
     },
     { path: '/:pathMatch(.*)*', redirect: '/' },

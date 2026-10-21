@@ -1,12 +1,12 @@
 # HSSM 当前开发状态（每轮必须更新）
 
-- 最近更新时间：2026-10-20（G3 已关闭并提交；G4 任务卡已起草，三项开工前置条件已确认，待执行）
-- 当前仓库状态：G1（a6a5c18）、G2（2f24bbf）、G3（d29e9da）均已提交；工作区含 G4 任务卡（本次新增，待确认后随 G4 一并提交或先行提交）
-- 当前能力关卡：G4（**未开工**，任务卡已创建）
-- 当前任务卡：docs/tasks/G4-state-engine.md（待执行；三项开工前置条件已于 2026-10-20 确认，均按推荐执行）
-- 工程完成度：G1、G2、G3 关闭；G4 未开工
+- 最近更新时间：2026-10-21（G4 已关闭：工程验证 + 用户浏览器复核通过，实现随本轮提交）
+- 当前仓库状态：G1（a6a5c18）、G2（2f24bbf）、G3（d29e9da）、G4 任务卡（f9550ab）均已提交；G4 实现本轮提交
+- 当前能力关卡：G4（**已关闭**：2026-10-21 用户浏览器复核通过）
+- 当前任务卡：docs/tasks/G4-state-engine.md（已完成关闭，验证结果已回填）
+- 工程完成度：G1、G2、G3、G4 关闭；G5+ 未开工
 - 医学批准状态：尚未提供正式规则与验收凭证（D01～D12 待核实；D04 影响 G4 正式 State 结论，当前只能 is_demo 夹具）
-- 当前分支／提交：main／d29e9da（G3 已提交）
+- 当前分支／提交：main／本轮 G4 实现提交
 
 ## 已验证成果（真实命令与结果，2026-10-18）
 
@@ -23,6 +23,20 @@
 - `cd frontend && npm run build`：通过（vue-tsc 严格模式 0 错误）
 - queue 模式端到端（redis+uvicorn+dramatiq）：上传→waiting_review（7 行指标：3 低置信/1 异常/1 别名换算 99 mg/dL→5.4945 mmol/L/1 未映射留空）→门禁 409（含具体未处置条数）→修正 480→420（ocr_original 快照保留+edited_by 留痕+flag 回 normal）→confirm→calculable（confirmed_by/at、calculated_at）→重复 confirm 409；审计 ocr_confirmed/ocr_indicator_edited/ocr_task_retried 落库；content-token 300s 取文件字节一致、跨文件 401、无凭据 401；fail 文件重试链路通
 - Chrome headless 截图 + DOM 复核：列表页与 P06 详情页布局、8 列指标表、待校验黄色高亮、计数（待处置 5 / 2/7）、PNG 原件真实渲染均核对通过；PDF iframe 预览 headless 不渲染（工具限制），token URL 已 curl 验证，真实浏览器效果待用户复核
+
+## 2026-10-20 G4 执行记录（State 规则引擎 / 八大系统状态）
+
+- **实现（TDD：25 项新用例先 RED 后 GREEN）**：
+  - `app/rules/engine.py` 纯函数引擎（匹配/优先级/互斥组裁决/跨组严重度聚合/未评估两原因；不依赖 DB/HTTP，规则内容与执行引擎完全分离，D04 交付后仅替换规则数据）+ `app/rules/fixtures/state_rules.py` 20 条 is_demo 演示规则（肝 6/血管 5/代谢 6/免疫 2/内分泌 1；肠道·神经·骨骼肌肉故意留空演示未评估空态；阈值数字纯演示）
+  - 迁移 0004 三张表：`state_rules`（condition JSONB + version，夹具 bulk_insert）、`state_rule_executions`（input_snapshot/trace/result_summary 全留痕，不可变）、`system_state_results`（case+system 唯一；algorithm 侧与 doctor_final_* 分存）
+  - `state_service` + 3 个 API：POST calculate（无 calculable 409；每次新 execution，重算仅刷新算法侧、医生结论原样保留）、GET state（恒定八系统 + 追溯 + is_demo；未计算显式空态）、PUT doctor-final（reason 必填；先计算后覆盖；算法值不动）；审计 state_calculated / state_doctor_override
+  - 前端 P07 `StateOverviewView.vue`：案例选择器（客户名联动）+ SystemStateCard 4×2（自适应）+ 图例 + 重新计算 + 追溯抽屉（①输入指标含原始读数与来源任务 ②命中规则含版本 ③互斥组裁决）+ 算法/医生结论并列 + 演示横幅/页脚标注 + 三类空态（无案例/无可计算数据/未计算）；侧栏「系统总览」转正（「异常指标」归 G9）；客户详情「进入分析」转正跳转（query.caseId）
+- **验证（真实运行）**：
+  - `uv run pytest` **63/63**（测试库重建真实迁移 0001→0004）；`alembic upgrade head` dev 库成功（20 条演示规则实测入库）；`npm run build` 通过（vue-tsc 0 错误）
+  - queue 模式端到端 curl：门禁 409→计算（assessed 2/unassessed 6；血管 VASC-TC-ELEV·TC 5.2、代谢 MET-UA-ELEV·UA 480；FPG 双观测值 5.4+5.4945 均入快照）→doctor-final（subhealth/risk 并存）→重算（execution 1→3 保留、doctor_* 不被覆盖）；401/越权 404/非法 system·缺 reason·非法 state 422；审计 3×state_calculated + 1×state_doctor_override 落库
+  - Chrome headless 截图 2 张视觉核对：总览页（8 卡片双通道、图例、演示横幅、医生结论并列、无溢出）+ 程序化点击展开追溯抽屉（三区块齐全含规则版本）均通过
+- **排查与修复**：① 首次计算 8 行结果新建时未入响应字典导致返回全空（第二次计算才正常）——改为统一 rows_by_system 后修复并以测试锁定；② 测试曾误用默认 system 导致引擎互斥组用例假失败——测试笔误修正；③ RDS 双 A 记录问题再现（28.0.0.130 不通），沿用 G3 方案以 DATABASE_URL 指向 172.16.3.179；④ G3 期间启动的 uvicorn/dramatiq 为旧代码，已重启加载 G4
+- **遗留**：D04 未交付前规则全为 is_demo 演示（生产不可启用）；医生结论编辑 UI 归 G9（本卡仅 API + 只读并列）；抽屉顶部结论对比表视觉可随 G9 优化；dev 演示数据：G4联调客户/案例（case 3）含 3 次 execution 可供复核
 
 ## 2026-10-20 G3 执行记录（OCR 人工校验 / 指标标准化）
 
@@ -81,5 +95,5 @@
 - 待业务确认：D01（模板范围）、D03（问卷）、D04（状态阈值）、D07（干预/复查规则）等原型中标注的依赖项。
 
 ## 下一条建议指令
-1. 用提示词库 P02（docs/workflow/prompt-library.md）指定 docs/tasks/G4-state-engine.md 执行 G4（三项前置已确认：3 张表快照式追溯 / 八系统 15～20 条 is_demo 夹具规则 / 医生覆盖仅后端 API + 只读展示）；
-2. 若业务方已交付 D04（四级阈值/聚合算法/多对多映射），请先提供书面材料，G4 可直接按正式规则实现并解除演示限制。
+1. G4 已关闭。下一张任务卡待用户指定后创建（G5 知识库/RAG 依赖 D05、G6 AI 解读依赖 G4+G5；或按业务优先级调整），不自行开工；
+2. 若业务方已交付 D04（四级阈值/聚合算法/多对多映射），请先提供书面材料并走 P06 规则审查，可将演示规则转正且引擎无需改动。

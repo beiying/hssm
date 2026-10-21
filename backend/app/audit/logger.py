@@ -17,6 +17,8 @@ EVENT_FILE_VIEWED = "file_viewed"
 EVENT_OCR_INDICATOR_EDITED = "ocr_indicator_edited"
 EVENT_OCR_CONFIRMED = "ocr_confirmed"
 EVENT_OCR_TASK_RETRIED = "ocr_task_retried"
+EVENT_STATE_CALCULATED = "state_calculated"
+EVENT_STATE_DOCTOR_OVERRIDE = "state_doctor_override"
 
 
 def _client_ip(request: Request | None) -> str | None:

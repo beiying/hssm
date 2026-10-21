@@ -51,14 +51,14 @@ uv run python -m app.cli check-db    # 数据库连通检查
 
 有 Docker 的环境可改用本地库：`docker compose up -d`，并将 `backend/.env` 的 `DATABASE_URL` 指向 `postgresql+psycopg://hssm:hssm-dev@localhost:5432/hssm_dev`，执行 `DB_SCHEMA=public uv run alembic upgrade head`。
 
-## 验证命令（G1 实测记录）
+## 验证命令（实测记录）
 
-| 命令 | 结果（2026-10-18） |
+| 命令 | 结果（2026-10-20，G4） |
 |---|---|
-| `cd backend && uv run pytest` | **28 通过 / 0 失败**（G1 用例 + G2 上传/状态机/越权/审计；测试库 hssm_test 每次重建并真实执行迁移） |
-| `cd backend && uv run alembic upgrade head` | 成功（0001→0002，hssm schema 共 6 张表） |
+| `cd backend && uv run pytest` | **63 通过 / 0 失败**（G1～G3 用例 + G4 引擎纯函数/夹具结构/API 25 项；测试库 hssm_test 每次重建并真实执行迁移 0001→0004） |
+| `cd backend && uv run alembic upgrade head` | 成功（0003→0004：state_rules/state_rule_executions/system_state_results + 20 条 is_demo 演示规则入库，hssm schema 共 12 张表） |
 | `cd frontend && npm run build` | **通过**（vue-tsc 严格类型检查 + vite build） |
-| curl API 链路 | G1：登录→建客户→建案例→重读一致、401/422；G2（queue 模式）：上传→worker 消费→解析（演示标记）、失败路径、文件落盘；G3：待校验→门禁拒绝→修正留痕→confirm→calculable、重试、短时效文件流 token |
+| curl API 链路 | G1：登录→建客户→建案例→重读一致、401/422；G2（queue 模式）：上传→worker 消费→解析（演示标记）、失败路径、文件落盘；G3：待校验→门禁拒绝→修正留痕→confirm→calculable、重试、短时效文件流 token；G4：无 calculable 门禁 409→计算（八系统+追溯+版本）→医生最终结论（算法值保留）→重算（历史 execution 留痕、医生结论不被覆盖）、401/422/越权 404 |
 
 ## API（/api/v1，Bearer Token 认证）
 
@@ -85,6 +85,9 @@ uv run python -m app.cli check-db    # 数据库连通检查
 | POST | /ocr/tasks/{id}/confirm | 校验门禁：全部待校验行处置后方可确认；≥1 行有效映射才 calculable |
 | POST | /ocr/tasks/{id}/retry | 重试解析（failed 任务，或无指标行的历史任务） |
 | GET | /indicator-dictionary | 标准指标字典（D02 未交付，当前全部 is_demo 夹具） |
+| POST | /cases/{id}/state/calculate | 执行 State 计算：规则引擎纯函数裁决八大系统（无可计算任务 409；每次生成新 execution，历史全保留；LLM 不参与） |
+| GET | /cases/{id}/state | 案例最新系统状态（恒定八系统；含追溯链：输入值→标准化值→命中规则→规则版本；未计算时返回显式空态） |
+| PUT | /cases/{id}/state/{system}/doctor-final | 医生最终结论（state 四级之一 + reason 必填；与算法结果分存互不覆盖，写审计） |
 
 错误响应统一为 `{"code": "...", "message": "...", "details": [...]}`。
 
@@ -98,6 +101,9 @@ uv run python -m app.cli check-db    # 数据库连通检查
 - `ocr_tasks`：OCR 任务（pending/parsing/waiting_review/confirmed/calculable/failed；Mock 引擎结果 `is_demo=true`，正式引擎待 D01）
 - `indicator_dictionary`：标准指标字典（22 条 is_demo 夹具 + 别名 + 单位换算规则，待 D02 转正，G3）
 - `ocr_indicators`：OCR 指标行（raw_* 现行值与 normalized_* 并存；`ocr_original` 引擎输出快照不可变；修正/复核留痕，G3）
+- `state_rules`：State 规则（条件 JSONB + priority/exclusive_group/action/version；20 条 is_demo 夹具，待 D04 转正，G4）
+- `state_rule_executions`：一次计算的完整留痕（input_snapshot/trace/result_summary JSONB；不可变，重算新增）
+- `system_state_results`：案例×系统最新结果（algorithm 侧与 doctor_final_* 分存互不覆盖；重算仅刷新算法侧，G4）
 
 ## 已知问题与限制
 
@@ -108,6 +114,7 @@ uv run python -m app.cli check-db    # 数据库连通检查
 - `fastapi.testclient` 存在 httpx 弃用告警（库层面，不影响结果）
 - G2：OCR 为 Mock 演示引擎（结果 is_demo 标记，正式引擎与验收口径待 D01）；对象存储当前为本地目录实现（切云时新增 StorageBackend 实现并改配置即可）；重试与文件流端点已在 G3 落地
 - G3：指标字典与单位换算为 is_demo 夹具（正式字典/参考范围策略待 D02）；「超出参考范围」仅为数据层比较非医学结论；confirmed→calculable 的数据充分度规则为夹具级（D03 未交付）；PDF 原件预览依赖浏览器内置查看器（token URL 已验证，Chrome headless 截图下不渲染属工具限制）
+- G4：State 规则为 20 条 is_demo 演示夹具（阈值数字与系统归属均非医学依据，待 D04 正式规则交付后仅替换规则数据、引擎不动）；医生最终结论目前仅后端 API + 只读并列展示，完整覆盖编辑交互并入 G9；追溯抽屉顶部结论对比表为 el-descriptions 简单呈现（后续可随 G9 优化）
 - 环境注意：开发库 RDS 域名当前解析出双 A 记录，其中 28.0.0.130 的 PostgreSQL 握手不通（172.16.3.179 正常）；如遇连接失败可将 `DATABASE_URL` 主机临时替换为可用 IP
 - 生产部署（Caddy、HTTPS、审计加固、密钥管理）属 G11，未开始
 

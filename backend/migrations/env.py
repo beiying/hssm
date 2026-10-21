@@ -14,6 +14,9 @@ from app.models import (  # noqa: F401  确保模型注册到 metadata
     ocr_indicator,
     ocr_task,
     report_file,
+    state_rule,
+    state_rule_execution,
+    system_state_result,
     user,
 )
 

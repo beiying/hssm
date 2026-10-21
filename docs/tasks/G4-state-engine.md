@@ -41,18 +41,35 @@
 4. 医学/证据不足：某系统无可用指标 → unassessed（≠稳态）；全案例无有效映射 → 全部未评估且不产生结论；LLM 不参与（引擎为纯函数）；演示规则全链路 is_demo 标注（API + UI + 页脚注释）；低置信未处置数据已在 G3 门禁挡住、无法进入计算
 
 ## 完成定义
-[ ] 读过现有源码且避免重复代码（复用 G3 指标行/字典/夹具模式）
-[ ] API/数据模型/前端实际可用；规则引擎与规则内容彻底分离（纯函数可独立单测）
-[ ] 必要迁移可在测试库运行（干净库 alembic upgrade head 成功，含 0004 与夹具插入）
-[ ] 相关 pytest 实际运行并有结果（新增：规则命中/不命中、优先级裁决、互斥组冲突、规则版本快照、追溯链完整、医生覆盖不改写算法结果、无 calculable 拒绝、无数据未评估、401/越权/422、审计）
-[ ] 前端类型检查与构建实际运行
-[ ] 安全和医学边界复核（owner 校验、is_demo 全链路、未评估≠稳态、无医学结论外泄、LLM 不参与）
-[ ] `docs/workflow/current-status.md` 与 `authenticity-register.md` 已更新
-[ ] 本轮停止，不自动开始下个关卡（G5/G6）
+[x] 读过现有源码且避免重复代码（复用 G3 指标行/字典/夹具模式）
+[x] API/数据模型/前端实际可用；规则引擎与规则内容彻底分离（纯函数可独立单测）
+[x] 必要迁移可在测试库运行（干净库 alembic upgrade head 成功，含 0004 与夹具插入）
+[x] 相关 pytest 实际运行并有结果（新增：规则命中/不命中、优先级裁决、互斥组冲突、规则版本快照、追溯链完整、医生覆盖不改写算法结果、无 calculable 拒绝、无数据未评估、401/越权/422、审计）
+[x] 前端类型检查与构建实际运行
+[x] 安全和医学边界复核（owner 校验、is_demo 全链路、未评估≠稳态、无医学结论外泄、LLM 不参与）
+[x] `docs/workflow/current-status.md` 与 `authenticity-register.md` 已更新
+[x] 本轮停止，不自动开始下个关卡（G5/G6）
 
-## 验证结果
+## 验证结果（2026-10-20 执行）
+
+- 用户浏览器复核：**2026-10-21 通过**（G4 关闭）
 - 实际命令：
+  - `cd backend && uv run pytest`（含新增 `tests/test_state_engine.py` 11 项、`tests/test_state_fixtures.py` 6 项、`tests/test_state_api.py` 8 项；均先 RED 后 GREEN）
+  - `cd backend && uv run alembic upgrade head`（dev 库 0003→0004；夹具 20 条入库实测 `count(*)=20`）
+  - `cd frontend && npm run build`（vue-tsc 严格模式 0 错误）
+  - uvicorn + dramatiq + vite 真实链路 curl（登录→建客户/案例→上传→校验 5 行→confirm→calculable→calculate→doctor-final→重算）；Chrome headless 截图 2 张（系统总览页 + 程序化点击展开追溯抽屉）
 - 真实输出摘要：
-- 未运行项与原因：
+  - pytest **63 通过 / 0 失败**（38 G1～G3 回归 + 25 G4 新增）
+  - 计算：`summary={"assessed":2,"unassessed":6,"by_state":{"subhealth":2}}`；血管 subhealth（VASC-TC-ELEV，TC 5.2 vs ≥5.18）、代谢 subhealth（MET-UA-ELEV，UA 480 vs ≥420）、其余 6 系统 `no_input` 未评估；追溯含原始名/任务 id/规则版本 demo-state-1；FPG 双观测值（5.4 + 5.4945）均在输入快照
+  - 门禁：无 calculable → 409「案例下无可计算数据…」；未登录 401；他人案例三端点 404；非法 system/缺 reason/非法 state → 422
+  - 医生结论：algorithm subhealth 与 doctor risk 并存（by/at 落库）；重算后 execution 1→3 全保留、doctor_* 原样；审计含 state_calculated ×3 + state_doctor_override
+  - UI：8 卡片 4×2（亚健康黄/未评估灰双通道）、图例 5 项、演示横幅+页脚注释、医生结论并列显示、抽屉三区块（结论对比/输入指标含来源/命中规则含版本）均核对通过
+- 未运行项与原因：抽屉顶部结论对比表视觉对齐为 el-descriptions 默认呈现（视觉分析提示可优化，功能正确，留 G9 一并处理）；未做生产部署（G11）
 - 修改文件／API／数据表：
-- 新阻塞、下一建议：
+  - 后端新增：`app/rules/engine.py`、`app/rules/fixtures/state_rules.py`、`app/models/{state_rule,state_rule_execution,system_state_result}.py`、`app/schemas/state.py`、`app/services/state_service.py`、`app/api/v1/state.py`、`migrations/versions/0004_g4_state_engine.py`、`tests/test_state_{engine,fixtures,api}.py`
+  - 后端修改：`models/__init__.py`、`migrations/env.py`、`api/v1/router.py`、`audit/logger.py`（+2 事件）
+  - 前端新增：`views/StateOverviewView.vue`、`api/state.ts`；修改：`types/api.ts`、`router/index.ts`、`components/AppSidebar.vue`（系统总览转正/异常指标归 G9）、`views/CustomerDetailView.vue`（进入分析转正）
+  - 文档：README、`docs/workflow/current-status.md`、`docs/workflow/authenticity-register.md`、本任务卡
+  - API：POST /api/v1/cases/{id}/state/calculate、GET /api/v1/cases/{id}/state、PUT /api/v1/cases/{id}/state/{system}/doctor-final
+  - 迁移 0004：`state_rules`（20 条 is_demo 夹具 bulk_insert）、`state_rule_executions`、`system_state_results`（case+system 唯一）
+- 新阻塞、下一建议：无新阻塞（D04 未交付为既有依赖，演示规则全链路标注）。下一建议：用户浏览器复核 P07 页面；复核通过后按流程创建 G5（知识库/RAG，依赖 D05）或 G6（AI 解读，依赖 G4+G5）任务卡

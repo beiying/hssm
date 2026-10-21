@@ -186,6 +186,115 @@ export const GENDER_LABELS: Record<Gender, string> = {
   other: '其他',
 }
 
+// ---- G4：八大系统状态 ----
+
+/** 四级一级状态（PRD 8.1）；算法侧为 null 时表示「未评估」 */
+export type StateLevel = 'stable' | 'subhealth' | 'risk' | 'imbalance'
+
+/** 八大系统（PRD 2.2；顺序即 P07 展示顺序） */
+export type BodySystem =
+  | 'liver'
+  | 'vascular'
+  | 'gut'
+  | 'metabolic'
+  | 'immune'
+  | 'endocrine'
+  | 'nerve'
+  | 'musculoskeletal'
+
+export const STATE_OVERVIEW_ORDER: BodySystem[] = [
+  'liver',
+  'vascular',
+  'gut',
+  'metabolic',
+  'immune',
+  'endocrine',
+  'nerve',
+  'musculoskeletal',
+]
+
+export const STATE_LEVEL_LABELS: Record<StateLevel, string> = {
+  stable: '稳态',
+  subhealth: '亚健康',
+  risk: '风险',
+  imbalance: '失衡',
+}
+
+/** 未评估原因（≠稳态）：无可用数据 / 有数据但无命中规则 */
+export const UNASSESSED_REASON_LABELS: Record<string, string> = {
+  no_input: '无可用数据，未评估',
+  no_rule_hit: '有数据但无命中规则，证据不足',
+}
+
+export interface StateTraceSource {
+  task_id: number
+  row_id: number
+  raw_name: string
+  raw_value: string | null
+  raw_unit: string | null
+}
+
+export interface StateTraceInput {
+  code: string
+  standard_name: string
+  value: number
+  unit: string
+  source: StateTraceSource
+}
+
+/** 命中规则快照（追溯链：命中规则 → 规则版本）；suppressed 条目含 reason */
+export interface StateHitRule {
+  code: string
+  name: string
+  version: string
+  condition_text: string
+  action: StateLevel
+  priority: number
+  exclusive_group: string | null
+  value: number
+  unit: string
+  reason?: string
+}
+
+export interface SystemStateItem {
+  system: BodySystem
+  system_name: string
+  algorithm_state: StateLevel | null
+  unassessed_reason: 'no_input' | 'no_rule_hit' | null
+  hit_rule_codes: string[]
+  inputs: StateTraceInput[]
+  matched: StateHitRule[]
+  suppressed: StateHitRule[]
+  doctor_final_state: StateLevel | null
+  doctor_final_reason: string | null
+  doctor_final_by: number | null
+  doctor_final_at: string | null
+}
+
+export interface StateExecutionBrief {
+  id: number
+  rule_set_version: string
+  is_demo: boolean
+  calculated_by: number
+  calculated_at: string
+}
+
+export interface CaseStateResult {
+  case_id: number
+  case_name: string
+  calculated: boolean
+  is_demo: boolean
+  calculable_task_count: number
+  latest_execution: StateExecutionBrief | null
+  systems: SystemStateItem[]
+}
+
+export interface StateCalculateResult {
+  execution: StateExecutionBrief
+  summary: { assessed: number; unassessed: number; by_state: Record<string, number> }
+  systems: SystemStateItem[]
+}
+
 export const CASE_STATUS_LABELS: Record<string, string> = {
   created: '已创建',
 }

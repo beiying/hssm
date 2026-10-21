@@ -67,8 +67,8 @@ const navGroups: NavGroup[] = [
   {
     title: 'AI 辅助分析',
     items: [
-      { label: '系统总览', icon: Monitor, pending: 'G4' },
-      { label: '异常指标', icon: Warning, pending: 'G4' },
+      { label: '系统总览', icon: Monitor, to: '/state-overview' },
+      { label: '异常指标', icon: Warning, pending: 'G9' },
       { label: 'AI 分析解读', icon: MagicStick, pending: 'G6' },
       { label: '疾病风险', icon: TrendCharts, pending: 'G7' },
     ],

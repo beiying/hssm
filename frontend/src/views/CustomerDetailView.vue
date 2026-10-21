@@ -181,6 +181,10 @@ function goReview(taskId: number): void {
   void router.push(`/ocr-review/${taskId}`)
 }
 
+function goStateOverview(caseId: number): void {
+  void router.push({ path: '/state-overview', query: { caseId: String(caseId) } })
+}
+
 async function retryFile(file: ReportFile): Promise<void> {
   if (!file.ocr_task) return
   try {
@@ -283,7 +287,7 @@ onMounted(() => {
             </span>
             <span class="td w-note">{{ c.notes ?? '—' }}</span>
             <span class="td w-op">
-              <a class="a-link" @click="pendingFeature('进入分析')">进入分析</a>
+              <a class="a-link" @click="goStateOverview(c.id)">进入分析</a>
             </span>
           </div>
           <EmptyState
@@ -292,8 +296,8 @@ onMounted(() => {
             desc="点击右上角「新建分析案例」创建第一个案例"
           />
           <p class="table-note">
-            进入案例后执行：报告上传 → OCR 校验 → 分析（G1 已实现案例
-            CRUD，状态流转自 G2 起）
+            点击「进入分析」打开该案例的系统总览：报告上传 → OCR 校验 →
+            八大系统状态计算（G4，演示规则）
           </p>
         </div>
 
