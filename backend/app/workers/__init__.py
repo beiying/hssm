@@ -8,4 +8,4 @@ broker = RedisBroker(url=get_settings().redis_url)
 dramatiq.set_broker(broker)
 
 # 关键：导入 actor 模块使其注册到 broker（否则 worker 无消费者）
-from app.workers import ocr  # noqa: F401, E402
+from app.workers import ai_analysis, ocr  # noqa: F401, E402

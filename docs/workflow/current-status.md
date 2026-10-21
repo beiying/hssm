@@ -1,12 +1,12 @@
 # HSSM 当前开发状态（每轮必须更新）
 
-- 最近更新时间：2026-10-21（G5 已关闭并提交；G6 任务卡已起草并确认四项前置，待执行）
-- 当前仓库状态：G1～G5 全部提交；工作区含 G6 任务卡（本次新增，随本轮单独提交）
-- 当前能力关卡：G6（**未开工**，任务卡已创建）
-- 当前任务卡：docs/tasks/G6-ai-explanation.md（待执行；四项开工前置条件已于 2026-10-21 确认，均按推荐执行）
-- 工程完成度：G1～G5 关闭；G6 未开工
-- 医学批准状态：尚未提供正式规则与验收凭证（D01～D12 待核实；D05 影响 G5 正式知识源与证据等级，当前知识库 12 篇全部 is_demo 合成文档）
-- 当前分支／提交：main／a115afe（G5 已关闭；G6 任务卡随本轮提交）
+- 最近更新时间：2026-10-21（G6 工程完成待用户复核；G1～G5 已关闭）
+- 当前仓库状态：G6 代码与文档已在工作区（后端 app/ai + 迁移 0006 + 前端 P08 + 测试），随本轮提交
+- 当前能力关卡：G6（**工程完成，待用户复核**）
+- 当前任务卡：docs/tasks/G6-ai-explanation.md（验证结果已填写，待用户复核后关闭）
+- 工程完成度：G1～G5 关闭；G6 工程完成待复核
+- 医学批准状态：尚未提供正式规则与验收凭证（D01～D12 待核实；D04 影响 G4 演示规则转正、D05 影响 G5 正式知识源与 G6 引用证据等级，当前规则/知识/LLM 全部演示态）
+- 当前分支／提交：main／G6 完成提交（见 git log）
 
 ## 已验证成果（真实命令与结果，2026-10-18）
 
@@ -23,6 +23,25 @@
 - `cd frontend && npm run build`：通过（vue-tsc 严格模式 0 错误）
 - queue 模式端到端（redis+uvicorn+dramatiq）：上传→waiting_review（7 行指标：3 低置信/1 异常/1 别名换算 99 mg/dL→5.4945 mmol/L/1 未映射留空）→门禁 409（含具体未处置条数）→修正 480→420（ocr_original 快照保留+edited_by 留痕+flag 回 normal）→confirm→calculable（confirmed_by/at、calculated_at）→重复 confirm 409；审计 ocr_confirmed/ocr_indicator_edited/ocr_task_retried 落库；content-token 300s 取文件字节一致、跨文件 401、无凭据 401；fail 文件重试链路通
 - Chrome headless 截图 + DOM 复核：列表页与 P06 详情页布局、8 列指标表、待校验黄色高亮、计数（待处置 5 / 2/7）、PNG 原件真实渲染均核对通过；PDF iframe 预览 headless 不渲染（工具限制），token URL 已 curl 验证，真实浏览器效果待用户复核
+
+## 2026-10-21 G6 执行记录（AI 异步解读 / 三维解释 / 结论级引用）
+
+- **实现（TDD：27 项新用例先 RED 后 GREEN）**：
+  - `app/ai/provider.py`：`LLMProvider` Protocol（name/model_version/is_demo/generate；沿 G5 EmbeddingProvider 先例）+ 工厂（`AI_PROVIDER=local_demo`，正式 API 接入需密钥/费用/文本外发评估，届时仅扩工厂分支）+ DIMENSIONS 三维常量
+  - `app/ai/local_demo.py`：`LocalDemoLLM` 本地确定性演示实现（model_version=local-demo-1；纯模板组装=规则引擎已产生的事实+检索命中标题+固定句式；**同输入同输出、离线零外发**；nerve 系统固定 insufficient 0 引用沿 G4 故意留空先例，与知识库是否命中无关；文案无阈值/无确定性断言，测试断言锁定禁词）；输出 schema 白名单 `{explanations, customer_draft}`——**无 State/风险等级/疾病概率/禁忌任何结论字段**（单测逐层断言）
+  - `app/ai/service.py`：任务状态机（pending→running→succeeded/failed；手动 cancelled；expired 枚举预留不自动转换）+ 门禁（无 State 计算结果 409 含引导语、同案例进行中 409）+ 上下文组装（G4 最新 execution 的 matched/inputs + G5 进程内 `search_chunks` 按系统 top-3 检索，query=系统名+状态+指标名+规则名）+ `_persist_result`（generated 版本+解释+引用快照一次落库；knowledge_version=引用去重版本快照）+ `doctor_review`（adopt/query 更新当前层；edit 校验解释归属 422 后生成 doctor_edited 新层=全量快照+应用编辑，引用原样复制，原始层逐字不动）+ 查询序列化（未分析显式空态）
+  - 迁移 0006 四表：`ai_analysis_tasks`（model_version/triggered_by/rule_set_version/knowledge_version 快照）`ai_analysis_versions`（layer/parent_version_id 编辑链/doctor_status/edited_by/at/reason）`ai_explanations`（(version,system,dimension) 唯一）`knowledge_citations`（11 字段快照，**对知识表刻意不设外键**——chunk 替换/删除不影响已生成引用，DB 层核实仅 1 个外键指向解释表）
+  - Worker `app/workers/ai_analysis.py`（max_retries=0，只消费 pending）+ `AI_WORKER_MODE=queue|inline`（沿 OCR 模式；worker 启动命令改为 `dramatiq app.workers` 加载全部 actor）；审计 6 事件（started/succeeded/failed/cancelled/retried/doctor_reviewed）；API 5 端点（start/GET/retry/cancel/doctor-review，案例与任务级均按属主 404）
+  - 前端 P08 `views/AiAnalysisView.vue`（三栏：左=G4 八系统状态摘要+规则版本+跳转 P07；中=任务卡[状态徽标/model_version/起止时间/双版本快照/失败重试/进行中取消/3s 轮询]+按系统分组三维解释[证据状态双标签+引用计数+点击联动]+话术草稿折叠区[医生端专用标注]+医生操作[采纳/存疑/编辑对话框 reason 必填，edit 含话术与逐条解释 textarea]；右=证据侧栏[引用卡：标题/类型/版本/页码/章节/证据等级/演示标注/原文引用块/快照 ID]）+ 三型空态（无案例/未计算 State 引导 P07/未启动分析）+ 演示横幅页脚双标注；`api/aiAnalysis.ts` + types + 路由 `/ai-analysis` + 侧栏「AI 分析解读」转正 + P07 页脚与客户详情「AI 解读」入口（query.caseId）
+- **验证（真实运行）**：
+  - `uv run pytest` **118/118**（G1～G5 91 项回归全过 + G6 新增 27 项；测试库重建真实迁移 0001→0006；含 monkeypatch Provider 故障→failed→retry 成功路径）
+  - `alembic upgrade head` dev 库成功（4 表落 hssm schema，引用表外键数=1 确认快照语义）
+  - `npm run build` 通过（vue-tsc 严格 0 错误）
+  - queue 模式端到端 curl（redis+uvicorn+`dramatiq app.workers`）：start→pending→worker 消费→succeeded（9 条解释：血管/代谢各 3×supported×3 引用、神经 3×insufficient×0；引用快照全字段含 chunk 原文）→adopt→edit（新层 parent=1、reason/edited_by/at 落库、原始层模板文案逐字不变、18 条引用快照两层数量一致）→重新分析（task 2 成功、历史 2 任务保留、当前版本指向新任务）→succeeded 任务 retry/cancel 409、缺 reason 422、未登录 401→审计 6 条带完整 meta（含 explanation_count=9）
+  - Chrome headless 截图 4 张视觉核对通过：三栏布局/八系统徽标/演示横幅/神经证据不足标签/话术草稿折叠区/医生三按钮（1440×2600 全页无溢出）+ 证据侧栏点击态（引用卡全字段+原文引用块）+ 编辑对话框（reason 必填+话术+9 条解释 textarea）
+- **排查与修复**：① RDS 双 A 记录问题再现（DNS 解析回 28.0.0.130，TCP 通但 PG 握手失败），沿 G3/G4 方案全程以 DATABASE_URL 环境变量直连 172.16.3.179；② G5 遗留旧进程清理（旧 uvicorn 30228 旧代码 + 旧 dramatiq 仅加载 OCR actor 无 AI 消费者），重启为 `dramatiq app.workers`；③ 首版 `_persist_result` 误从 Provider 输出取 rule_set_version——与输出白名单测试冲突，改为由调用方从上下文传参（输出白名单保持纯净）；④ headless 截图 click 变体挂起，加 `--timeout`/`--headless=new` 逐张拍摄解决
+- **遗留**：D05 未交付前 LLM=local_demo、知识全 is_demo、引用 evidence_level 为 demo-a/demo-b 占位（转正仅换数据与 Provider 配置）；`expired` 超期策略待业务定义；「最终发布」版本层与客户可见路径归 G10；演示数据 dev 库 case 3 含 2 任务/3 版本（含 doctor_edited 层）可供复核
+- **诚实性与边界**：LLM 输出 schema 白名单三测试锁定（顶层/解释/引用逐层断言）；禁词断言（阈值 5.18/概率/确诊等不入文案）；零外部网络调用（演示 Provider 纯 Python 模板，代码无 HTTP 客户端路径）；三重演示标注（任务 is_demo+知识 is_demo+model_version=local-demo-1）；话术草稿标注「未经审核禁止给客户」
 
 ## 2026-10-21 G5 执行记录（知识库 / RAG 检索底座）
 
@@ -112,5 +131,5 @@
 - 待业务确认：D01（模板范围）、D03（问卷）、D04（状态阈值）、D07（干预/复查规则）等原型中标注的依赖项。
 
 ## 下一条建议指令
-1. 用提示词库 P02（docs/workflow/prompt-library.md）指定 docs/tasks/G6-ai-explanation.md 执行 G6（四项前置已确认：可插拔 LLMProvider + 本地演示实现 / 客户话术做医生端草稿 / 版本两层（发布层归 G10）/ 前端 P08 纳入本卡）；
-2. 若业务方已交付 D04（四级阈值/聚合算法/多对多映射）或 D05（知识源白名单/证据等级/冲突规则），请先提供书面材料并走 P06 规则审查，可分别将 G4 演示规则、G5 演示文档转正（G5 仅替换数据与 Provider 配置，代码结构不动）；正式 LLM API 接入需先完成密钥/费用/文本外发评估（G6 Provider 接口已预留）。
+1. **用户复核 G6**（dev 库 case 3 已有完整演示链：2 任务/3 版本含 doctor_edited 层；页面入口：侧栏「AI 分析解读」或客户详情「AI 解读」；复核要点：三栏布局、证据侧栏点击联动、医生编辑生成新层且原始层不变、演示标注与话术草稿提示）；复核通过后走提交流程关闭 G6；
+2. G7（疾病风险）开工前需 D06；若业务方已交付 D04（四级阈值/聚合算法/多对多映射）或 D05（知识源白名单/证据等级/冲突规则），请先提供书面材料并走 P06 规则审查，可分别将 G4 演示规则、G5 演示文档转正（G5 仅替换数据与 Provider 配置，代码结构不动）；正式 LLM API 接入需先完成密钥/费用/文本外发评估（G6 LLMProvider 接口已预留，`AI_PROVIDER` 配置切换）。

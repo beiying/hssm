@@ -43,6 +43,11 @@ const router = createRouter({
           component: () => import('@/views/StateOverviewView.vue'),
           meta: { title: '系统总览', context: 'AI 辅助分析 / 系统总览' },
         },
+        {
+          path: 'ai-analysis',
+          component: () => import('@/views/AiAnalysisView.vue'),
+          meta: { title: 'AI 分析解读', context: 'AI 辅助分析 / AI 分析解读' },
+        },
       ],
     },
     { path: '/:pathMatch(.*)*', redirect: '/' },

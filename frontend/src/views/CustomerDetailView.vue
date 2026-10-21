@@ -185,6 +185,10 @@ function goStateOverview(caseId: number): void {
   void router.push({ path: '/state-overview', query: { caseId: String(caseId) } })
 }
 
+function goAiAnalysis(caseId: number): void {
+  void router.push({ path: '/ai-analysis', query: { caseId: String(caseId) } })
+}
+
 async function retryFile(file: ReportFile): Promise<void> {
   if (!file.ocr_task) return
   try {
@@ -288,6 +292,7 @@ onMounted(() => {
             <span class="td w-note">{{ c.notes ?? '—' }}</span>
             <span class="td w-op">
               <a class="a-link" @click="goStateOverview(c.id)">进入分析</a>
+              <a class="a-link" @click="goAiAnalysis(c.id)">AI 解读</a>
             </span>
           </div>
           <EmptyState

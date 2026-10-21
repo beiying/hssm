@@ -26,6 +26,11 @@ class Settings(BaseSettings):
     max_upload_mb: int = 20
     # 嵌入提供方（G5）：local_hash=本地确定性演示嵌入（离线零外发）；正式 API 待 D05/部署
     embedding_provider: str = "local_hash"
+    # AI 分析任务执行模式（G6）：queue=Dramatiq+Redis 异步；inline=进程内同步（测试）
+    ai_worker_mode: str = "queue"
+    # LLM 提供方（G6）：local_demo=本地确定性演示实现（离线零外发）；
+    # 正式 API 接入需先完成密钥/费用/文本外发评估，届时仅扩工厂分支
+    ai_provider: str = "local_demo"
 
     @property
     def cors_origin_list(self) -> list[str]:

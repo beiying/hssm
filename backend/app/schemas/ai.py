@@ -1,0 +1,118 @@
+"""AI 分析相关 Pydantic 模型（G6）。
+
+输出仅解释/引用/话术草稿字段——schema 不设计 State/风险等级/疾病概率/
+禁忌等结论字段（这些归规则引擎 G4/G7），与 LLMProvider 输出白名单一致。
+"""
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+AiTaskStatus = Literal[
+    "pending", "running", "succeeded", "failed", "cancelled", "expired"
+]
+AiVersionLayer = Literal["generated", "doctor_edited"]
+DoctorStatus = Literal["pending", "adopted", "queried"]
+ExplanationDimension = Literal["clinical", "functional", "longevity"]
+EvidenceStatus = Literal["supported", "insufficient"]
+
+
+class AiTaskBrief(BaseModel):
+    """任务概要：状态机字段 + 追溯快照（触发人/模型版本/规则与知识版本）。"""
+
+    model_config = {"from_attributes": True}
+
+    id: int
+    case_id: int
+    status: AiTaskStatus
+    model_version: str
+    triggered_by: int
+    started_at: datetime | None
+    finished_at: datetime | None
+    error: str | None
+    rule_set_version: str | None
+    knowledge_version: str | None
+    is_demo: bool
+    created_at: datetime
+
+
+class AiCitationOut(BaseModel):
+    """结论级引用快照：全字段，chunk 后续替换不影响已生成引用。"""
+
+    model_config = {"from_attributes": True}
+
+    id: int
+    explanation_id: int
+    source_id: int
+    document_id: int
+    chunk_id: int
+    title: str
+    source_type: str
+    version: str
+    page: int
+    section: str
+    quote: str
+    evidence_level: str
+    is_demo: bool
+
+
+class AiExplanationOut(BaseModel):
+    """一条三维解释 = 一个结论单元，引用绑定到这里。"""
+
+    model_config = {"from_attributes": True}
+
+    id: int
+    version_id: int
+    system: str
+    system_name: str
+    dimension: ExplanationDimension
+    content: str
+    evidence_status: EvidenceStatus
+    is_demo: bool
+    citations: list[AiCitationOut]
+
+
+class AiVersionOut(BaseModel):
+    """版本层：generated 原始层 / doctor_edited 医生编辑层（编辑链指针）。"""
+
+    model_config = {"from_attributes": True}
+
+    id: int
+    task_id: int
+    layer: AiVersionLayer
+    parent_version_id: int | None
+    doctor_status: DoctorStatus
+    customer_draft: str | None
+    edited_by: int | None
+    edited_at: datetime | None
+    edit_reason: str | None
+    is_demo: bool
+    created_at: datetime
+    explanations: list[AiExplanationOut]
+
+
+class CaseAiAnalysisOut(BaseModel):
+    """案例 AI 分析总览：最新任务 + 当前生效版本 + 历史任务；未分析显式空态。"""
+
+    case_id: int
+    case_name: str
+    analyzed: bool
+    latest_task: AiTaskBrief | None
+    current_version: AiVersionOut | None
+    tasks: list[AiTaskBrief]
+
+
+class ExplanationEditIn(BaseModel):
+    """单条解释的医生改写：指向当前版本的解释条目。"""
+
+    explanation_id: int
+    content: str = Field(min_length=1, max_length=5000)
+
+
+class DoctorReviewIn(BaseModel):
+    """医生审核入参：reason 必填（留痕）；edit 携带解释与话术草稿修改。"""
+
+    action: Literal["adopt", "query", "edit"]
+    reason: str = Field(min_length=1, max_length=2000)
+    edits: list[ExplanationEditIn] = Field(default_factory=list)
+    customer_draft: str | None = Field(default=None, max_length=5000)

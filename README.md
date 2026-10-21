@@ -13,7 +13,7 @@
 ## 目录结构
 
 ```
-backend/           FastAPI 后端（app/{api,audit,core,db,knowledge,models,rules,schemas,services,storage,workers} + migrations + tests）
+backend/           FastAPI 后端（app/{ai,api,audit,core,db,knowledge,models,rules,schemas,services,storage,workers} + migrations + tests）
 frontend/          Vue 3 前端（src/{api,layouts,router,stores,types,views}）
 docs/              基线文档（PRD / Master Prompt）与工作流文档
 docker-compose.yml 标准开发环境（db + redis；本机无 Docker 时可直接连远程库）
@@ -53,12 +53,12 @@ uv run python -m app.cli check-db    # 数据库连通检查
 
 ## 验证命令（实测记录）
 
-| 命令 | 结果（2026-10-21，G5） |
+| 命令 | 结果（2026-10-21，G6） |
 |---|---|
-| `cd backend && uv run pytest` | **91 通过 / 0 失败**（G1～G4 用例 + G5 provider/夹具/API 28 项；测试库 hssm_test 每次重建并真实执行迁移 0001→0005） |
-| `cd backend && uv run alembic upgrade head` | 成功（0004→0005：knowledge_documents/knowledge_chunks（vector(1024)）+ 12 篇 is_demo 合成文档 / 48 chunk 入库，hssm schema 共 14 张表） |
-| `cd frontend && npm run build` | **通过**（vue-tsc 严格类型检查 + vite build；G5 无前端改动，回归确认） |
-| curl API 链路 | G1：登录→建客户→建案例→重读一致、401/422；G2（queue 模式）：上传→worker 消费→解析（演示标记）、失败路径、文件落盘；G3：待校验→门禁拒绝→修正留痕→confirm→calculable、重试、短时效文件流 token；G4：无 calculable 门禁 409→计算（八系统+追溯+版本）→医生最终结论（算法值保留）→重算（历史 execution 留痕、医生结论不被覆盖）、401/422/越权 404；G5：知识检索（排序/来源元数据/二次一致）→无匹配空列表→system 过滤→未登录 401/空白 query 与 top_k 超限与非法 system 422→文档列表 is_demo 全标→审计 knowledge_searched/knowledge_documents_listed 落库 |
+| `cd backend && uv run pytest` | **118 通过 / 0 失败**（G1～G5 用例 91 项 + G6 provider 单测 13 项 + API/版本链 14 项；测试库 hssm_test 每次重建并真实执行迁移 0001→0006） |
+| `cd backend && uv run alembic upgrade head` | 成功（0005→0006：ai_analysis_tasks/ai_analysis_versions/ai_explanations/knowledge_citations 四表，hssm schema 共 18 张表） |
+| `cd frontend && npm run build` | **通过**（vue-tsc 严格类型检查 + vite build，新增 P08 页面） |
+| curl API 链路 | G1：登录→建客户→建案例→重读一致、401/422；G2（queue 模式）：上传→worker 消费→解析（演示标记）、失败路径、文件落盘；G3：待校验→门禁拒绝→修正留痕→confirm→calculable、重试、短时效文件流 token；G4：无 calculable 门禁 409→计算（八系统+追溯+版本）→医生最终结论（算法值保留）→重算（历史 execution 留痕、医生结论不被覆盖）、401/422/越权 404；G5：知识检索（排序/来源元数据/二次一致）→无匹配空列表→system 过滤→未登录 401/空白 query 与 top_k 超限与非法 system 422→文档列表 is_demo 全标→审计落库；G6（queue 模式）：start→pending→worker 消费→succeeded（9 条三维解释：血管/代谢 supported 各 3 引用、神经固定 insufficient 0 引用；引用快照全字段）→采纳→编辑（doctor_edited 新层，generated 逐字不变、18 条引用快照原样复制）→重新分析（历史任务全保留）→succeeded 任务 retry/cancel 409、缺 reason 422、未登录 401→6 条审计带完整 meta 落库 |
 
 ## API（/api/v1，Bearer Token 认证）
 
@@ -90,6 +90,11 @@ uv run python -m app.cli check-db    # 数据库连通检查
 | PUT | /cases/{id}/state/{system}/doctor-final | 医生最终结论（state 四级之一 + reason 必填；与算法结果分存互不覆盖，写审计） |
 | POST | /knowledge/search | 知识证据素材检索（query 必填、top_k 1~20 默认 5、可选 system 过滤；pgvector 余弦 top-k + 最低分阈值；结果仅证据素材字段无任何医学结论；本地演示嵌入结果确定一致；写审计） |
 | GET | /knowledge/documents | 知识文档列表（is_demo 全标 + chunk 计数；写审计） |
+| POST | /cases/{id}/ai-analysis/start | 启动 AI 异步分析（门禁：案例无 State 计算结果 409、同案例进行中任务 409；重新分析=对已完成案例再 start，历史任务全保留；LLM 仅做检索后解释；写审计） |
+| GET | /cases/{id}/ai-analysis | 最新任务 + 当前生效版本（三维解释+结论级引用快照+话术草稿）+ 历史任务；未分析显式空态 |
+| POST | /ai-analysis/tasks/{id}/retry | 重试失败任务（仅 failed，409 其他状态） |
+| POST | /ai-analysis/tasks/{id}/cancel | 取消进行中任务（仅 pending/running，409 其他状态） |
+| POST | /ai-analysis/tasks/{id}/doctor-review | 医生审核（action=adopt/query/edit，reason 必填；edit 生成 doctor_edited 新版本层快照，原始 generated 层逐字不可变；人/时间/原因留痕；写审计） |
 
 错误响应统一为 `{"code": "...", "message": "...", "details": [...]}`。
 
@@ -108,6 +113,10 @@ uv run python -m app.cli check-db    # 数据库连通检查
 - `system_state_results`：案例×系统最新结果（algorithm 侧与 doctor_final_* 分存互不覆盖；重算仅刷新算法侧，G4）
 - `knowledge_documents`：知识文档（source_type/source_name/version/system/evidence_level/is_demo；12 篇 is_demo 合成夹具随迁移版本化，待 D05 转正，G5）
 - `knowledge_chunks`：知识分块（seq/section/page + embedding `vector(1024)`；文档外键 + (document_id, seq) 唯一；G6 结论级引用的素材来源，G5）
+- `ai_analysis_tasks`：AI 分析任务（pending/running/succeeded/failed/cancelled/expired——expired 枚举预留；model_version/triggered_by/rule_set_version/knowledge_version 快照；G6）
+- `ai_analysis_versions`：结果版本层（generated 原始层不可覆盖 / doctor_edited 医生编辑层 parent 指针成链；doctor_status 采纳/存疑/待处理；编辑留痕人/时间/原因；「最终发布」层归 G10；G6）
+- `ai_explanations`：三维解释条目（system × dimension 一条=一个结论单元，(version, system, dimension) 唯一；G6）
+- `knowledge_citations`：结论级引用快照（source_id/document_id/chunk_id/title/source_type/version/page/section/quote/evidence_level/is_demo；**对知识表刻意不设外键**——chunk 后续替换/删除不影响已生成引用；G6）
 
 ## 已知问题与限制
 
@@ -120,6 +129,7 @@ uv run python -m app.cli check-db    # 数据库连通检查
 - G3：指标字典与单位换算为 is_demo 夹具（正式字典/参考范围策略待 D02）；「超出参考范围」仅为数据层比较非医学结论；confirmed→calculable 的数据充分度规则为夹具级（D03 未交付）；PDF 原件预览依赖浏览器内置查看器（token URL 已验证，Chrome headless 截图下不渲染属工具限制）
 - G4：State 规则为 20 条 is_demo 演示夹具（阈值数字与系统归属均非医学依据，待 D04 正式规则交付后仅替换规则数据、引擎不动）；医生最终结论目前仅后端 API + 只读并列展示，完整覆盖编辑交互并入 G9；追溯抽屉顶部结论对比表为 el-descriptions 简单呈现（后续可随 G9 优化）
 - G5：知识库 12 篇文档全部为自写 is_demo 合成文本（非真实文献，禁止作为正式医学依据或进入正式报告）；embedding 为本地哈希演示实现（`local_hash`，1024 维、确定性、离线零外发，检索质量为演示级词面近似，实测相关查询 ≥0.19/无关 ≤0.05、阈值 0.1 分离）；正式 embedding API 与知识源白名单/证据等级（demo-a/demo-b 为占位值域）待 D05 交付后接入——Provider 接口已预留，切换仅改配置与数据；知识向量检索暂未建 ANN 索引（演示数据量 48 chunk 全量扫描足够，正式化时加 ivfflat/hnsw）
+- G6：LLM 为本地确定性演示实现（`local_demo`/local-demo-1，模板组装、离线零外发，解释质量为演示级；神经系统的「证据不足」为故意固定路径非真实检索判断）；正式 LLM API 接入需先完成密钥/费用/文本外发评估（LLMProvider 接口已预留，`AI_PROVIDER` 配置切换）；任务 `expired` 状态为枚举预留（PRD 9.4 超期策略待业务定义，未实现自动转换）；引用 evidence_level 透传 demo-a/demo-b 占位值域（随 D05 转正）；客户话术草稿仅医生端可见，「最终发布」版本层与客户可见路径归 G10
 - 环境注意：开发库 RDS 域名当前解析出双 A 记录，其中 28.0.0.130 的 PostgreSQL 握手不通（172.16.3.179 正常）；如遇连接失败可将 `DATABASE_URL` 主机临时替换为可用 IP
 - 生产部署（Caddy、HTTPS、审计加固、密钥管理）属 G11，未开始
 

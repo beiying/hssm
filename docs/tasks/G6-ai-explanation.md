@@ -51,18 +51,40 @@
 4. 诚实性与医学边界：nerve 系统演示「证据不足」→ 解释为固定文案、0 引用、无结论性内容；AI 响应字段白名单断言（无 state/level/probability/risk/diagnosis 字段）；话术草稿标注「演示生成、须医生审核」；全程零外部网络调用（代码审无 HTTP 客户端路径）
 
 ## 完成定义
-[ ] 读过现有源码且复用 Provider 抽象/worker/状态机/门禁/审计模式（不重复造轮子）
-[ ] 迁移 0006 干净库可执行（hssm_test schema 同样通过；无新表外键破坏 G1~G5）
-[ ] LLMProvider 与解释组装可独立单测；任务状态机/引用绑定/版本链集成测试（TDD：先 RED 后 GREEN）
-[ ] API 实测（pytest + curl）：start/查询/retry/cancel/doctor-review/401/404/409/422/审计
-[ ] 前端 P08 构建通过 + 页面实测（截图/浏览器复核：三栏布局、证据侧栏、医生操作、演示标注、空态）
-[ ] 安全与医学边界复核（零外发、输出 schema 无结论字段、引用快照不可变、原始版本不可覆盖、is_demo 全链路）
-[ ] `docs/workflow/current-status.md` 与 `authenticity-register.md` 已更新
-[ ] 本轮停止，不自动开始 G7
+[x] 读过现有源码且复用 Provider 抽象/worker/状态机/门禁/审计模式（不重复造轮子）
+[x] 迁移 0006 干净库可执行（hssm_test schema 同样通过；无新表外键破坏 G1~G5）
+[x] LLMProvider 与解释组装可独立单测；任务状态机/引用绑定/版本链集成测试（TDD：先 RED 后 GREEN）
+[x] API 实测（pytest + curl）：start/查询/retry/cancel/doctor-review/401/404/409/422/审计
+[x] 前端 P08 构建通过 + 页面实测（截图/浏览器复核：三栏布局、证据侧栏、医生操作、演示标注、空态）——headless 截图 4 张核对通过，**真实浏览器点击链路待用户复核**
+[x] 安全与医学边界复核（零外发、输出 schema 无结论字段、引用快照不可变、原始版本不可覆盖、is_demo 全链路）
+[x] `docs/workflow/current-status.md` 与 `authenticity-register.md` 已更新
+[x] 本轮停止，不自动开始 G7
 
 ## 验证结果
 - 实际命令：
+  - `cd backend && uv run pytest`（DATABASE_URL 直连 172.16.3.179，沿 G3 RDS 双 A 记录方案）
+  - `cd backend && uv run alembic upgrade head`（dev 库 0005→0006）
+  - `cd frontend && npm run build`
+  - queue 模式端到端：redis + `uvicorn app.main:app --port 8000` + `dramatiq app.workers` + curl 全链路
+  - Chrome headless 1440×900 / 1440×2600 截图 4 张（主页/全页/证据侧栏点击态/编辑对话框）
 - 真实输出摘要：
+  - pytest **118/118**（G1～G5 回归 91 + G6 新增 27：Provider 单测 13 + API/版本链 14；hssm_test 重建真实迁移 0001→0006；RED 阶段确认 `ModuleNotFoundError: app.ai` 后实现）
+  - dev 库迁移成功：4 表落 hssm schema；`knowledge_citations` 外键数=1（仅指向 ai_explanations，快照语义 DB 层确认）
+  - queue 端到端：start 返回 pending（task 1）→worker 3s 内消费→succeeded；9 条解释（血管/代谢 3×supported 各 3 引用、神经 3×insufficient 0 引用）；引用快照 11 字段齐全（title/version/page/section/quote 原文/evidence_level=demo-b/is_demo=true）
+  - 医生审核链：adopt→doctor_status=adopted；edit→新版本 2（layer=doctor_edited、parent=1、edited_by/at/reason 落库、新层内容为医生改写、**generated 层模板文案逐字不变**、18 条引用快照两层数量一致）
+  - 重新分析：task 2 成功、历史 2 任务全保留、当前版本指向新任务；succeeded 任务 retry/cancel 均 409；缺 reason 422；未登录 401
+  - 审计 6 条带完整 meta（ai_analysis_started×2 / ai_analysis_succeeded×2 / ai_doctor_reviewed×2 含 action+version_id）
+  - 前端 build 通过；截图核对：三栏布局、八系统徽标、演示横幅、神经「证据不足」、话术草稿折叠区、医生三按钮、证据侧栏引用卡全字段、编辑对话框（reason 必填+逐条 textarea）、全页无溢出
 - 未运行项与原因：
+  - 真实浏览器完整点击链路（截图为 headless + 程序化点击，对话框交互/轮询体感待用户复核）
+  - G7 起的疾病风险路径（本卡边界外）
 - 修改文件／API／数据表：
+  - 后端新增：`app/ai/{__init__,provider,local_demo,service}.py`、`app/workers/ai_analysis.py`、`app/models/{ai_analysis_task,ai_analysis_version,ai_explanation,knowledge_citation}.py`、`app/schemas/ai.py`、`app/api/v1/ai_analysis.py`、`migrations/versions/0006_g6_ai_explanation.py`、`tests/{test_ai_provider,test_ai_analysis_api}.py`
+  - 后端修改：config（AI_WORKER_MODE/AI_PROVIDER）、audit 6 事件、router 注册、workers/__init__ 导入 AI actor、models/__init__、conftest（AI_WORKER_MODE=inline）；**零新增依赖**
+  - 前端新增：`views/AiAnalysisView.vue`、`api/aiAnalysis.ts`；修改：types/api.ts（AI 类型）、router、AppSidebar（转正）、StateOverviewView（页脚入口）、CustomerDetailView（「AI 解读」入口）
+  - API 5 个：POST /cases/{id}/ai-analysis/start、GET /cases/{id}/ai-analysis、POST /ai-analysis/tasks/{id}/retry|cancel|doctor-review
+  - 表 4 张：ai_analysis_tasks / ai_analysis_versions / ai_explanations / knowledge_citations（引用对知识表不设外键）
+  - 文档：README、current-status.md、authenticity-register.md、本任务卡
 - 新阻塞、下一建议：
+  - 无新阻塞；遗留登记：`expired` 超期策略待业务定义（枚举已预留）；正式 LLM/知识/规则转正依赖 D05/D04；「最终发布」层归 G10
+  - 复核入口：dev 库 case 3（侧栏「AI 分析解读」或客户详情「AI 解读」），已有 2 任务/3 版本演示数据；复核通过后关闭 G6，下一关卡 G7 需 D06

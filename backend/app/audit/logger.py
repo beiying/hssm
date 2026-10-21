@@ -21,6 +21,12 @@ EVENT_STATE_CALCULATED = "state_calculated"
 EVENT_STATE_DOCTOR_OVERRIDE = "state_doctor_override"
 EVENT_KNOWLEDGE_SEARCHED = "knowledge_searched"
 EVENT_KNOWLEDGE_DOCUMENTS_LISTED = "knowledge_documents_listed"
+EVENT_AI_ANALYSIS_STARTED = "ai_analysis_started"
+EVENT_AI_ANALYSIS_SUCCEEDED = "ai_analysis_succeeded"
+EVENT_AI_ANALYSIS_FAILED = "ai_analysis_failed"
+EVENT_AI_ANALYSIS_CANCELLED = "ai_analysis_cancelled"
+EVENT_AI_ANALYSIS_RETRIED = "ai_analysis_retried"
+EVENT_AI_DOCTOR_REVIEWED = "ai_doctor_reviewed"
 
 
 def _client_ip(request: Request | None) -> str | None:

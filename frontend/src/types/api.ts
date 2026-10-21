@@ -315,5 +315,123 @@ export const INDICATOR_FLAG_LABELS: Record<IndicatorFlag, string> = {
   abnormal: '超出参考范围',
 }
 
+// ---------------------------------------------------------------- G6 AI 分析解读
+
+export type AiTaskStatus =
+  | 'pending'
+  | 'running'
+  | 'succeeded'
+  | 'failed'
+  | 'cancelled'
+  | 'expired'
+
+export type AiVersionLayer = 'generated' | 'doctor_edited'
+export type DoctorReviewStatus = 'pending' | 'adopted' | 'queried'
+export type ExplanationDimension = 'clinical' | 'functional' | 'longevity'
+export type EvidenceStatus = 'supported' | 'insufficient'
+export type DoctorReviewAction = 'adopt' | 'query' | 'edit'
+
+export const AI_DIMENSION_LABELS: Record<ExplanationDimension, string> = {
+  clinical: '临床医学',
+  functional: '功能医学',
+  longevity: '长寿医学',
+}
+
+export const AI_TASK_STATUS_LABELS: Record<AiTaskStatus, string> = {
+  pending: '排队中',
+  running: '分析中',
+  succeeded: '已完成',
+  failed: '分析失败',
+  cancelled: '已取消',
+  expired: '已过期',
+}
+
+export const DOCTOR_STATUS_LABELS: Record<DoctorReviewStatus, string> = {
+  pending: '待医生处理',
+  adopted: '医生已采纳',
+  queried: '医生存疑',
+}
+
+export const EVIDENCE_STATUS_LABELS: Record<EvidenceStatus, string> = {
+  supported: '有依据支撑',
+  insufficient: '证据不足',
+}
+
+/** 结论级引用快照（全字段；chunk 后续替换不影响已生成引用） */
+export interface AiCitation {
+  id: number
+  explanation_id: number
+  source_id: number
+  document_id: number
+  chunk_id: number
+  title: string
+  source_type: string
+  version: string
+  page: number
+  section: string
+  quote: string
+  evidence_level: string
+  is_demo: boolean
+}
+
+/** 一条三维解释 = 一个结论单元，引用绑定到这里 */
+export interface AiExplanation {
+  id: number
+  version_id: number
+  system: BodySystem
+  system_name: string
+  dimension: ExplanationDimension
+  content: string
+  evidence_status: EvidenceStatus
+  is_demo: boolean
+  citations: AiCitation[]
+}
+
+export interface AiAnalysisVersion {
+  id: number
+  task_id: number
+  layer: AiVersionLayer
+  parent_version_id: number | null
+  doctor_status: DoctorReviewStatus
+  customer_draft: string | null
+  edited_by: number | null
+  edited_at: string | null
+  edit_reason: string | null
+  is_demo: boolean
+  created_at: string
+  explanations: AiExplanation[]
+}
+
+export interface AiAnalysisTaskBrief {
+  id: number
+  case_id: number
+  status: AiTaskStatus
+  model_version: string
+  triggered_by: number
+  started_at: string | null
+  finished_at: string | null
+  error: string | null
+  rule_set_version: string | null
+  knowledge_version: string | null
+  is_demo: boolean
+  created_at: string
+}
+
+export interface CaseAiAnalysis {
+  case_id: number
+  case_name: string
+  analyzed: boolean
+  latest_task: AiAnalysisTaskBrief | null
+  current_version: AiAnalysisVersion | null
+  tasks: AiAnalysisTaskBrief[]
+}
+
+export interface DoctorReviewPayload {
+  action: DoctorReviewAction
+  reason: string
+  edits?: { explanation_id: number; content: string }[]
+  customer_draft?: string
+}
+
 /** 20MB 与后端 MAX_UPLOAD_MB 对齐 */
 export const MAX_UPLOAD_MB = 20
