@@ -246,6 +246,17 @@ function goAiAnalysis(): void {
   void router.push('/ai-analysis')
 }
 
+function goInterventions(): void {
+  if (selectedCaseId.value !== null) {
+    void router.push({
+      path: '/interventions',
+      query: { caseId: String(selectedCaseId.value) },
+    })
+    return
+  }
+  void router.push('/interventions')
+}
+
 watch(selectedCaseId, () => {
   void loadRisk()
 })
@@ -435,6 +446,7 @@ onMounted(async () => {
         不做疾病终态预测，不输出发生概率与时间窗 · 证据不足 / 数据不足时输出拒答态而非编造 ·
         规则、知识、结果全链路 is_demo 标注，须医生复核后使用。
         <a class="a-link" @click="goAiAnalysis">基于本案例启动 AI 解读 →</a>
+        <a class="a-link" @click="goInterventions">查看干预建议 →</a>
       </p>
     </template>
 

@@ -179,6 +179,17 @@ function goRiskAnalysis(): void {
   void router.push('/risk')
 }
 
+function goInterventions(): void {
+  if (selectedCaseId.value !== null) {
+    void router.push({
+      path: '/interventions',
+      query: { caseId: String(selectedCaseId.value) },
+    })
+    return
+  }
+  void router.push('/interventions')
+}
+
 watch(selectedCaseId, () => {
   void loadState()
 })
@@ -324,6 +335,7 @@ onMounted(async () => {
         （D04 正式医学规则交付前），结论不构成医学依据。
         <a class="a-link" @click="goRiskAnalysis">查看疾病风险 →</a>
         <a class="a-link" @click="goAiAnalysis">基于本结果启动 AI 解读 →</a>
+        <a class="a-link" @click="goInterventions">查看干预建议 →</a>
       </p>
     </template>
 

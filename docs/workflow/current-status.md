@@ -1,12 +1,32 @@
 # HSSM 当前开发状态（每轮必须更新）
 
-- 最近更新时间：2026-10-21（G7 已关闭；G8 任务卡已起草并确认四项前置，**待执行**）
-- 当前仓库状态：G8 任务卡新增在工作区随本轮提交；G7 代码见 d606a11、关闭见 5c985ea
-- 当前能力关卡：G8（**未开工，任务卡已创建**）
-- 当前任务卡：docs/tasks/G8-interventions.md（待执行；四项开工前置已于 2026-10-21 确认：沿用 P09 直接实现 / 三类演示+两类空态 / 复查纳入演示夹具 / 商品建表空态）
-- 工程完成度：G1～G7 关闭；G8 未开工
+- 最近更新时间：2026-10-21（G8 工程完成待用户复核；G7 已关闭）
+- 当前仓库状态：G8 全部代码与文档随本轮提交
+- 当前能力关卡：G8（**工程完成，待用户复核**）
+- 当前任务卡：docs/tasks/G8-interventions.md（已执行完毕，验证结果见任务卡）
+- 工程完成度：G1～G7 关闭；G8 待复核
 - 医学批准状态：尚未提供正式规则与验收凭证（D01～D12 待核实；D04 影响 G4 演示规则转正、D05 影响 G5/G6 知识与引用转正、D06 影响 G7 演示风险规则转正、D07/D08 影响 G8 干预与商品映射转正，当前规则/知识/LLM 全部演示态）
-- 当前分支／提交：main／G8 任务卡随本轮提交
+- 当前分支／提交：main／G8 实现随本轮提交
+
+## 2026-10-21 G8 执行记录（五类干预 / 复查建议 / 商品映射空态）
+
+- **实现（TDD：46 项新用例先 RED 后 GREEN——引擎 22 + 夹具 9 + 模板 5 + API 10；P09 原型沿用未重画，前置决定）**：
+  - `app/rules/intervention_engine.py` 纯函数引擎（与 G4/G7 同构但语义独立：输入=State+Risk **结构化结论**（八系统 algorithm_state + 白名单 status/level）而非指标观测值；condition/contraindication 同构 JSONB `{"source":"state"|"risk",...}`；恒定五类 clinical/lifestyle/nutrition/physical_recovery/precision_antiaging；禁忌过滤真实实现并留痕（测试项 10）；冲突裁决=高优先级条目 conflicts 抑制低优先级（夹具不填、引擎+单测覆盖）；空态三原因 no_match/contraindicated_all/conflict_filtered_all + whitelist_not_delivered；优先级业务命名 priority/recommended/optional 排序；复查建议 evaluate_review_recommendations 条件命中才生成）
+  - `app/rules/fixtures/intervention_rules.py` is_demo 夹具：8 条目（临床 2：心血管专科随访评估/代谢专科门诊评估；生活方式 4：饮食/运动/睡眠/压力；营养 2：示例营养素 A/B）+ 8 规则（临床全部 require_review=true；**1 条禁忌演示**：NUT-LIVER-R1 命中 HUA 升高但肝系统=risk 时过滤）+ 复查规则 2（RVW-DLP-LIPID/RVW-HUA-URIC，周期「示意…非正式标准」）；物理修复/精准抗衰**零条目**（夹具/API/引擎三重断言锁定恒空态）；复查规则由代码夹具驱动不入库（D07 转正时随规则库入库替换）
+  - `app/rules/intervention_templates.py` 确定性模板（条目理由=命中条件+规则码+优先级+类别边界说明+「须医生确认」「剂量待 D07 不展示剂量」；空态四原因固定文案；禁词[概率/确诊/治愈/疗效保证/一定/必然]+剂量数字正则测试锁定；零 LLM 零外发）
+  - 迁移 0008 七张表：intervention_definitions（category 五类枚举）/intervention_rules（contraindication·conflicts JSONB）/intervention_rule_executions（input_snapshot=State+Risk 摘要、trace=逐类匹配/禁忌过滤/冲突裁决、不可变重算新增）/intervention_results（case×category 唯一，algorithm[status/empty_reason/items 快照含理由]与 doctor_final_* 分存）/review_recommendations（随计算重建）/product_services+product_service_mappings（**空表**：结构就位零数据，映射仅可关联医生已确认建议）
+  - `app/services/intervention_service.py`：双门禁（无 State 409 引导「系统总览」/有 State 无 Risk 409 引导「疾病风险」，对齐侧栏流程 状态→风险→干预）→ 结论组装（SystemStateResult/RiskResult 表）→ 引擎 → 模板理由落 items 快照 → execution 留痕 + 结果刷新算法侧 + 复查整体重建；doctor_review（五类外 422、三态 adopted/adjusted/queried、reason 必填、未计算 409）
+  - API 3 端点（calculate 同步毫秒级 / GET 恒定五类+复查+商品映射空态+说明文案 / doctor-review）+ 审计 2 事件（intervention_calculated 带 summary、intervention_doctor_reviewed 带 category/status meta）
+  - 前端 `views/InterventionsView.vue`（按 P09：Row1 临床+生活方式 / Row2 营养+复查 / Row3 物理修复/精准抗衰空态卡[icon+原因说明]；条目=优先级三色徽标[优先橙/建议黄/可选青]+文字双通道+理由折叠展开+meta[依据码/禁忌/需人工审核]+详情；详情抽屉=类别·优先级 tag+七栏[条目说明/适用条件命中/禁忌/冲突检查/审核要求/依据规则含版本/确定性理由]+「采纳到方案」→预选 adopted 走医生复核留痕+合法空态 note；医生复核对话框=三态+reason 必填字数统计；信息条+TopNote[优先级业务命名/商品映射边界]+演示横幅+页脚；四型空态：无案例/未算 State[引导 P07]/已算 State 未算 Risk[引导 P12]/未算干预）+ `api/interventions.ts` + types G8 段 + 路由 `/interventions` + 侧栏「结构化干预」六项转正（子项 query.group 锚点滚动定位，isActive 按 group 匹配）+ P07/P12 页脚「查看干预建议」入口（query.caseId）
+- **验证（真实运行）**：
+  - `uv run pytest` **210/210**（G1～G7 164 项回归全过 + G8 46 项；测试库重建真实迁移 0001→0008；含 DB 直改肝=risk 验证禁忌过滤 API 链路、全拒答输入验证三类 no_match 空态）
+  - `alembic upgrade head` dev 库成功（7 表 + 8 条目/8 规则实测入库；商品两表零行）
+  - `npm run build` 通过（vue-tsc 严格 0 错误）
+  - curl 端到端（uvicorn 重启加载 G8，dev 库 case 3）：门禁 409×2 含引导语→未算 GET 显式空态→计算（三类 recommended 2/4/2、物理/抗衰 whitelist_not_delivered、复查 2 条周期示意、商品 0+说明、execution 1）→GET 一致→医生复核两种（clinical adopted / physical_recovery queried 空态卡也可复核，算法侧不动）→重算（execution 2 新增、doctor_* 原样保留）→401/404/422×3→审计 4 条实测落库（metadata 列）
+  - Chrome headless 截图 4 张核对通过：空态页（侧栏六项转正高亮「干预总览」）/完整页（两列三行网格+三色徽标+复查组+空态卡+演示标注，1440 宽无溢出）/医生复核对话框（三态+必填）/详情抽屉（七栏+采纳按钮+边界 note）；截图经持久种子页注入登录态 + iframe 程序化点击（临时辅助页已删除）
+- **排查与修复**：① RDS 双 A 记录问题再现（28.0.0.130 坏），沿 G3/G4/G6/G7 先例全程直连 172.16.3.179；② **迁移层 JSON null 缺陷**：bulk_insert 对 contraindication/conflicts 的 None 落为 JSON null 而非 SQL NULL（IS NULL 全表=0）——迁移 0008 增加显式归位 UPDATE、dev 库手工修补、新增迁移层断言测试锁定（仅 1 条禁忌非 NULL）；③ 服务层首版把 Pydantic 对象写入 JSON 列（TypeError）→ 纯 dict 落库+序列化时构造输出；④ 旧 uvicorn（G7 代码）重启加载 G8（dramatiq 无新 actor 不动）
+- **遗留**：D07 未交付前干预条目/规则/复查周期全 is_demo（转正仅换夹具数据走 P06 审查，引擎结构不动）；D08 未交付前商品映射恒空表（填数据时服务层须校验仅关联医生已确认建议）；报告干预章节归 G10；dev 库 case 3 含 2 次 intervention execution + clinical/physical_recovery 两类医生复核数据可供复核
+- **诚实性与边界**：恒定五类四层断言锁定（引擎键恒等/夹具零条目/API 集合/五类外 422）；物理修复/精准抗衰恒空态断言（无白名单不推荐）；空态三原因+白名单未交付固定文案测试锁定；禁忌过滤 API 级实测（条目不出现+trace 留痕）；无命中不编造（三类 no_match/复查不生成实测）；文案禁词+剂量数字正则锁定；优先级业务命名断言（无 P0/P1/P2）；商品映射空态不改变医学优先级（GET 恒 0+固定说明）；结论仅规则引擎（代码无 LLM 路径）；is_demo 三重标注（规则/结果/复查）
 
 ## 已验证成果（真实命令与结果，2026-10-18）
 
@@ -155,5 +175,6 @@
 - 待业务确认：D01（模板范围）、D03（问卷）、D04（状态阈值）、D07（干预/复查规则）等原型中标注的依赖项。
 
 ## 下一条建议指令
-1. 用提示词库 P02（docs/workflow/prompt-library.md）指定 docs/tasks/G8-interventions.md 执行 G8（四项前置已确认：**沿用 P09 原型直接实现** / 三类演示+两类空态 / 复查纳入演示夹具 / 商品建表空态；门禁=State 与 Risk 均已算，对齐侧栏流程 状态→风险→干预）；
-2. 若业务方已交付 D04（四级阈值/聚合算法/多对多映射）、D05（知识源白名单/证据等级/冲突规则）或 D06（风险白名单/分级阈值/趋势规则），请先提供书面材料并走 P06 规则审查，可分别将 G4 演示规则、G5 演示文档、G6 引用证据等级、G7 演示风险规则转正（均为仅替换数据与配置，代码结构不动）；D07/D08 交付后同法转正 G8；正式 LLM API 接入需先完成密钥/费用/文本外发评估（G6 LLMProvider 接口已预留，`AI_PROVIDER` 配置切换）。
+1. 用户复核 G8（重点：`/interventions` 真实浏览器链路——三类分组/空态卡/复查组/详情抽屉/医生复核对话框/侧栏六项锚点跳转；demo_doctor / Demo-Doctor-2026，dev 库 case 3 已含 2 次计算与 2 类复核数据）；复核通过后关闭 G8；
+2. 用提示词库 P02（docs/workflow/prompt-library.md）起草/执行 G9（异常指标标记，与 OCR 校验、State 追溯联动）；
+3. 若业务方已交付 D04（四级阈值/聚合算法/多对多映射）、D05（知识源白名单/证据等级/冲突规则）、D06（风险白名单/分级阈值/趋势规则）或 D07/D08（干预规则/复查规则/物理修复与精准抗衰白名单/商品主数据），请先提供书面材料并走 P06 规则审查，可分别将 G4 演示规则、G5 演示文档、G6 引用证据等级、G7 演示风险规则、G8 演示干预与复查规则转正（均为仅替换数据与配置，代码结构不动）；正式 LLM API 接入需先完成密钥/费用/文本外发评估（G6 LLMProvider 接口已预留，`AI_PROVIDER` 配置切换）。

@@ -5,12 +5,19 @@ from app.models.analysis_case import AnalysisCase
 from app.models.audit_log import AuditLog
 from app.models.customer import Customer
 from app.models.indicator_dictionary import IndicatorDictionary
+from app.models.intervention_definition import InterventionDefinition
+from app.models.intervention_result import InterventionResult
+from app.models.intervention_rule import InterventionRule
+from app.models.intervention_rule_execution import InterventionRuleExecution
 from app.models.knowledge_citation import KnowledgeCitation
 from app.models.knowledge_chunk import KnowledgeChunk
 from app.models.knowledge_document import KnowledgeDocument
 from app.models.ocr_indicator import OcrIndicator
 from app.models.ocr_task import OcrTask
+from app.models.product_service import ProductService
+from app.models.product_service_mapping import ProductServiceMapping
 from app.models.report_file import ReportFile
+from app.models.review_recommendation import ReviewRecommendation
 from app.models.risk_citation import RiskCitation
 from app.models.risk_definition import RiskDefinition
 from app.models.risk_result import RiskResult
@@ -29,12 +36,19 @@ __all__ = [
     "AuditLog",
     "Customer",
     "IndicatorDictionary",
+    "InterventionDefinition",
+    "InterventionResult",
+    "InterventionRule",
+    "InterventionRuleExecution",
     "KnowledgeChunk",
     "KnowledgeCitation",
     "KnowledgeDocument",
     "OcrIndicator",
     "OcrTask",
+    "ProductService",
+    "ProductServiceMapping",
     "ReportFile",
+    "ReviewRecommendation",
     "RiskCitation",
     "RiskDefinition",
     "RiskResult",

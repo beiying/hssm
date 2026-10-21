@@ -564,5 +564,157 @@ export interface RiskDoctorReviewPayload {
   reason: string
 }
 
+// ---------------------------------------------------------------- G8 五类干预
+
+/** 恒定五类（PRD 11.1）；物理修复/精准抗衰无批准白名单时恒空态 */
+export type InterventionCategoryKey =
+  | 'clinical'
+  | 'lifestyle'
+  | 'nutrition'
+  | 'physical_recovery'
+  | 'precision_antiaging'
+
+export type InterventionStatus = 'recommended' | 'no_recommendation'
+
+/** 优先级业务命名（优先/建议/可选），不使用 P0/P1/P2 */
+export type InterventionPriorityLabel = 'priority' | 'recommended' | 'optional'
+
+/** 医生复核三态 */
+export type InterventionDoctorStatus = 'adopted' | 'adjusted' | 'queried'
+
+export type InterventionEmptyReason =
+  | 'no_match'
+  | 'contraindicated_all'
+  | 'conflict_filtered_all'
+  | 'whitelist_not_delivered'
+
+export const INTERVENTION_CATEGORY_LABELS: Record<InterventionCategoryKey, string> = {
+  clinical: '临床干预',
+  lifestyle: '生活方式',
+  nutrition: '营养补充',
+  physical_recovery: '物理修复',
+  precision_antiaging: '精准抗衰',
+}
+
+export const INTERVENTION_PRIORITY_LABELS: Record<InterventionPriorityLabel, string> = {
+  priority: '优先',
+  recommended: '建议',
+  optional: '可选',
+}
+
+export const INTERVENTION_DOCTOR_STATUS_LABELS: Record<InterventionDoctorStatus, string> = {
+  adopted: '采纳',
+  adjusted: '调整',
+  queried: '存疑',
+}
+
+export const INTERVENTION_EMPTY_REASON_LABELS: Record<InterventionEmptyReason, string> = {
+  no_match: '无匹配依据（不强行推荐）',
+  contraindicated_all: '命中条目均因禁忌被过滤',
+  conflict_filtered_all: '命中条目均因冲突被过滤',
+  whitelist_not_delivered: '批准白名单未交付',
+}
+
+/** 干预条目快照（含确定性理由文案；剂量数字不入文案） */
+export interface InterventionItem {
+  definition_code: string
+  name: string
+  category: InterventionCategoryKey
+  description: string
+  priority_label: InterventionPriorityLabel
+  require_review: boolean
+  rule_code: string
+  rule_name: string
+  rule_version: string
+  matched_condition: Record<string, unknown>
+  matched_condition_text: string
+  contraindication: Record<string, unknown> | null
+  contraindication_text: string | null
+  reason: string
+}
+
+/** 禁忌/冲突过滤留痕（追溯链：条目 → 规则 → 被滤原因） */
+export interface InterventionFilterRecord {
+  definition_code: string
+  name: string
+  priority_label: InterventionPriorityLabel
+  rule_code: string
+  rule_version: string
+  reason: 'contraindication' | 'conflict'
+  contraindication?: Record<string, unknown>
+  contraindication_text?: string
+  conflict_with?: string
+}
+
+export interface InterventionCategoryResult {
+  category: InterventionCategoryKey
+  category_name: string
+  status: InterventionStatus | null
+  empty_reason: InterventionEmptyReason | null
+  empty_reason_text: string | null
+  items: InterventionItem[]
+  filtered: InterventionFilterRecord[]
+  conflict_suppressed: InterventionFilterRecord[]
+  hit_rule_codes: string[]
+  doctor_final_status: InterventionDoctorStatus | null
+  doctor_final_reason: string | null
+  doctor_final_by: number | null
+  doctor_final_at: string | null
+  is_demo: boolean
+}
+
+export interface InterventionExecutionBrief {
+  id: number
+  rule_set_version: string
+  is_demo: boolean
+  calculated_by: number
+  calculated_at: string
+}
+
+/** 复查建议（周期为演示示意，复查规则库待 D07 交付） */
+export interface ReviewRecommendationItem {
+  code: string
+  name: string
+  priority_label: InterventionPriorityLabel
+  period_demo: string
+  related_ref: string
+  rule_version: string
+  is_demo: boolean
+}
+
+export interface CaseInterventionsResult {
+  case_id: number
+  case_name: string
+  calculated: boolean
+  is_demo: boolean
+  latest_execution: InterventionExecutionBrief | null
+  categories: InterventionCategoryResult[]
+  review_recommendations: ReviewRecommendationItem[]
+  product_services_count: number
+  product_mappings: Record<string, unknown>[]
+  product_mapping_note: string
+}
+
+export interface InterventionCalculateResult {
+  execution: InterventionExecutionBrief
+  summary: {
+    recommended: number
+    no_recommendation: number
+    item_count: number
+    review_count: number
+    by_category: Record<string, { status: string; empty_reason: string | null; items: number }>
+  }
+  categories: InterventionCategoryResult[]
+  review_recommendations: ReviewRecommendationItem[]
+  product_services_count: number
+  product_mappings: Record<string, unknown>[]
+  product_mapping_note: string
+}
+
+export interface InterventionDoctorReviewPayload {
+  status: InterventionDoctorStatus
+  reason: string
+}
+
 /** 20MB 与后端 MAX_UPLOAD_MB 对齐 */
 export const MAX_UPLOAD_MB = 20

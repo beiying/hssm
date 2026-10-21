@@ -27,6 +27,7 @@ Element Plus 主色经 `--el-color-primary*` 映射到上述 Token；字体经 i
 | .pen Frame / 组件 | 代码 |
 |---|---|
 | P01 登录 (xjKqg) | `frontend/src/views/LoginView.vue`（620/820 分栏、渐变品牌区、400px 表单卡） |
+| P09 五大干预总览 (j6AgBw，G8 实现沿用未重画——2026-10-21 前置决定) | `frontend/src/views/InterventionsView.vue`（路由 `/interventions`；Sidebar「结构化干预」六项高亮（子项 query.group 锚点）+ Header + PageHeader[五大干预总览/Decision Engine 副标题]+重新计算干预主按钮 + 演示横幅 + 信息条 + TopNote[优先级业务命名/商品映射边界] + 两列三行网格[Row1 临床+生活方式/Row2 营养+复查建议/Row3 物理修复+精准抗衰空态卡] + 条目[标题+优先级三色徽标+确定性理由折叠+meta 依据码/禁忌/需人工审核] + 详情抽屉[类别 tag/七栏/采纳到方案走医生复核留痕] + 医生复核对话框[三态+reason 必填] + 四型空态 + 页脚边界注释） |
 | P12 疾病风险 (lxsDz，2026-10-21 G7 新增，第三行 x=4590/y=1980) | `frontend/src/views/RiskAnalysisView.vue`（路由 `/risk`；结构沿 P07：Sidebar 高亮「疾病风险」+ Header + PageHeader+主按钮 + 信息条[客户/检测日期/风险白名单/评估结果/演示规则 is_demo Tag] + 图例[升高/未升高/拒答四态] + 三张等宽风险卡[名称+等级徽标+所属系统+关键指标+机制链说明+引用数/is_demo chip+查看追溯+医生结论行] + 风险追溯链卡[输入值→标准化值→命中规则→风险等级→引用快照→规则版本→医生复核] + 页脚医学边界注释；原型示例数据三种状态各一张：血脂异常=升高、尿酸升高=未升高、糖代谢=证据不足拒答；实现端空态/抽屉沿 P07 模式） |
 | P02 Dashboard 工作台 (Akmu8) | `frontend/src/views/DashboardView.vue`（新增页面，路由 `/`） |
 | P03 客户列表 (I9nqFG) | `frontend/src/views/CustomersView.vue`（9 列表格、脱敏、客户端分页） |

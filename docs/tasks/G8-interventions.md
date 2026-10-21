@@ -60,9 +60,26 @@
 [ ] `docs/workflow/current-status.md` 与 `authenticity-register.md` 已更新
 [ ] 本轮停止，不自动开始 G9
 
-## 验证结果
+## 验证结果（2026-10-21 执行完毕）
+
 - 实际命令：
+  - `cd backend && uv run pytest -q`（测试库 hssm_test 重建真实迁移 0001→0008）
+  - `cd backend && uv run alembic upgrade head`（dev 库 0007→0008）
+  - `cd frontend && npm run build`（vue-tsc 严格 + vite）
+  - uvicorn :8000 curl 端到端（dev 库 case 3，脚本留存于会话临时目录）
+  - Chrome headless 截图 4 张（1440 宽：空态页 / 完整页 / 医生复核对话框 / 详情抽屉）
 - 真实输出摘要：
-- 未运行项与原因：
+  - pytest **210/210**（G1～G7 164 项回归全过 + G8 新增 46 项：引擎 22 + 夹具 9 + 模板 5 + API 10；TDD 全程先 RED 后 GREEN）
+  - dev 库迁移成功：7 张表 + 8 条目（临床 2/生活方式 4/营养 2，物理修复/精准抗衰零条目实测）+ 8 规则入库，`product_services`/`product_service_mappings` 零行
+  - curl 端到端：门禁 409×2（无 State→「系统总览」引导；有 State 无 Risk→「疾病风险」引导）；未算 GET 显式空态（五类恒定+复查 0+商品 0）；calculate → 三类 recommended（条目 2/4/2，理由确定性模板含优先级业务命名）+ 物理/抗衰 `whitelist_not_delivered` 空态 + 复查 2 条（RVW-DLP-LIPID 优先/risk:DLP、RVW-HUA-URIC 建议/risk:HUA，周期「示意…非正式标准」）+ 商品映射 0 条+说明；GET 持久化一致；医生复核 clinical=adopted、physical_recovery=queried（算法侧不动）；重算 execution 1→2 历史保留、doctor_* 原样；401/404/422×3（非法类别 surgery/缺 reason/非法 status rejected）；审计 4 条落库（2×intervention_calculated 带 summary + 2×intervention_doctor_reviewed 带 category/status meta）
+  - 截图核对通过：未算 State 空态（引导系统总览，侧栏「结构化干预」六项全部转正、干预总览高亮）；完整页（Row1 临床+生活方式 / Row2 营养+复查 / Row3 物理+抗衰空态卡，优先级三色徽标[优先橙/建议黄/可选青]+文字双通道、理由折叠展开、依据码/禁忌/需人工审核 meta、医生复核行、演示横幅+TopNote+页脚）；详情抽屉（类别·优先级 tag、七栏 descriptions 含禁忌说明与冲突检查、采纳到方案→医生复核留痕、合法空态 note）；医生复核对话框（三态下拉+原因必填 0/2000）
+  - 复查禁忌过滤 API 实测（测试内）：DB 直改肝系统=risk 后计算 → NUT-LIVER 不出现在结果、nutrition 仅剩 NUT-OMEGA、trace 留痕 `contraindication` 与禁忌条件；构造全拒答输入 → 三类 `no_match` 空态不编造、复查同样不生成
+- 排查与修复：① RDS 双 A 记录问题再现（28.0.0.130 坏），沿 G3/G4/G6/G7 先例全程直连 172.16.3.179；② **bulk_insert 对 JSON 列的 None 落为 JSON null 而非 SQL NULL**（contraindication/conflicts 全表 IS NULL=0）——迁移 0008 增加显式归位 UPDATE + dev 库手工修补 + 新增迁移层断言测试锁定（8 规则仅 1 条禁忌非 NULL、conflicts 全 NULL）；③ 旧 uvicorn（G7 代码）重启加载 G8；④ 服务层首版把 Pydantic 对象写入 JSON 列（TypeError）——改为纯 dict 落库、序列化时构造输出模型
+- 未运行项与原因：无（队列/Worker 不涉及——干预为同步计算；真实浏览器点击链路待用户复核）
 - 修改文件／API／数据表：
-- 新阻塞、下一建议：
+  - 后端新增：`app/rules/intervention_engine.py`（纯函数引擎）、`app/rules/intervention_templates.py`、`app/rules/fixtures/intervention_rules.py`（8 条目+8 规则+1 禁忌+复查 2）、`app/services/intervention_service.py`、`app/schemas/intervention.py`、`app/api/v1/interventions.py`、models 7 个（intervention_definition/rule/rule_execution/result、review_recommendation、product_service、product_service_mapping）、迁移 0008、tests 4 个文件 46 项
+  - 后端小改：`app/audit/logger.py`（+2 事件）、`app/api/v1/router.py`（注册）、`app/models/__init__.py`
+  - 前端新增：`views/InterventionsView.vue`（P09 布局）、`api/interventions.ts`、types/api.ts G8 段、路由 `/interventions`、侧栏「结构化干预」六项转正（子项 query.group 锚点）、P07/P12 页脚「查看干预建议」入口（query.caseId）
+  - API：`POST /api/v1/cases/{id}/interventions/calculate`、`GET /api/v1/cases/{id}/interventions`、`PUT /api/v1/cases/{id}/interventions/{category}/doctor-review`
+  - 表：迁移 0008 七张（见任务卡表结构节）；README 待补 G8 段（随下轮或用户要求）
+- 新阻塞、下一建议：无新阻塞。遗留：D07 未交付前干预/复查规则全 is_demo（转正仅换夹具数据走 P06 审查，引擎结构不动）；D08 未交付前商品映射恒空表；报告干预章节归 G10。**下一建议：G9（异常指标标记）或按需先复核 G8**

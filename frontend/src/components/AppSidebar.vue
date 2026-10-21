@@ -29,6 +29,8 @@ interface NavItem {
   label: string
   icon: unknown
   to?: string
+  /** 同页分组锚点（query.group → 对应分组滚动定位） */
+  query?: Record<string, string>
   /** 未实现关卡：点击仅提示，不伪装可用 */
   pending?: string
 }
@@ -76,12 +78,13 @@ const navGroups: NavGroup[] = [
   {
     title: '结构化干预',
     items: [
-      { label: '干预总览', icon: Grid, pending: 'G8' },
-      { label: '临床干预', icon: FirstAidKit, pending: 'G8' },
-      { label: '生活方式', icon: Apple, pending: 'G8' },
-      { label: '营养补充', icon: Food, pending: 'G8' },
-      { label: '物理修复', icon: Cpu, pending: 'G8' },
-      { label: '精准抗衰', icon: Timer, pending: 'G8' },
+      // G8：六项同页（/interventions），子项带分组锚点
+      { label: '干预总览', icon: Grid, to: '/interventions' },
+      { label: '临床干预', icon: FirstAidKit, to: '/interventions', query: { group: 'clinical' } },
+      { label: '生活方式', icon: Apple, to: '/interventions', query: { group: 'lifestyle' } },
+      { label: '营养补充', icon: Food, to: '/interventions', query: { group: 'nutrition' } },
+      { label: '物理修复', icon: Cpu, to: '/interventions', query: { group: 'physical_recovery' } },
+      { label: '精准抗衰', icon: Timer, to: '/interventions', query: { group: 'precision_antiaging' } },
     ],
   },
   {
@@ -96,12 +99,19 @@ const navGroups: NavGroup[] = [
 function isActive(item: NavItem): boolean {
   if (!item.to) return false
   if (item.to === '/') return route.path === '/'
-  return route.path === item.to || route.path.startsWith(`${item.to}/`)
+  const onPage = route.path === item.to || route.path.startsWith(`${item.to}/`)
+  // 同页多锚点（结构化干预六项）：仅 query.group 匹配或均无 group 时高亮
+  if (onPage && item.to === '/interventions') {
+    const group = route.query.group
+    if (item.query?.group) return group === item.query.group
+    return group === undefined
+  }
+  return onPage
 }
 
 function handleNav(item: NavItem): void {
   if (item.to) {
-    void router.push(item.to)
+    void router.push({ path: item.to, query: item.query })
     return
   }
   ElMessage.info(`「${item.label}」属 ${item.pending ?? '后续'} 关卡，待实现`)

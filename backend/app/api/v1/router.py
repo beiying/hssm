@@ -8,6 +8,7 @@ from app.api.v1 import (
     cases,
     customers,
     indicators,
+    interventions,
     knowledge,
     ocr,
     reports,
@@ -27,6 +28,7 @@ api_router.include_router(state.router)
 api_router.include_router(knowledge.router)
 api_router.include_router(ai_analysis.router)
 api_router.include_router(risk.router)
+api_router.include_router(interventions.router)
 
 
 @api_router.get("/health", tags=["health"])
