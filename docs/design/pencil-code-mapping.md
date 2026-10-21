@@ -31,7 +31,7 @@ Element Plus 主色经 `--el-color-primary*` 映射到上述 Token；字体经 i
 | P02 Dashboard 工作台 (Akmu8) | `frontend/src/views/DashboardView.vue`（新增页面，路由 `/`） |
 | P03 客户列表 (I9nqFG) | `frontend/src/views/CustomersView.vue`（9 列表格、脱敏、客户端分页） |
 | P04 客户详情 (i3REr) | `frontend/src/views/CustomerDetailView.vue`（信息卡 + 案例表 + 右栏） |
-| AppSidebar (LflTG) | `frontend/src/components/AppSidebar.vue`（17 项导航，G2+ 项禁用+提示） |
+| AppSidebar (LflTG) | `frontend/src/components/AppSidebar.vue`（17 项导航，G2+ 项禁用+提示；「AI 辅助分析」分组顺序 2026-10-21 用户调整为：系统总览→异常指标→疾病风险→AI 分析解读，.pen 组件与 Vue 已同步） |
 | AppHeader (p49zX) | `frontend/src/components/AppHeader.vue`（标题/chip 由 usePageContext 提供） |
 | PageHeader (g9k2JJ) | `frontend/src/components/PageHeader.vue` |
 | MetricCard (z8ELI，含 DemoTag 示例标) | `frontend/src/components/MetricCard.vue` |

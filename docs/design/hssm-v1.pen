@@ -18376,6 +18376,1496 @@
           ]
         }
       ]
+    },
+    {
+      "type": "frame",
+      "id": "lxsDz",
+      "x": 4590,
+      "y": 1980,
+      "name": "P12 疾病风险",
+      "clip": true,
+      "width": 1440,
+      "height": 900,
+      "fill": "$bg",
+      "layout": "none",
+      "children": [
+        {
+          "id": "nq1pm",
+          "type": "ref",
+          "ref": "cUdJB",
+          "name": "Sidebar",
+          "x": 0,
+          "y": 0,
+          "width": 240,
+          "height": 900,
+          "descendants": {
+            "gpj1R": {
+              "fill": "$primary-tint"
+            },
+            "n0v2U": {
+              "fill": "$primary"
+            },
+            "EqbjF": {
+              "fill": "$primary",
+              "fontWeight": "600"
+            }
+          }
+        },
+        {
+          "type": "frame",
+          "id": "SULUa",
+          "x": 240,
+          "y": 0,
+          "name": "Right",
+          "width": 1200,
+          "height": 900,
+          "layout": "vertical",
+          "children": [
+            {
+              "id": "OJjl3",
+              "type": "ref",
+              "ref": "Z4l7XR",
+              "name": "Header",
+              "width": "fill_container",
+              "height": 68,
+              "descendants": {
+                "P0Kbv3": {
+                  "content": "疾病风险 · 白名单规则评估"
+                },
+                "Z38T5": {
+                  "content": "客户 / 张伟 / 2026 年度体检分析"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "ZRLgn",
+              "name": "Content",
+              "width": "fill_container",
+              "height": "fill_container",
+              "fill": "$bg",
+              "layout": "vertical",
+              "gap": 16,
+              "padding": 24,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "ZrbQB",
+                  "name": "Head",
+                  "width": "fill_container",
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "id": "QJnVy",
+                      "type": "ref",
+                      "ref": "G1zaRw",
+                      "name": "PH",
+                      "descendants": {
+                        "IOPF9": {
+                          "content": "疾病风险"
+                        },
+                        "eGjVn": {
+                          "content": "白名单内 3 类风险 · 规则引擎评估（等级不由 LLM 生成）· 证据不足输出拒答"
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "QEcd0",
+                      "name": "BtnRecalc",
+                      "fill": "$primary",
+                      "cornerRadius": "$radius-btn",
+                      "gap": 6,
+                      "padding": [
+                        9,
+                        16
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "dC3eE",
+                          "name": "I",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "refresh-cw",
+                          "library": "lucide",
+                          "fill": "#FFFFFF"
+                        },
+                        {
+                          "type": "text",
+                          "id": "wNeDq",
+                          "name": "L",
+                          "fill": "#FFFFFF",
+                          "content": "重新计算风险",
+                          "fontFamily": "$font-body",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "QAxVC",
+                  "name": "Overview",
+                  "width": "fill_container",
+                  "fill": "$surface",
+                  "cornerRadius": "$radius-card",
+                  "stroke": "$border",
+                  "strokeWidth": 1,
+                  "effect": {
+                    "type": "shadow",
+                    "shadowType": "outer",
+                    "color": "#171C240D",
+                    "offset": {
+                      "x": 0,
+                      "y": 2
+                    },
+                    "blur": 6
+                  },
+                  "gap": 32,
+                  "padding": [
+                    12,
+                    16
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "VRPIK",
+                      "name": "客户",
+                      "layout": "vertical",
+                      "gap": 2,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "eycn0",
+                          "name": "K",
+                          "fill": "$text-muted",
+                          "content": "客户",
+                          "fontFamily": "$font-body",
+                          "fontSize": 10,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "W8yxWX",
+                          "name": "V",
+                          "fill": "$text-primary",
+                          "content": "张伟 · 男 · 47 岁",
+                          "fontFamily": "$font-body",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "apVCn",
+                      "name": "检测日期",
+                      "layout": "vertical",
+                      "gap": 2,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "PAreq",
+                          "name": "K",
+                          "fill": "$text-muted",
+                          "content": "检测日期",
+                          "fontFamily": "$font-body",
+                          "fontSize": 10,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "I6yNH",
+                          "name": "V",
+                          "fill": "$text-primary",
+                          "content": "2026-09-20",
+                          "fontFamily": "$font-body",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "xSC75",
+                      "name": "风险白名单",
+                      "layout": "vertical",
+                      "gap": 2,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "uN669",
+                          "name": "K",
+                          "fill": "$text-muted",
+                          "content": "风险白名单",
+                          "fontFamily": "$font-body",
+                          "fontSize": 10,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "dYc8r",
+                          "name": "V",
+                          "fill": "$text-primary",
+                          "content": "3 类（血脂异常 / 尿酸升高 / 糖代谢）",
+                          "fontFamily": "$font-body",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "ihPme",
+                      "name": "评估结果",
+                      "layout": "vertical",
+                      "gap": 2,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "sKOmU",
+                          "name": "K",
+                          "fill": "$text-muted",
+                          "content": "评估结果",
+                          "fontFamily": "$font-body",
+                          "fontSize": 10,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "kKTjs",
+                          "name": "V",
+                          "fill": "$text-primary",
+                          "content": "已评估 2 类 · 拒答 1 类",
+                          "fontFamily": "$font-body",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "KiCgl",
+                      "name": "规则状态",
+                      "layout": "vertical",
+                      "gap": 6,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "jtW8k",
+                          "name": "K",
+                          "fill": "$text-muted",
+                          "content": "规则状态",
+                          "fontFamily": "$font-body",
+                          "fontSize": 10,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "vyGeD",
+                          "name": "Tag",
+                          "fill": "$state-unassessed-tint",
+                          "cornerRadius": 999,
+                          "padding": [
+                            2,
+                            9
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "WgCM1",
+                              "name": "T",
+                              "fill": "$state-unassessed",
+                              "content": "演示规则 is_demo",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "azoXf",
+                  "name": "LegendRow",
+                  "width": "fill_container",
+                  "gap": 16,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "id": "DNADl",
+                      "type": "ref",
+                      "ref": "ayPze",
+                      "name": "B-升高",
+                      "fill": "$state-risk-tint",
+                      "descendants": {
+                        "s6hfaO": {
+                          "fill": "$state-risk"
+                        },
+                        "k5wZF": {
+                          "content": "升高",
+                          "fill": "$state-risk"
+                        }
+                      }
+                    },
+                    {
+                      "id": "kYZri",
+                      "type": "ref",
+                      "ref": "ayPze",
+                      "name": "B-未升高",
+                      "fill": "$state-stable-tint",
+                      "descendants": {
+                        "s6hfaO": {
+                          "fill": "$state-stable"
+                        },
+                        "k5wZF": {
+                          "content": "未升高",
+                          "fill": "$state-stable"
+                        }
+                      }
+                    },
+                    {
+                      "id": "N9Pff",
+                      "type": "ref",
+                      "ref": "ayPze",
+                      "name": "B-拒答（证据不足等四态）",
+                      "fill": "$state-unassessed-tint",
+                      "descendants": {
+                        "s6hfaO": {
+                          "fill": "$state-unassessed"
+                        },
+                        "k5wZF": {
+                          "content": "拒答（证据不足等四态）",
+                          "fill": "$state-unassessed"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "EEvil",
+                  "name": "RiskRow",
+                  "width": "fill_container",
+                  "height": "fit_content(229)",
+                  "gap": 16,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "w4Ftb",
+                      "name": "风险-血脂异常",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "fill": "$surface",
+                      "cornerRadius": "$radius-card",
+                      "stroke": "$border",
+                      "strokeWidth": 1,
+                      "effect": {
+                        "type": "shadow",
+                        "shadowType": "outer",
+                        "color": "#171C240D",
+                        "offset": {
+                          "x": 0,
+                          "y": 2
+                        },
+                        "blur": 6
+                      },
+                      "layout": "vertical",
+                      "gap": 9,
+                      "padding": 14,
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "XRVSz",
+                          "name": "Top",
+                          "width": "fill_container",
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "kZNxn",
+                              "name": "Name",
+                              "fill": "$text-primary",
+                              "content": "血脂异常",
+                              "fontFamily": "$font-body",
+                              "fontSize": 14,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "id": "V1fjp6",
+                              "type": "ref",
+                              "ref": "ayPze",
+                              "name": "B-升高",
+                              "fill": "$state-risk-tint",
+                              "descendants": {
+                                "s6hfaO": {
+                                  "fill": "$state-risk"
+                                },
+                                "k5wZF": {
+                                  "content": "升高",
+                                  "fill": "$state-risk"
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "njFBV",
+                          "name": "Sys",
+                          "fill": "$text-muted",
+                          "content": "血管系统 · 指标 TC / LDLC",
+                          "fontFamily": "$font-body",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "eyFnm",
+                          "name": "Ind",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "VnF8l",
+                              "name": "K",
+                              "fill": "$text-muted",
+                              "content": "关键指标（标准化值）",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "U4tyI",
+                              "name": "VRow",
+                              "gap": 6,
+                              "alignItems": "end",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "o0NMl",
+                                  "name": "V",
+                                  "fill": "$text-primary",
+                                  "content": "TC 5.2 mmol/L",
+                                  "fontFamily": "$font-num",
+                                  "fontSize": 15,
+                                  "fontWeight": "600"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "z9m3F",
+                                  "name": "N",
+                                  "fill": "$text-muted",
+                                  "content": "≥ 5.18（演示阈值，非医学依据）",
+                                  "fontFamily": "$font-body",
+                                  "fontSize": 10,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "f0QyYr",
+                          "name": "Mech",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "VxIUu",
+                              "name": "K",
+                              "fill": "$text-muted",
+                              "content": "机制链说明（确定性模板 · 示例）",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "x03F9L",
+                              "name": "V",
+                              "fill": "$text-secondary",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "content": "命中演示规则 RISK-DLP-TC-ELEV；结合《血脂管理演示资料》等 3 条引用，该类别与血管系统胆固醇水平相关（演示模板，具体机制须医生结合临床判断）。",
+                              "lineHeight": 1.5,
+                              "fontFamily": "$font-body",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "vtrDC",
+                          "name": "Foot",
+                          "width": "fill_container",
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "gUAJP",
+                              "name": "FL",
+                              "gap": 6,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "Mm0Lp",
+                                  "name": "Chip-引用 3",
+                                  "fill": "$primary-tint",
+                                  "cornerRadius": 999,
+                                  "padding": [
+                                    2,
+                                    9
+                                  ],
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "OUN7O",
+                                      "name": "T",
+                                      "fill": "$primary",
+                                      "content": "引用 3",
+                                      "fontFamily": "$font-body",
+                                      "fontSize": 10,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "wxeLI",
+                                  "name": "Chip-is_demo",
+                                  "fill": "$primary-tint",
+                                  "cornerRadius": 999,
+                                  "padding": [
+                                    2,
+                                    9
+                                  ],
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "WHUDx",
+                                      "name": "T",
+                                      "fill": "$primary",
+                                      "content": "is_demo",
+                                      "fontFamily": "$font-body",
+                                      "fontSize": 10,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "vL8Ix",
+                              "name": "Link",
+                              "fill": "$primary",
+                              "content": "查看追溯 →",
+                              "fontFamily": "$font-body",
+                              "fontSize": 11,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "m0l0T",
+                          "name": "Doctor",
+                          "fill": "$text-primary",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "医生结论：升高（医生复核与算法结果分存 · 人/时间/原因留痕）",
+                          "fontFamily": "$font-body",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "uxO1R",
+                      "name": "风险-尿酸升高",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "fill": "$surface",
+                      "cornerRadius": "$radius-card",
+                      "stroke": "$border",
+                      "strokeWidth": 1,
+                      "effect": {
+                        "type": "shadow",
+                        "shadowType": "outer",
+                        "color": "#171C240D",
+                        "offset": {
+                          "x": 0,
+                          "y": 2
+                        },
+                        "blur": 6
+                      },
+                      "layout": "vertical",
+                      "gap": 9,
+                      "padding": 14,
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "FaFD7",
+                          "name": "Top",
+                          "width": "fill_container",
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "W6aGEv",
+                              "name": "Name",
+                              "fill": "$text-primary",
+                              "content": "尿酸升高",
+                              "fontFamily": "$font-body",
+                              "fontSize": 14,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "id": "Q3Jfxl",
+                              "type": "ref",
+                              "ref": "ayPze",
+                              "name": "B-未升高",
+                              "fill": "$state-stable-tint",
+                              "descendants": {
+                                "s6hfaO": {
+                                  "fill": "$state-stable"
+                                },
+                                "k5wZF": {
+                                  "content": "未升高",
+                                  "fill": "$state-stable"
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "u06kcZ",
+                          "name": "Sys",
+                          "fill": "$text-muted",
+                          "content": "代谢系统 · 指标 UA",
+                          "fontFamily": "$font-body",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "XenAf",
+                          "name": "Ind",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "mJ0JY",
+                              "name": "K",
+                              "fill": "$text-muted",
+                              "content": "关键指标（标准化值）",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "Y9oqp",
+                              "name": "VRow",
+                              "gap": 6,
+                              "alignItems": "end",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "biyQt",
+                                  "name": "V",
+                                  "fill": "$text-primary",
+                                  "content": "UA 320 μmol/L",
+                                  "fontFamily": "$font-num",
+                                  "fontSize": 15,
+                                  "fontWeight": "600"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "S4vhU",
+                                  "name": "N",
+                                  "fill": "$text-muted",
+                                  "content": "< 420（演示阈值，非医学依据）",
+                                  "fontFamily": "$font-body",
+                                  "fontSize": 10,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "dAL0k",
+                          "name": "Mech",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "r0R0F4",
+                              "name": "K",
+                              "fill": "$text-muted",
+                              "content": "机制链说明（确定性模板 · 示例）",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "A0F5D",
+                              "name": "V",
+                              "fill": "$text-secondary",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "content": "未达演示升高标准，输出「未升高」；结合《尿酸与代谢演示资料》作背景说明（演示模板，不构成无风险承诺）。",
+                              "lineHeight": 1.5,
+                              "fontFamily": "$font-body",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "d2dG7H",
+                          "name": "Foot",
+                          "width": "fill_container",
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "qyOTZ",
+                              "name": "FL",
+                              "gap": 6,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "slOmE",
+                                  "name": "Chip-引用 2",
+                                  "fill": "$primary-tint",
+                                  "cornerRadius": 999,
+                                  "padding": [
+                                    2,
+                                    9
+                                  ],
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "c2Q4V",
+                                      "name": "T",
+                                      "fill": "$primary",
+                                      "content": "引用 2",
+                                      "fontFamily": "$font-body",
+                                      "fontSize": 10,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "qjSG2",
+                                  "name": "Chip-is_demo",
+                                  "fill": "$primary-tint",
+                                  "cornerRadius": 999,
+                                  "padding": [
+                                    2,
+                                    9
+                                  ],
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "voZfG",
+                                      "name": "T",
+                                      "fill": "$primary",
+                                      "content": "is_demo",
+                                      "fontFamily": "$font-body",
+                                      "fontSize": 10,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "l0YMh5",
+                              "name": "Link",
+                              "fill": "$primary",
+                              "content": "查看追溯 →",
+                              "fontFamily": "$font-body",
+                              "fontSize": 11,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "Q7GIOw",
+                          "name": "Doctor",
+                          "fill": "$text-primary",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "医生结论：未填写",
+                          "fontFamily": "$font-body",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "cek9b",
+                      "name": "风险-糖代谢",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "fill": "$surface",
+                      "cornerRadius": "$radius-card",
+                      "stroke": "$border",
+                      "strokeWidth": 1,
+                      "effect": {
+                        "type": "shadow",
+                        "shadowType": "outer",
+                        "color": "#171C240D",
+                        "offset": {
+                          "x": 0,
+                          "y": 2
+                        },
+                        "blur": 6
+                      },
+                      "layout": "vertical",
+                      "gap": 9,
+                      "padding": 14,
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "mXSzq",
+                          "name": "Top",
+                          "width": "fill_container",
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "pgK8Q",
+                              "name": "Name",
+                              "fill": "$text-primary",
+                              "content": "糖代谢",
+                              "fontFamily": "$font-body",
+                              "fontSize": 14,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "id": "q2l9yx",
+                              "type": "ref",
+                              "ref": "ayPze",
+                              "name": "B-证据不足",
+                              "fill": "$state-unassessed-tint",
+                              "descendants": {
+                                "s6hfaO": {
+                                  "fill": "$state-unassessed"
+                                },
+                                "k5wZF": {
+                                  "content": "证据不足",
+                                  "fill": "$state-unassessed"
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "CHrlj",
+                          "name": "Sys",
+                          "fill": "$text-muted",
+                          "content": "代谢系统 · 指标 FPG / HBA1C",
+                          "fontFamily": "$font-body",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "wBLjS",
+                          "name": "Ind",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "G1HOn",
+                              "name": "K",
+                              "fill": "$text-muted",
+                              "content": "关键指标（标准化值）",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "K7GlyV",
+                              "name": "VRow",
+                              "gap": 6,
+                              "alignItems": "end",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "WdGcU",
+                                  "name": "V",
+                                  "fill": "$text-primary",
+                                  "content": "—",
+                                  "fontFamily": "$font-num",
+                                  "fontSize": 15,
+                                  "fontWeight": "600"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "DYG4a",
+                                  "name": "N",
+                                  "fill": "$text-muted",
+                                  "content": "无可用标准化指标",
+                                  "fontFamily": "$font-body",
+                                  "fontSize": 10,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "lq8CH",
+                          "name": "Mech",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "pr1wi",
+                              "name": "K",
+                              "fill": "$text-muted",
+                              "content": "拒答说明（固定文案 · 示例）",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "r03X6",
+                              "name": "V",
+                              "fill": "$text-secondary",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "content": "该类别缺少可用标准化指标，证据不足，暂无法判断；请补充相应检查数据。拒答态不输出风险等级，不编造结论。",
+                              "lineHeight": 1.5,
+                              "fontFamily": "$font-body",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "B1CAhP",
+                          "name": "Foot",
+                          "width": "fill_container",
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "wCnFh",
+                              "name": "FL",
+                              "gap": 6,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "ZJsSr",
+                                  "name": "Chip-引用 0",
+                                  "fill": "$primary-tint",
+                                  "cornerRadius": 999,
+                                  "padding": [
+                                    2,
+                                    9
+                                  ],
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "RqCtF",
+                                      "name": "T",
+                                      "fill": "$primary",
+                                      "content": "引用 0",
+                                      "fontFamily": "$font-body",
+                                      "fontSize": 10,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "omp4I",
+                                  "name": "Chip-is_demo",
+                                  "fill": "$primary-tint",
+                                  "cornerRadius": 999,
+                                  "padding": [
+                                    2,
+                                    9
+                                  ],
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "Dq0EJ",
+                                      "name": "T",
+                                      "fill": "$primary",
+                                      "content": "is_demo",
+                                      "fontFamily": "$font-body",
+                                      "fontSize": 10,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "d1GTXy",
+                              "name": "Link",
+                              "fill": "$primary",
+                              "content": "查看追溯 →",
+                              "fontFamily": "$font-body",
+                              "fontSize": 11,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "Z7jBrD",
+                          "name": "Doctor",
+                          "fill": "$text-primary",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "医生结论：未填写",
+                          "fontFamily": "$font-body",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "YefJ0",
+                  "name": "TraceCard",
+                  "width": "fill_container",
+                  "fill": "$surface",
+                  "cornerRadius": "$radius-card",
+                  "stroke": "$border",
+                  "strokeWidth": 1,
+                  "effect": {
+                    "type": "shadow",
+                    "shadowType": "outer",
+                    "color": "#171C240D",
+                    "offset": {
+                      "x": 0,
+                      "y": 2
+                    },
+                    "blur": 6
+                  },
+                  "layout": "vertical",
+                  "gap": 12,
+                  "padding": 16,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "C1ZZZ",
+                      "name": "T",
+                      "fill": "$text-primary",
+                      "content": "风险追溯链（血脂异常 · 升高 · 示例）",
+                      "fontFamily": "$font-body",
+                      "fontSize": 14,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "d3Z59y",
+                      "name": "Chain",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "nOIEF",
+                          "name": "输入值",
+                          "fill": "$surface-alt",
+                          "cornerRadius": "$radius-sm",
+                          "stroke": "$border",
+                          "strokeWidth": 1,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "padding": [
+                            7,
+                            12
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "PQpcL",
+                              "name": "K",
+                              "fill": "$text-muted",
+                              "content": "输入值",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "c7Yvc",
+                              "name": "V",
+                              "fill": "$text-primary",
+                              "content": "TC 5.2",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "icon",
+                          "id": "ulU0x",
+                          "name": "A",
+                          "width": 13,
+                          "height": 13,
+                          "icon": "chevron-right",
+                          "library": "lucide",
+                          "fill": "$text-muted"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "KdSXI",
+                          "name": "标准化值",
+                          "fill": "$surface-alt",
+                          "cornerRadius": "$radius-sm",
+                          "stroke": "$border",
+                          "strokeWidth": 1,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "padding": [
+                            7,
+                            12
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "n0WQbg",
+                              "name": "K",
+                              "fill": "$text-muted",
+                              "content": "标准化值",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "W5Embh",
+                              "name": "V",
+                              "fill": "$text-primary",
+                              "content": "mmol/L",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "icon",
+                          "id": "t1PWwf",
+                          "name": "A",
+                          "width": 13,
+                          "height": 13,
+                          "icon": "chevron-right",
+                          "library": "lucide",
+                          "fill": "$text-muted"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "ouNmT",
+                          "name": "命中规则",
+                          "fill": "$surface-alt",
+                          "cornerRadius": "$radius-sm",
+                          "stroke": "$border",
+                          "strokeWidth": 1,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "padding": [
+                            7,
+                            12
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "VOv7l",
+                              "name": "K",
+                              "fill": "$text-muted",
+                              "content": "命中规则",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "eKXgn",
+                              "name": "V",
+                              "fill": "$text-primary",
+                              "content": "DLP-TC-ELEV",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "icon",
+                          "id": "Q0eQn",
+                          "name": "A",
+                          "width": 13,
+                          "height": 13,
+                          "icon": "chevron-right",
+                          "library": "lucide",
+                          "fill": "$text-muted"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "VxqCH",
+                          "name": "风险等级",
+                          "fill": "$surface-alt",
+                          "cornerRadius": "$radius-sm",
+                          "stroke": "$border",
+                          "strokeWidth": 1,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "padding": [
+                            7,
+                            12
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "FPd5u",
+                              "name": "K",
+                              "fill": "$text-muted",
+                              "content": "风险等级",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "KBWUT",
+                              "name": "V",
+                              "fill": "$text-primary",
+                              "content": "升高",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "icon",
+                          "id": "YsUh2",
+                          "name": "A",
+                          "width": 13,
+                          "height": 13,
+                          "icon": "chevron-right",
+                          "library": "lucide",
+                          "fill": "$text-muted"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "vJVdw",
+                          "name": "引用快照",
+                          "fill": "$surface-alt",
+                          "cornerRadius": "$radius-sm",
+                          "stroke": "$border",
+                          "strokeWidth": 1,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "padding": [
+                            7,
+                            12
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "Z24XQm",
+                              "name": "K",
+                              "fill": "$text-muted",
+                              "content": "引用快照",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "o2hUKm",
+                              "name": "V",
+                              "fill": "$text-primary",
+                              "content": "3 条",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "icon",
+                          "id": "Eb16N",
+                          "name": "A",
+                          "width": 13,
+                          "height": 13,
+                          "icon": "chevron-right",
+                          "library": "lucide",
+                          "fill": "$text-muted"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "u0m3Pj",
+                          "name": "规则版本",
+                          "fill": "$surface-alt",
+                          "cornerRadius": "$radius-sm",
+                          "stroke": "$border",
+                          "strokeWidth": 1,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "padding": [
+                            7,
+                            12
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "qyjNQ",
+                              "name": "K",
+                              "fill": "$text-muted",
+                              "content": "规则版本",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "G7m0T",
+                              "name": "V",
+                              "fill": "$text-primary",
+                              "content": "demo-risk-1",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "icon",
+                          "id": "DNZ3t",
+                          "name": "A",
+                          "width": 13,
+                          "height": 13,
+                          "icon": "chevron-right",
+                          "library": "lucide",
+                          "fill": "$text-muted"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "YhJtJ",
+                          "name": "医生复核",
+                          "fill": "$surface-alt",
+                          "cornerRadius": "$radius-sm",
+                          "stroke": "$border",
+                          "strokeWidth": 1,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "padding": [
+                            7,
+                            12
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "l9W2H",
+                              "name": "K",
+                              "fill": "$text-muted",
+                              "content": "医生复核",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "fnE1p",
+                              "name": "V",
+                              "fill": "$text-primary",
+                              "content": "已复核 · 留痕",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "wxRSX",
+                  "name": "Note",
+                  "fill": "$text-muted",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "仅输出白名单内 3 类风险（血脂异常 / 尿酸升高 / 糖代谢，当前为演示夹具）· 不做疾病终态预测，不输出发生概率与时间窗 · 证据不足 / 数据不足时输出拒答态而非编造 · 规则、知识、结果全链路 is_demo 标注，须医生复核后使用",
+                  "lineHeight": 1.5,
+                  "fontFamily": "$font-body",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ],
   "variables": {
