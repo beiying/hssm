@@ -48,6 +48,11 @@ const router = createRouter({
           component: () => import('@/views/AiAnalysisView.vue'),
           meta: { title: 'AI 分析解读', context: 'AI 辅助分析 / AI 分析解读' },
         },
+        {
+          path: 'risk',
+          component: () => import('@/views/RiskAnalysisView.vue'),
+          meta: { title: '疾病风险', context: 'AI 辅助分析 / 疾病风险' },
+        },
       ],
     },
     { path: '/:pathMatch(.*)*', redirect: '/' },

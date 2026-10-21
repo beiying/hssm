@@ -1,12 +1,12 @@
 # HSSM 当前开发状态（每轮必须更新）
 
-- 最近更新时间：2026-10-21（G6 已关闭；G7 任务卡已起草并确认四项前置，待执行）
-- 当前仓库状态：G7 任务卡新增在工作区，随本轮提交；G6 代码见 56fbe3b、关闭见 5b2c1b0
-- 当前能力关卡：G7（**未开工**，任务卡已创建）
-- 当前任务卡：docs/tasks/G7-disease-risk.md（待执行；四项开工前置已于 2026-10-21 确认：Pencil 原型先行 / 确定性模板+引用 / 本卡不做趋势 / 白名单 3 类）
-- 工程完成度：G1～G6 关闭；G7 未开工
+- 最近更新时间：2026-10-21（G7 工程完成，**待用户复核**；P12 原型已画入 Pencil 画布，**需用户在 Pencil 手动 Cmd+S 保存 .pen**）
+- 当前仓库状态：G7 全部改动在工作区随本轮提交；G6 代码见 56fbe3b、关闭见 5b2c1b0
+- 当前能力关卡：G7（**工程完成待复核**：P12 原型 + 引擎/迁移/服务/API/前端 + 164/164 测试 + curl 端到端）
+- 当前任务卡：docs/tasks/G7-disease-risk.md（验证结果已填写；完成定义除「用户核对 P12 与真实浏览器复核」外均已勾选）
+- 工程完成度：G1～G6 关闭；G7 工程完成待复核；G8 未开工
 - 医学批准状态：尚未提供正式规则与验收凭证（D01～D12 待核实；D04 影响 G4 演示规则转正、D05 影响 G5/G6 知识与引用转正、D06 影响 G7 演示风险规则转正，当前规则/知识/LLM 全部演示态）
-- 当前分支／提交：main／G7 任务卡随本轮提交
+- 当前分支／提交：main／G7 代码与文档随本轮提交
 
 ## 已验证成果（真实命令与结果，2026-10-18）
 
@@ -23,6 +23,27 @@
 - `cd frontend && npm run build`：通过（vue-tsc 严格模式 0 错误）
 - queue 模式端到端（redis+uvicorn+dramatiq）：上传→waiting_review（7 行指标：3 低置信/1 异常/1 别名换算 99 mg/dL→5.4945 mmol/L/1 未映射留空）→门禁 409（含具体未处置条数）→修正 480→420（ocr_original 快照保留+edited_by 留痕+flag 回 normal）→confirm→calculable（confirmed_by/at、calculated_at）→重复 confirm 409；审计 ocr_confirmed/ocr_indicator_edited/ocr_task_retried 落库；content-token 300s 取文件字节一致、跨文件 401、无凭据 401；fail 文件重试链路通
 - Chrome headless 截图 + DOM 复核：列表页与 P06 详情页布局、8 列指标表、待校验黄色高亮、计数（待处置 5 / 2/7）、PNG 原件真实渲染均核对通过；PDF iframe 预览 headless 不渲染（工具限制），token URL 已 curl 验证，真实浏览器效果待用户复核
+
+## 2026-10-21 G7 执行记录（疾病风险 / 白名单风险规则）
+
+- **阶段一（Pencil 原型先行，前置决定）**：hssm-v1.pen 第三行 P11 右侧新增 **P12「疾病风险」帧**（1440×900，复用二轮组件：Sidebar 高亮疾病风险/AppHeader/PageHeader+重新计算主按钮/信息条[客户·白名单 3 类·评估结果·演示规则 is_demo Tag]/图例[升高·未升高·拒答四态]/三张等宽等高风险卡[血脂异常=升高·尿酸升高=未升高·糖代谢=证据不足灰卡，覆盖三种视觉态]/风险追溯链卡[输入值→标准化值→命中规则→风险等级→引用快照→规则版本→医生复核]/页脚医学边界注释）；导出 PNG + 视觉模型核对两轮（修复卡片等高与信息条间距）通过；pencil-code-mapping.md 已增补 P12 行。**注意：.pen 磁盘文件需用户在 Pencil 手动 Cmd+S 保存后才含 P12**
+- **实现（TDD：47 项新用例先 RED 后 GREEN——引擎 14 + 模板 12 + 夹具 6 + API 10 + 后续修正 5）**：
+  - `app/rules/risk_engine.py` 纯函数引擎（与 G4 同构但语义独立：白名单逐类别评估；四态拒答=无数据→evidence_insufficient、无生效规则/有数据无命中→unable_to_determine、规则动作→need_further_examination/need_doctor_review；ELEV–NORM 显式成对互斥组（「未升高」也是规则命中非默认补位）；多指标聚合优先级 升高>需复查>需医生复核>未升高；返回键恒等于白名单）
+  - `app/rules/fixtures/risk_rules.py` is_demo 夹具：白名单 3 类（DLP 血脂异常·vascular·TC/LDLC、HUA 尿酸升高·metabolic·UA、GLU 糖代谢·metabolic·FPG/HBA1C）+ 12 条规则（阈值沿 G4 演示数字 5.18/3.37/420/6.1/7.0/5.7/6.0，纯编造；GLU 两组含临界拒答演示路径）
+  - `app/rules/risk_templates.py` 确定性模板（assessed=类别/等级/规则码/标准化值+检索标题套固定句式；四态=固定文案；禁词与演示阈值数字不入文案均测试锁定；零 LLM 零外发）
+  - 迁移 0007 五表：risk_definitions（code 唯一 + **trend_policy JSONB 预留 D06 趋势口径恒空**）/risk_rules/risk_rule_executions（不可变全留痕）/risk_results（algorithm 与 doctor_final 分存，case×definition 唯一）/risk_citations（11 字段照搬 G6 knowledge_citations，对知识表不设外键）；夹具显式主键入库 + setval 重置序列（沿 0005 模式）
+  - `app/services/risk_service.py`：门禁（无 State 计算结果 409 含「系统总览」引导语）→ 复用 G4 `_build_observations` 组装输入 → 引擎 → 逐类别 assessed 才检索（G5 search_chunks system 过滤 top-3）→ 模板说明 + 引用快照落库（重算按新执行整体重建）→ execution 留痕 + 结果刷新算法侧；doctor_review（白名单外 code 422、assessed 必带 level/拒答态禁带 level、缺 reason 422、未计算 409）
+  - API 3 端点（`/cases/{id}/risk/calculate` 同步毫秒级、GET 恒定白名单+显式空态、`/{code}/doctor-review`）+ 审计 2 事件（risk_calculated/risk_doctor_reviewed）
+  - 前端 `views/RiskAnalysisView.vue`（案例选择器+query.caseId、计算按钮含未算 State 禁用+tooltip、演示横幅、信息条、图例、三卡[等级徽标双通道/关键指标/说明 3 行折叠+展开/命中规则/引用数/查看追溯/医生结论行+复核按钮]、追溯抽屉[算法医生并列+输入/命中规则/互斥抑制/**引用快照卡含原文引用块**]、医生复核对话框[五态+等级联动+reason 必填字数统计]、三型空态[无案例/未算 State 引导 P07/已算 State 未算风险]、页脚边界注释+AI 解读入口）+ `api/risk.ts` + types + 路由 `/risk` + 侧栏「疾病风险」转正 + P07/P08 页脚入口（query.caseId）
+- **验证（真实运行）**：
+  - `uv run pytest` **164/164**（G1～G6 117 项回归全过 + G7 47 项；测试库重建真实迁移 0001→0007；注：测试库连接遇 RDS 双 A 记录 DNS 问题一次，按先例以 HSSM_TEST_DATABASE_URL 直连 172.16.3.179 后全过）
+  - `alembic upgrade head` dev 库成功（5 表 + 3 类别/12 规则实测入库；序列 last_value=3 正确）
+  - `npm run build` 通过（vue-tsc 严格 0 错误）
+  - curl 端到端（uvicorn G7 重启后）：门禁 409 引导语→计算（exec 1：DLP 升高[TC-ELEV+LDL-NORM 聚合]/HUA 升高/GLU 未升高，三类各 3 条引用快照全字段含 chunk 原文；summary assessed 3 rejected 0）→GET 一致→医生复核两种（assessed+no_elevation 与 need_doctor_review 无 level；算法侧不动）→重算（exec 2 新增、doctor_* 两类原样保留）→401×2/404/422×3（CANCER 白名单外、assessed 缺 level、拒答带 level）/409（case 1 无 State）→审计 4 条（2×risk_calculated 带 summary + 2×risk_doctor_reviewed 带 meta）实测落库
+  - Chrome headless 截图 3 张视觉核对通过：/risk 整页（侧栏高亮/信息条/三卡/医生结论并列/演示标注/页脚+AI 入口，1440×2200 无溢出）+ 追溯抽屉（输入表/命中规则表含条件与版本/引用快照 3 卡含原文块与 is_demo 标注/算法医生并列头部）+ 医生复核对话框（五态/等级联动/原因必填 0/2000）；截图经持久 profile 种子登录态 + iframe 程序化点击（临时辅助页已删除）
+- **排查与修复**：① 模板两处措辞与测试断言对齐（需进一步检查/医生标注）+ 夹具测试误断迁移层字段；② Mock 样本实含 LDLC 3.36——API 测试断言按真实聚合修正为 [DLP-TC-ELEV, DLP-LDL-NORM]（引擎多指标聚合正确）；③ 说明/卡片数值 480.0 尾零：模板 `%g` 格式化 + 前端 formatValue；④ RDS DNS 问题再现一次（同 G3/G4/G6），全程直连 172.16.3.179；⑤ G6 遗留 uvicorn/dramatiq 旧代码进程重启加载 G7（dramatiq 仍为 `app.workers` 全 actor）
+- **遗留**：D06 未交付前白名单与规则全 is_demo（转正仅换夹具数据走 P06 审查，引擎结构不动）；trend_policy 字段预留未实现计算（前置决定）；报告风险章节归 G10；**hssm-v1.pen 的 P12 需用户在 Pencil 手动保存**；dev 库 case 3 含 2 次 risk execution + DLP/HUA 两类医生复核数据可供复核
+- **诚实性与边界**：白名单恒定 3 类四层断言锁定（引擎键恒等/夹具集合/API 集合/白名单外 422）；四态拒答不编造（每类必为 assessed 或四态之一）；等级仅规则引擎（代码无 LLM 路径）；文案禁词+演示阈值数字测试锁定；引用快照对知识表无外键且实测 chunk 改写后快照逐字不变；is_demo 三重标注（规则/知识/结果）+ 演示横幅 + 页脚边界注释
 
 ## 2026-10-21 G6 执行记录（AI 异步解读 / 三维解释 / 结论级引用）
 
@@ -133,5 +154,6 @@
 - 待业务确认：D01（模板范围）、D03（问卷）、D04（状态阈值）、D07（干预/复查规则）等原型中标注的依赖项。
 
 ## 下一条建议指令
-1. 用提示词库 P02（docs/workflow/prompt-library.md）指定 docs/tasks/G7-disease-risk.md 执行 G7（四项前置已确认：**Pencil 原型先行**——阶段一先在 hssm-v1.pen 画 P12「疾病风险」页并核对，阶段二实现代码 / 确定性模板+引用文案 / 本卡不做趋势 / 白名单 3 类）；
-2. 若业务方已交付 D04（四级阈值/聚合算法/多对多映射）、D05（知识源白名单/证据等级/冲突规则）或 D06（风险白名单/分级阈值/趋势规则），请先提供书面材料并走 P06 规则审查，可分别将 G4 演示规则、G5 演示文档、G6 引用证据等级、G7 演示风险规则转正（均为仅替换数据与配置，代码结构不动）；正式 LLM API 接入需先完成密钥/费用/文本外发评估（G6 LLMProvider 接口已预留，`AI_PROVIDER` 配置切换）。
+1. **G7 复核（当前待办）**：① 在 Pencil 打开 docs/design/hssm-v1.pen 查看新增 P12「疾病风险」帧并 **Cmd+S 保存**（画布已有、磁盘文件未写）；② 浏览器复核 /risk 页（http://localhost:5173/risk，demo_doctor / Demo-Doctor-2026，dev 库 case 3 已含 2 次风险计算与 DLP/HUA 医生复核数据；后端 uvicorn/dramatiq 已加载 G7 运行中）；③ 复核通过后更新 current-status 与任务卡关闭 G7；
+2. 复核通过后：用提示词库 P02 指定下一张任务卡执行 G8（五大干预——依赖 D07 干预规则与 D08 商品映射白名单，未交付前同样以 is_demo 夹具驱动）；
+3. 若业务方已交付 D04（四级阈值/聚合算法/多对多映射）、D05（知识源白名单/证据等级/冲突规则）或 D06（风险白名单/分级阈值/趋势规则），请先提供书面材料并走 P06 规则审查，可分别将 G4 演示规则、G5 演示文档、G6 引用证据等级、G7 演示风险规则转正（均为仅替换数据与配置，代码结构不动）；正式 LLM API 接入需先完成密钥/费用/文本外发评估（G6 LLMProvider 接口已预留，`AI_PROVIDER` 配置切换）。

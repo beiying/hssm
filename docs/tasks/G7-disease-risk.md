@@ -50,19 +50,19 @@
 4. 诚实性与医学边界：无命中/数据不足类别输出四态拒答固定文案（无等级无编造）；文案禁词断言（概率/确诊/未来 X 年/一定/必然）；演示规则阈值不入文案；零外部网络调用；is_demo 三重标注（规则/知识/结果）
 
 ## 完成定义
-[ ] Pencil 原型 P12 经用户核对通过（阶段一，含 pencil-code-mapping.md 增补）
-[ ] 读过现有源码且复用 G4 引擎/留痕/分存、G5 检索、G6 快照与模板先例（不重复造轮子）
-[ ] 迁移 0007 干净库可执行（hssm_test schema 同样通过；不破坏 G1~G6）
-[ ] 风险引擎可独立单测；白名单恒定/四态拒答/引用绑定/医生分存集成测试（TDD：先 RED 后 GREEN）
-[ ] API 实测（pytest + curl）：calculate/查询/doctor-review/401/404/409/422/审计
-[ ] 前端 `/risk` 构建通过 + 页面实测（截图/浏览器复核：卡片布局、拒答态、引用侧栏、医生复核、演示标注、空态）
-[ ] 安全与医学边界复核（白名单外不输出、四态拒答、禁词、快照不可变、is_demo 全链路）
-[ ] `docs/workflow/current-status.md` 与 `authenticity-register.md` 已更新
-[ ] 本轮停止，不自动开始 G8
+[ ] Pencil 原型 P12 经用户核对通过（阶段一，含 pencil-code-mapping.md 增补）——**待用户：画布已画并自检通过；.pen 需在 Pencil 手动 Cmd+S 保存后核对**
+[x] 读过现有源码且复用 G4 引擎/留痕/分存、G5 检索、G6 快照与模板先例（不重复造轮子）
+[x] 迁移 0007 干净库可执行（hssm_test schema 同样通过；不破坏 G1~G6）
+[x] 风险引擎可独立单测；白名单恒定/四态拒答/引用绑定/医生分存集成测试（TDD：先 RED 后 GREEN）
+[x] API 实测（pytest + curl）：calculate/查询/doctor-review/401/404/409/422/审计
+[x] 前端 `/risk` 构建通过 + 页面实测（截图/浏览器复核：卡片布局、拒答态、引用侧栏、医生复核、演示标注、空态）——headless 截图 3 张通过；真实浏览器待用户复核
+[x] 安全与医学边界复核（白名单外不输出、四态拒答、禁词、快照不可变、is_demo 全链路）
+[x] `docs/workflow/current-status.md` 与 `authenticity-register.md` 已更新
+[x] 本轮停止，不自动开始 G8
 
 ## 验证结果
-- 实际命令：
-- 真实输出摘要：
-- 未运行项与原因：
-- 修改文件／API／数据表：
-- 新阻塞、下一建议：
+- 实际命令：`uv run pytest`（164/164，测试库 hssm_test 重建真实迁移 0001→0007；遇 RDS DNS 问题一次，按先例 HSSM_TEST_DATABASE_URL 直连 172.16.3.179 后全过）；`uv run alembic upgrade head`（dev 库 0006→0007 成功，3 类别/12 规则实测入库，序列重置正确）；`npm run build`（vue-tsc 严格 0 错误）；curl 端到端（G7 重启后的 uvicorn）；Chrome headless 截图 3 张（整页/追溯抽屉/复核对话框，视觉模型核对通过）
+- 真实输出摘要：门禁 409 含「系统总览」引导语；计算 exec1=白名单 3 类全 assessed（DLP 升高=TC-ELEV+LDL-NORM 聚合、HUA 升高=UA 480、GLU 未升高=FPG 5.4<6.1 显式 NORM 规则），三类各 3 条引用快照全字段（含 chunk 原文与 demo-a/demo-b）；说明=确定性模板（禁词与阈值数字测试锁定）；医生复核 assessed+level 与 need_doctor_review 两种均算法侧不动；重算 exec2 新增、doctor_* 原样；401×2/404/422×3（白名单外 CANCER/assessed 缺 level/拒答带 level）/409；审计 risk_calculated×2（带 summary）+ risk_doctor_reviewed×2（带 meta）落库；API 测试另实测：知识 chunk 改写后引用快照逐字不变、重算后 DB 直查 2 条 execution 全保留
+- 未运行项与原因：真实浏览器点击链路（后台会话无法操作用户浏览器，headless 已覆盖三视图，待用户复核）；P12 .pen 磁盘保存（Pencil MCP 画布变更不自动写盘，须用户 Cmd+S）
+- 修改文件／API／数据表：新增 backend app/rules/risk_engine.py、risk_templates.py、fixtures/risk_rules.py、services/risk_service.py、schemas/risk.py、api/v1/risk.py、models/risk_{definition,rule,rule_execution,result,citation}.py、migrations/0007、tests/test_risk_{engine,templates,fixtures,api}.py；修改 audit/logger.py（2 事件）、api/v1/router.py、models/__init__.py；前端新增 views/RiskAnalysisView.vue、api/risk.ts，修改 types/api.ts、router/index.ts、AppSidebar.vue（转正）、StateOverviewView.vue 与 AiAnalysisView.vue（入口）；docs：pencil-code-mapping.md、current-status.md、authenticity-register.md、README。API 3 端点与迁移 0007 五表见上文章节
+- 新阻塞、下一建议：无新阻塞（RDS DNS 间歇为已知问题）；下一步=用户复核（P12 保存+核对、/risk 浏览器链路）→ 关闭 G7 → G8 任务卡起草（依赖 D07/D08 未交付，is_demo 夹具驱动）

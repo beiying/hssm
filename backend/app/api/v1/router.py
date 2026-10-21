@@ -11,6 +11,7 @@ from app.api.v1 import (
     knowledge,
     ocr,
     reports,
+    risk,
     state,
 )
 from app.db.base import get_db
@@ -25,6 +26,7 @@ api_router.include_router(indicators.router)
 api_router.include_router(state.router)
 api_router.include_router(knowledge.router)
 api_router.include_router(ai_analysis.router)
+api_router.include_router(risk.router)
 
 
 @api_router.get("/health", tags=["health"])

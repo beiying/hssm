@@ -27,6 +27,8 @@ EVENT_AI_ANALYSIS_FAILED = "ai_analysis_failed"
 EVENT_AI_ANALYSIS_CANCELLED = "ai_analysis_cancelled"
 EVENT_AI_ANALYSIS_RETRIED = "ai_analysis_retried"
 EVENT_AI_DOCTOR_REVIEWED = "ai_doctor_reviewed"
+EVENT_RISK_CALCULATED = "risk_calculated"
+EVENT_RISK_DOCTOR_REVIEWED = "risk_doctor_reviewed"
 
 
 def _client_ip(request: Request | None) -> str | None:

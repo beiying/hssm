@@ -168,6 +168,17 @@ function goAiAnalysis(): void {
   void router.push('/ai-analysis')
 }
 
+function goRiskAnalysis(): void {
+  if (selectedCaseId.value !== null) {
+    void router.push({
+      path: '/risk',
+      query: { caseId: String(selectedCaseId.value) },
+    })
+    return
+  }
+  void router.push('/risk')
+}
+
 watch(selectedCaseId, () => {
   void loadState()
 })
@@ -311,6 +322,7 @@ onMounted(async () => {
         点击系统卡片查看追溯链：输入值 → 标准化值 → 命中规则 → 规则版本。
         未评估 ≠ 稳态；无命中规则的系统不产生结论。当前规则集为演示夹具
         （D04 正式医学规则交付前），结论不构成医学依据。
+        <a class="a-link" @click="goRiskAnalysis">查看疾病风险 →</a>
         <a class="a-link" @click="goAiAnalysis">基于本结果启动 AI 解读 →</a>
       </p>
     </template>

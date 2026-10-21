@@ -433,5 +433,136 @@ export interface DoctorReviewPayload {
   customer_draft?: string
 }
 
+// ---------------------------------------------------------------- G7 疾病风险
+
+/** assessed=已评估（带等级）；其余四态为拒答（无等级、不编造） */
+export type RiskStatus =
+  | 'assessed'
+  | 'evidence_insufficient'
+  | 'unable_to_determine'
+  | 'need_further_examination'
+  | 'need_doctor_review'
+
+/** 演示等级值域（D06 转正时替换） */
+export type RiskLevel = 'elevated' | 'no_elevation'
+
+export const RISK_STATUS_LABELS: Record<RiskStatus, string> = {
+  assessed: '已评估',
+  evidence_insufficient: '证据不足',
+  unable_to_determine: '暂无法判断',
+  need_further_examination: '需进一步检查',
+  need_doctor_review: '需医生复核',
+}
+
+export const RISK_LEVEL_LABELS: Record<RiskLevel, string> = {
+  elevated: '升高',
+  no_elevation: '未升高',
+}
+
+export const RISK_REJECT_REASON_LABELS: Record<string, string> = {
+  no_input: '缺少可用标准化指标',
+  no_rule: '类别暂无生效规则',
+  no_rule_hit: '有数据但无命中规则',
+}
+
+/** 白名单风险类别（恒定返回全部生效类别，白名单外永不出现） */
+export interface RiskDefinitionItem {
+  code: string
+  name: string
+  system: BodySystem
+  system_name: string
+  description: string
+  version: string
+  is_demo: boolean
+}
+
+/** 结论级引用快照（全字段；chunk 后续替换不影响已生成引用） */
+export interface RiskCitation {
+  id: number
+  risk_result_id: number
+  source_id: number
+  document_id: number
+  chunk_id: number
+  title: string
+  source_type: string
+  version: string
+  page: number
+  section: string
+  quote: string
+  evidence_level: string
+  is_demo: boolean
+}
+
+/** 命中风险规则快照（追溯链：命中规则 → 规则版本）；suppressed 条目含 reason */
+export interface RiskHitRule {
+  code: string
+  name: string
+  version: string
+  condition_text: string
+  action: string
+  priority: number
+  exclusive_group: string | null
+  value: number
+  unit: string
+  reason?: string
+}
+
+export interface RiskResultItem {
+  definition_code: string
+  definition_name: string
+  system: BodySystem
+  system_name: string
+  status: RiskStatus
+  level: RiskLevel | null
+  reject_reason: string | null
+  explanation: string | null
+  hit_rule_codes: string[]
+  inputs: StateTraceInput[]
+  matched: RiskHitRule[]
+  suppressed: RiskHitRule[]
+  citations: RiskCitation[]
+  doctor_final_status: RiskStatus | null
+  doctor_final_level: RiskLevel | null
+  doctor_final_reason: string | null
+  doctor_final_by: number | null
+  doctor_final_at: string | null
+  is_demo: boolean
+}
+
+export interface RiskExecutionBrief {
+  id: number
+  rule_set_version: string
+  is_demo: boolean
+  calculated_by: number
+  calculated_at: string
+}
+
+export interface CaseRiskResult {
+  case_id: number
+  case_name: string
+  calculated: boolean
+  is_demo: boolean
+  latest_execution: RiskExecutionBrief | null
+  definitions: RiskDefinitionItem[]
+  results: RiskResultItem[]
+}
+
+export interface RiskCalculateResult {
+  execution: RiskExecutionBrief
+  summary: {
+    assessed: number
+    rejected: number
+    by_status: Record<string, number>
+    by_level: Record<string, number>
+  }
+  results: RiskResultItem[]
+}
+
+export interface RiskDoctorReviewPayload {
+  status: RiskStatus
+  level?: RiskLevel
+  reason: string
+}
+
 /** 20MB 与后端 MAX_UPLOAD_MB 对齐 */
 export const MAX_UPLOAD_MB = 20

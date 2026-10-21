@@ -364,6 +364,17 @@ function goStateOverview(): void {
   }
   void router.push('/state-overview')
 }
+
+function goRiskAnalysis(): void {
+  if (selectedCaseId.value !== null) {
+    void router.push({
+      path: '/risk',
+      query: { caseId: String(selectedCaseId.value) },
+    })
+    return
+  }
+  void router.push('/risk')
+}
 </script>
 
 <template>
@@ -671,7 +682,8 @@ function goStateOverview(): void {
     <p class="page-note">
       演示链路：本地确定性 Provider（离线零外发）· 演示知识库（is_demo）·
       引用为生成时点快照。LLM 输出不含 State/风险等级/疾病概率/禁忌等结论字段，
-      这些仅由规则引擎产生（系统总览）。
+      这些仅由规则引擎产生（系统总览 / 疾病风险）。
+      <a class="a-link" @click="goRiskAnalysis">查看疾病风险 →</a>
     </p>
 
     <!-- 医生审核对话框 -->

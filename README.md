@@ -53,12 +53,12 @@ uv run python -m app.cli check-db    # 数据库连通检查
 
 ## 验证命令（实测记录）
 
-| 命令 | 结果（2026-10-21，G6） |
+| 命令 | 结果（2026-10-21，G7） |
 |---|---|
-| `cd backend && uv run pytest` | **118 通过 / 0 失败**（G1～G5 用例 91 项 + G6 provider 单测 13 项 + API/版本链 14 项；测试库 hssm_test 每次重建并真实执行迁移 0001→0006） |
-| `cd backend && uv run alembic upgrade head` | 成功（0005→0006：ai_analysis_tasks/ai_analysis_versions/ai_explanations/knowledge_citations 四表，hssm schema 共 18 张表） |
-| `cd frontend && npm run build` | **通过**（vue-tsc 严格类型检查 + vite build，新增 P08 页面） |
-| curl API 链路 | G1：登录→建客户→建案例→重读一致、401/422；G2（queue 模式）：上传→worker 消费→解析（演示标记）、失败路径、文件落盘；G3：待校验→门禁拒绝→修正留痕→confirm→calculable、重试、短时效文件流 token；G4：无 calculable 门禁 409→计算（八系统+追溯+版本）→医生最终结论（算法值保留）→重算（历史 execution 留痕、医生结论不被覆盖）、401/422/越权 404；G5：知识检索（排序/来源元数据/二次一致）→无匹配空列表→system 过滤→未登录 401/空白 query 与 top_k 超限与非法 system 422→文档列表 is_demo 全标→审计落库；G6（queue 模式）：start→pending→worker 消费→succeeded（9 条三维解释：血管/代谢 supported 各 3 引用、神经固定 insufficient 0 引用；引用快照全字段）→采纳→编辑（doctor_edited 新层，generated 逐字不变、18 条引用快照原样复制）→重新分析（历史任务全保留）→succeeded 任务 retry/cancel 409、缺 reason 422、未登录 401→6 条审计带完整 meta 落库 |
+| `cd backend && uv run pytest` | **164 通过 / 0 失败**（G1～G6 用例 117 项 + G7 引擎/模板/夹具 36 项 + API 集成 10 项 + 全量回归含既有用例；测试库 hssm_test 每次重建并真实执行迁移 0001→0007） |
+| `cd backend && uv run alembic upgrade head` | 成功（0006→0007：risk_definitions/risk_rules/risk_rule_executions/risk_results/risk_citations 五表 + 3 类别/12 规则演示夹具，hssm schema 共 23 张表） |
+| `cd frontend && npm run build` | **通过**（vue-tsc 严格类型检查 + vite build，新增 P12 /risk 页面） |
+| curl API 链路 | G1：登录→建客户→建案例→重读一致、401/422；G2（queue 模式）：上传→worker 消费→解析（演示标记）、失败路径、文件落盘；G3：待校验→门禁拒绝→修正留痕→confirm→calculable、重试、短时效文件流 token；G4：无 calculable 门禁 409→计算（八系统+追溯+版本）→医生最终结论（算法值保留）→重算（历史 execution 留痕、医生结论不被覆盖）、401/422/越权 404；G5：知识检索（排序/来源元数据/二次一致）→无匹配空列表→system 过滤→未登录 401/空白 query 与 top_k 超限与非法 system 422→文档列表 is_demo 全标→审计落库；G6（queue 模式）：start→pending→worker 消费→succeeded（9 条三维解释：血管/代谢 supported 各 3 引用、神经固定 insufficient 0 引用；引用快照全字段）→采纳→编辑（doctor_edited 新层，generated 逐字不变、18 条引用快照原样复制）→重新分析（历史任务全保留）→succeeded 任务 retry/cancel 409、缺 reason 422、未登录 401→6 条审计带完整 meta 落库；G7（同步）：无 State 结果 409（含引导语）→计算（白名单 3 类全 assessed：DLP 升高[TC-ELEV+LDL-NORM 聚合]/HUA 升高/GLU 未升高，各带 3 条引用快照全字段；确定性模板说明）→GET 持久一致→医生复核（assessed+level 与拒答态两种；算法侧不动）→重算（execution 2 条全保留、doctor_* 原样）→401/404/422×3（白名单外 code/assessed 缺 level/拒答带 level）→2×risk_calculated+2×risk_doctor_reviewed 审计落库 |
 
 ## API（/api/v1，Bearer Token 认证）
 
@@ -95,6 +95,9 @@ uv run python -m app.cli check-db    # 数据库连通检查
 | POST | /ai-analysis/tasks/{id}/retry | 重试失败任务（仅 failed，409 其他状态） |
 | POST | /ai-analysis/tasks/{id}/cancel | 取消进行中任务（仅 pending/running，409 其他状态） |
 | POST | /ai-analysis/tasks/{id}/doctor-review | 医生审核（action=adopt/query/edit，reason 必填；edit 生成 doctor_edited 新版本层快照，原始 generated 层逐字不可变；人/时间/原因留痕；写审计） |
+| POST | /cases/{id}/risk/calculate | 执行白名单风险计算（同步毫秒级；门禁：案例无 State 计算结果 409；等级仅由规则引擎产生、LLM 不参与；每次生成新 execution 历史全保留；说明为确定性模板 + G5 引用快照；写审计） |
+| GET | /cases/{id}/risk | 白名单恒定类别 + 逐类结果（assessed/四态拒答 + 等级 + 关键指标 + 说明 + 引用快照）+ 最新 execution 追溯；未计算显式空态 |
+| PUT | /cases/{id}/risk/{code}/doctor-review | 医生复核（status 五态 + assessed 时 level 必填/拒答态禁带 + reason 必填；与算法结果分存互不覆盖，写审计） |
 
 错误响应统一为 `{"code": "...", "message": "...", "details": [...]}`。
 
@@ -117,6 +120,11 @@ uv run python -m app.cli check-db    # 数据库连通检查
 - `ai_analysis_versions`：结果版本层（generated 原始层不可覆盖 / doctor_edited 医生编辑层 parent 指针成链；doctor_status 采纳/存疑/待处理；编辑留痕人/时间/原因；「最终发布」层归 G10；G6）
 - `ai_explanations`：三维解释条目（system × dimension 一条=一个结论单元，(version, system, dimension) 唯一；G6）
 - `knowledge_citations`：结论级引用快照（source_id/document_id/chunk_id/title/source_type/version/page/section/quote/evidence_level/is_demo；**对知识表刻意不设外键**——chunk 后续替换/删除不影响已生成引用；G6）
+- `risk_definitions`：白名单风险类别（code 唯一；3 类 is_demo 夹具 DLP/HUA/GLU；trend_policy 为 D06 趋势口径预留恒空；待 D06 转正，G7）
+- `risk_rules`：风险规则（condition JSONB + action∈elevated/no_elevation/need_further_examination/need_doctor_review + priority/exclusive_group/version；12 条 is_demo 夹具阈值纯编造，待 D06 转正，G7）
+- `risk_rule_executions`：一次风险计算的完整留痕（input_snapshot/trace 按白名单逐类别/result_summary JSONB；不可变，重算新增，G7）
+- `risk_results`：案例×类别最新结果（algorithm 侧 status/level/reject_reason/explanation/hit_rule_codes 与 doctor_final_* 分存互不覆盖；重算仅刷新算法侧并按新执行重建引用，G7）
+- `risk_citations`：风险结论级引用快照（11 字段照搬 G6 knowledge_citations；对知识表不设外键，chunk 替换/删除不影响已生成引用；G7）
 
 ## 已知问题与限制
 

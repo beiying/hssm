@@ -70,7 +70,7 @@ const navGroups: NavGroup[] = [
       { label: '系统总览', icon: Monitor, to: '/state-overview' },
       { label: '异常指标', icon: Warning, pending: 'G9' },
       { label: 'AI 分析解读', icon: MagicStick, to: '/ai-analysis' },
-      { label: '疾病风险', icon: TrendCharts, pending: 'G7' },
+      { label: '疾病风险', icon: TrendCharts, to: '/risk' },
     ],
   },
   {

@@ -11,6 +11,11 @@ from app.models.knowledge_document import KnowledgeDocument
 from app.models.ocr_indicator import OcrIndicator
 from app.models.ocr_task import OcrTask
 from app.models.report_file import ReportFile
+from app.models.risk_citation import RiskCitation
+from app.models.risk_definition import RiskDefinition
+from app.models.risk_result import RiskResult
+from app.models.risk_rule import RiskRule
+from app.models.risk_rule_execution import RiskRuleExecution
 from app.models.state_rule import StateRule
 from app.models.state_rule_execution import StateRuleExecution
 from app.models.system_state_result import SystemStateResult
@@ -30,6 +35,11 @@ __all__ = [
     "OcrIndicator",
     "OcrTask",
     "ReportFile",
+    "RiskCitation",
+    "RiskDefinition",
+    "RiskResult",
+    "RiskRule",
+    "RiskRuleExecution",
     "StateRule",
     "StateRuleExecution",
     "SystemStateResult",
