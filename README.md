@@ -15,13 +15,15 @@
 ```
 backend/           FastAPI 后端（app/{ai,api,audit,core,db,knowledge,models,rules,schemas,services,storage,workers} + migrations + tests）
 frontend/          Vue 3 前端（src/{api,layouts,router,stores,types,views}）
-docs/              基线文档（PRD / Master Prompt）与工作流文档
+docs/              基线文档（PRD / Master Prompt）、工作流文档与操作手册（docs/manual/doctor-workbench-guide.md）
 docker-compose.yml 标准开发环境（db + redis；本机无 Docker 时可直接连远程库）
 ```
 
 ## 本地启动
 
 前置：Node 22+、[uv](https://docs.astral.sh/uv/)（含 Python 3.12）、`backend/.env` 已配置数据库连接（不入库）。
+
+面向医生/健康管理师的全链路操作手册见 [`docs/manual/doctor-workbench-guide.md`](docs/manual/doctor-workbench-guide.md)。
 
 ```bash
 # 后端（http://localhost:8000，OpenAPI 文档 /docs）
