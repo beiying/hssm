@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
-import { calculateCaseState, getCaseState } from '@/api/state'
+import { calculateCaseState, getCaseState, setDoctorFinal } from '@/api/state'
 import { listCases } from '@/api/cases'
 import { listCustomers } from '@/api/customers'
 import EmptyState from '@/components/EmptyState.vue'
@@ -17,6 +17,7 @@ import {
   type AnalysisCase,
   type CaseStateResult,
   type Customer,
+  type StateLevel,
   type SystemStateItem,
 } from '@/types/api'
 
@@ -31,6 +32,15 @@ const loading = ref(false)
 const calculating = ref(false)
 const stateResult = ref<CaseStateResult | null>(null)
 const drawerSystem = ref<SystemStateItem | null>(null)
+
+// G9：医生结论编辑（走既有 doctor-final API，算法侧分存不动）
+const doctorDialogVisible = ref(false)
+const doctorSaving = ref(false)
+const doctorTarget = ref<SystemStateItem | null>(null)
+const doctorForm = ref<{ state: StateLevel | ''; reason: string }>({
+  state: '',
+  reason: '',
+})
 
 const drawerVisible = computed({
   get: () => drawerSystem.value !== null,
@@ -149,6 +159,46 @@ function openTrace(s: SystemStateItem): void {
   drawerSystem.value = s
 }
 
+function openDoctorDialog(s: SystemStateItem): void {
+  if (!calculated.value || selectedCaseId.value === null) return
+  doctorTarget.value = s
+  doctorForm.value = {
+    state: s.doctor_final_state ?? '',
+    reason: s.doctor_final_reason ?? '',
+  }
+  doctorDialogVisible.value = true
+}
+
+async function submitDoctorFinal(): Promise<void> {
+  const target = doctorTarget.value
+  if (!target || selectedCaseId.value === null || doctorForm.value.state === '') return
+  const reason = doctorForm.value.reason.trim()
+  if (!reason) {
+    ElMessage.warning('请填写原因（必填，随医生结论留痕）')
+    return
+  }
+  doctorSaving.value = true
+  try {
+    await setDoctorFinal(selectedCaseId.value, target.system, {
+      state: doctorForm.value.state,
+      reason,
+    })
+    ElMessage.success('医生最终结论已保存（算法结果保持不变，分存留痕）')
+    doctorDialogVisible.value = false
+    await loadState()
+    // 抽屉保持打开时同步刷新到最新数据
+    if (drawerSystem.value) {
+      drawerSystem.value =
+        stateResult.value?.systems.find((x) => x.system === drawerSystem.value?.system) ??
+        drawerSystem.value
+    }
+  } catch {
+    // 409（未计算）/422 由拦截器统一提示
+  } finally {
+    doctorSaving.value = false
+  }
+}
+
 function goCustomers(): void {
   void router.push('/customers')
 }
@@ -188,6 +238,17 @@ function goInterventions(): void {
     return
   }
   void router.push('/interventions')
+}
+
+function goAbnormalIndicators(): void {
+  if (selectedCaseId.value !== null) {
+    void router.push({
+      path: '/abnormal-indicators',
+      query: { caseId: String(selectedCaseId.value) },
+    })
+    return
+  }
+  void router.push('/abnormal-indicators')
 }
 
 watch(selectedCaseId, () => {
@@ -321,10 +382,28 @@ onMounted(async () => {
             <StatusBadge :state="badgeState(s)" :label="badgeLabel(s)" />
           </div>
           <p class="sys-summary">{{ cardSummary(s) }}</p>
-          <div v-if="s.doctor_final_state" class="doctor-line">
-            医生结论：
-            <span class="num">{{ STATE_LEVEL_LABELS[s.doctor_final_state] }}</span>
-            <span class="doctor-note">（与算法结果分存，点击查看追溯）</span>
+          <div v-if="calculated" class="doctor-line" @click.stop>
+            <template v-if="s.doctor_final_state">
+              医生结论：
+              <span class="num">{{ STATE_LEVEL_LABELS[s.doctor_final_state] }}</span>
+              <el-button
+                link
+                type="primary"
+                size="small"
+                @click="openDoctorDialog(s)"
+              >
+                编辑
+              </el-button>
+            </template>
+            <el-button
+              v-else
+              link
+              type="primary"
+              size="small"
+              @click="openDoctorDialog(s)"
+            >
+              填写医生结论
+            </el-button>
           </div>
         </div>
       </div>
@@ -336,6 +415,7 @@ onMounted(async () => {
         <a class="a-link" @click="goRiskAnalysis">查看疾病风险 →</a>
         <a class="a-link" @click="goAiAnalysis">基于本结果启动 AI 解读 →</a>
         <a class="a-link" @click="goInterventions">查看干预建议 →</a>
+        <a class="a-link" @click="goAbnormalIndicators">查看异常指标标记 →</a>
       </p>
     </template>
 
@@ -345,36 +425,43 @@ onMounted(async () => {
       size="520px"
     >
       <template v-if="drawerSystem">
-        <el-descriptions :column="2" border size="small" class="trace-head">
-          <el-descriptions-item label="算法结果">
-            {{
-              drawerSystem.algorithm_state
-                ? STATE_LEVEL_LABELS[drawerSystem.algorithm_state]
-                : '未评估（≠稳态）'
-            }}
-          </el-descriptions-item>
-          <el-descriptions-item label="医生最终结论">
-            {{
-              drawerSystem.doctor_final_state
-                ? STATE_LEVEL_LABELS[drawerSystem.doctor_final_state]
-                : '未填写'
-            }}
-          </el-descriptions-item>
-          <el-descriptions-item label="未评估原因" :span="2">
-            {{
-              drawerSystem.unassessed_reason
-                ? UNASSESSED_REASON_LABELS[drawerSystem.unassessed_reason]
-                : '—'
-            }}
-          </el-descriptions-item>
-          <el-descriptions-item v-if="drawerSystem.doctor_final_reason" label="医生说明" :span="2">
-            {{ drawerSystem.doctor_final_reason }}
-            <span class="trace-meta">
-              （{{ formatDateTime(drawerSystem.doctor_final_at) }} · 医生 ID
-              {{ drawerSystem.doctor_final_by }}）
+        <div class="compare-panel">
+          <div class="compare-col">
+            <span class="compare-label">算法结果（规则引擎）</span>
+            <StatusBadge
+              v-if="drawerSystem.algorithm_state"
+              :state="drawerSystem.algorithm_state"
+              :label="STATE_LEVEL_LABELS[drawerSystem.algorithm_state]"
+            />
+            <span v-else class="compare-empty">未评估（≠稳态）</span>
+            <span
+              v-if="drawerSystem.unassessed_reason"
+              class="compare-meta"
+            >
+              {{ UNASSESSED_REASON_LABELS[drawerSystem.unassessed_reason] }}
             </span>
-          </el-descriptions-item>
-        </el-descriptions>
+          </div>
+          <span class="compare-divider">对比</span>
+          <div class="compare-col">
+            <span class="compare-label">医生最终结论（分存留痕）</span>
+            <StatusBadge
+              v-if="drawerSystem.doctor_final_state"
+              :state="drawerSystem.doctor_final_state"
+              :label="STATE_LEVEL_LABELS[drawerSystem.doctor_final_state]"
+            />
+            <span v-else class="compare-empty">未填写</span>
+            <span v-if="drawerSystem.doctor_final_reason" class="compare-meta">
+              {{ drawerSystem.doctor_final_reason }}
+              <span class="trace-meta">
+                （{{ formatDateTime(drawerSystem.doctor_final_at) }} · 医生 ID
+                {{ drawerSystem.doctor_final_by }}）
+              </span>
+            </span>
+            <el-button size="small" class="compare-edit" @click="openDoctorDialog(drawerSystem)">
+              {{ drawerSystem.doctor_final_state ? '编辑结论' : '填写结论' }}
+            </el-button>
+          </div>
+        </div>
 
         <h4 class="trace-title">① 输入指标（标准化值）</h4>
         <el-table
@@ -434,6 +521,65 @@ onMounted(async () => {
         </template>
       </template>
     </el-drawer>
+
+    <el-dialog
+      v-model="doctorDialogVisible"
+      :title="`医生最终结论 · ${doctorTarget?.system_name ?? ''}`"
+      width="480px"
+    >
+      <template v-if="doctorTarget">
+        <p class="doctor-dialog-brief">
+          算法结果：
+          <template v-if="doctorTarget.algorithm_state">
+            <span class="num">
+              {{ STATE_LEVEL_LABELS[doctorTarget.algorithm_state] }}
+            </span>
+            （命中 {{ doctorTarget.hit_rule_codes.length }} 条规则）
+          </template>
+          <template v-else>
+            <span class="num">未评估（≠稳态）</span>
+            <template v-if="doctorTarget.unassessed_reason">
+              ——{{ UNASSESSED_REASON_LABELS[doctorTarget.unassessed_reason] }}
+            </template>
+          </template>
+        </p>
+        <el-form label-width="80px" label-position="left">
+          <el-form-item label="最终结论" required>
+            <el-radio-group v-model="doctorForm.state">
+              <el-radio-button value="stable">稳态</el-radio-button>
+              <el-radio-button value="subhealth">亚健康</el-radio-button>
+              <el-radio-button value="risk">风险</el-radio-button>
+              <el-radio-button value="imbalance">失衡</el-radio-button>
+            </el-radio-group>
+          </el-form-item>
+          <el-form-item label="原因" required>
+            <el-input
+              v-model="doctorForm.reason"
+              type="textarea"
+              :rows="3"
+              maxlength="2000"
+              show-word-limit
+              placeholder="覆盖/填写原因（必填）：将与医生结论一并留痕，重算不覆盖"
+            />
+          </el-form-item>
+        </el-form>
+        <p class="doctor-dialog-note">
+          医生最终结论与算法结果分存：算法值不会被修改；重算仅刷新算法侧，
+          医生结论与留痕（人/时间/原因）原样保留。
+        </p>
+      </template>
+      <template #footer>
+        <el-button @click="doctorDialogVisible = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="doctorSaving"
+          :disabled="doctorForm.state === '' || doctorForm.reason.trim() === ''"
+          @click="submitDoctorFinal"
+        >
+          保存结论
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -577,6 +723,74 @@ onMounted(async () => {
 
 .trace-head {
   margin-bottom: 8px;
+}
+
+.compare-panel {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--hssm-border);
+  border-radius: 10px;
+  background: var(--hssm-bg, #fafbfc);
+}
+
+.compare-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.compare-label {
+  font-size: 11px;
+  color: var(--hssm-text-muted);
+}
+
+.compare-empty {
+  font-size: 13px;
+  color: var(--hssm-text-secondary);
+}
+
+.compare-meta {
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--hssm-text-secondary);
+  word-break: break-all;
+}
+
+.compare-divider {
+  align-self: center;
+  font-size: 10px;
+  color: var(--hssm-text-muted);
+  border: 1px solid var(--hssm-border);
+  border-radius: 999px;
+  padding: 2px 8px;
+  flex-shrink: 0;
+}
+
+.compare-edit {
+  margin-top: 2px;
+}
+
+.doctor-dialog-brief {
+  margin: 0 0 14px;
+  font-size: 12px;
+  color: var(--hssm-text-secondary);
+}
+
+.doctor-dialog-brief .num {
+  color: var(--hssm-text-primary);
+  font-weight: 600;
+}
+
+.doctor-dialog-note {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--hssm-text-muted);
 }
 
 .trace-title {

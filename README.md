@@ -98,6 +98,11 @@ uv run python -m app.cli check-db    # 数据库连通检查
 | POST | /cases/{id}/risk/calculate | 执行白名单风险计算（同步毫秒级；门禁：案例无 State 计算结果 409；等级仅由规则引擎产生、LLM 不参与；每次生成新 execution 历史全保留；说明为确定性模板 + G5 引用快照；写审计） |
 | GET | /cases/{id}/risk | 白名单恒定类别 + 逐类结果（assessed/四态拒答 + 等级 + 关键指标 + 说明 + 引用快照）+ 最新 execution 追溯；未计算显式空态 |
 | PUT | /cases/{id}/risk/{code}/doctor-review | 医生复核（status 五态 + assessed 时 level 必填/拒答态禁带 + reason 必填；与算法结果分存互不覆盖，写审计） |
+| POST | /cases/{id}/interventions/calculate | 执行五类干预计算（同步毫秒级；门禁：State 与 Risk 均已算 409 含引导语；结论仅由规则引擎产生、LLM 不参与；每次生成新 execution 历史全保留；写审计） |
+| GET | /cases/{id}/interventions | 恒定五类（clinical/lifestyle/nutrition/physical_recovery/precision_antiaging）逐类结果 + 复查建议 + 商品映射空态说明 + 最新 execution 追溯；未计算显式空态 |
+| PUT | /cases/{id}/interventions/{category}/doctor-review | 医生复核（status ∈ adopted/adjusted/queried + reason 必填；先计算后复核 409；与算法结果分存互不覆盖，写审计） |
+| GET | /cases/{id}/indicators | 案例级异常指标标记汇总（仅 calculable 任务行；三态派生 正常/临界/异常 = 数据层几何比较，临界参数 is_demo 演示；低置信/未映射透传、无范围无值=无法比较不猜测；医生标注与算法派生分存；state_usage 只读联动最新 State 计算留痕；含待校验任务计数引导） |
+| PUT | /cases/{id}/indicators/{row_id}/doctor-mark | 医生覆盖标注（mark ∈ normal/borderline/abnormal + note ≤1000 可选；仅 calculable 任务行可标注 409；行不属于该案例 404；留痕人/时间、算法派生与 flag 不动；写审计） |
 
 错误响应统一为 `{"code": "...", "message": "...", "details": [...]}`。
 
@@ -125,6 +130,13 @@ uv run python -m app.cli check-db    # 数据库连通检查
 - `risk_rule_executions`：一次风险计算的完整留痕（input_snapshot/trace 按白名单逐类别/result_summary JSONB；不可变，重算新增，G7）
 - `risk_results`：案例×类别最新结果（algorithm 侧 status/level/reject_reason/explanation/hit_rule_codes 与 doctor_final_* 分存互不覆盖；重算仅刷新算法侧并按新执行重建引用，G7）
 - `risk_citations`：风险结论级引用快照（11 字段照搬 G6 knowledge_citations；对知识表不设外键，chunk 替换/删除不影响已生成引用；G7）
+- `intervention_definitions`：干预条目（category 五类枚举；8 条 is_demo 夹具：临床 2/生活方式 4/营养 2，物理修复/精准抗衰零条目；待 D07 转正，G8）
+- `intervention_rules`：干预规则（condition/contraindication 同构 JSONB，输入源为 State/Risk 结构化结论 + priority_label 业务命名 + require_review + conflicts；8 条 is_demo 夹具含 1 条禁忌演示，待 D07 转正，G8）
+- `intervention_rule_executions`：一次干预计算的完整留痕（input_snapshot=State+Risk 摘要/trace=逐类匹配·禁忌过滤·冲突裁决/result_summary；不可变，重算新增，G8）
+- `intervention_results`：案例×类别最新结果（algorithm 侧 status/items 快照/empty_reason 与 doctor_final_* 分存互不覆盖；重算仅刷新算法侧，G8）
+- `review_recommendations`：复查建议结果行（period_demo 演示示意；随计算整体重建，待 D07 转正，G8）
+- `product_services` / `product_service_mappings`：商品/服务映射**空表**（D08 未交付，结构就位零数据；映射仅可关联医生已确认建议，G8）
+- `ocr_indicators` 医生标注四列（迁移 0009）：doctor_mark 三态/doctor_note ≤1000/doctor_marked_by/at 留痕——与算法派生（服务层纯函数，不入库）分存；临界参数 10% 区间宽度为 is_demo 演示，待 D02 参考范围策略转正，G9
 
 ## 已知问题与限制
 

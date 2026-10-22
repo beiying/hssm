@@ -718,3 +718,78 @@ export interface InterventionDoctorReviewPayload {
 
 /** 20MB 与后端 MAX_UPLOAD_MB 对齐 */
 export const MAX_UPLOAD_MB = 20
+
+// ---------------------------------------------------------------- G9 异常指标标记
+
+/** 系统派生六态：三态 + 数据质量透传 + 无法比较（不猜测） */
+export type IndicatorMark =
+  | 'normal'
+  | 'borderline'
+  | 'abnormal'
+  | 'low_confidence'
+  | 'unrecognized'
+  | 'not_comparable'
+
+/** 医生覆盖标注三态（与算法派生分存） */
+export type DoctorMark = 'normal' | 'borderline' | 'abnormal'
+
+/** 临界派生规则说明（演示参数全链路可见，非医学结论） */
+export interface BorderlineRule {
+  ratio: number
+  is_demo: boolean
+  note: string
+}
+
+/** 该指标行参与的系统与命中规则码（只读联动最新 State execution 留痕） */
+export interface IndicatorStateUsage {
+  system: string
+  rule_codes: string[]
+}
+
+export interface IndicatorMarkRow {
+  id: number
+  raw_name: string
+  code: string | null
+  standard_name: string | null
+  raw_value: string | null
+  raw_unit: string | null
+  normalized_value: number | null
+  normalized_unit: string | null
+  reference_range: string | null
+  confidence: number | null
+  flag: string
+  derived_mark: IndicatorMark
+  doctor_mark: DoctorMark | null
+  doctor_note: string | null
+  doctor_marked_by: number | null
+  doctor_marked_by_name: string | null
+  doctor_marked_at: string | null
+  source_task_id: number
+  source_file_name: string
+  state_usage: IndicatorStateUsage[]
+}
+
+export interface CaseIndicatorsResult {
+  case_id: number
+  case_name: string
+  borderline_rule: BorderlineRule
+  calculable_task_count: number
+  pending_review_task_count: number
+  state_calculated: boolean
+  summary: {
+    total: number
+    normal: number
+    borderline: number
+    abnormal: number
+    low_confidence: number
+    unrecognized: number
+    not_comparable: number
+    doctor_marked: number
+  }
+  rows: IndicatorMarkRow[]
+}
+
+export interface DoctorMarkPayload {
+  mark: DoctorMark
+  note?: string
+}

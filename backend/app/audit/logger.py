@@ -31,6 +31,7 @@ EVENT_RISK_CALCULATED = "risk_calculated"
 EVENT_RISK_DOCTOR_REVIEWED = "risk_doctor_reviewed"
 EVENT_INTERVENTION_CALCULATED = "intervention_calculated"
 EVENT_INTERVENTION_DOCTOR_REVIEWED = "intervention_doctor_reviewed"
+EVENT_INDICATOR_DOCTOR_MARKED = "indicator_doctor_marked"
 
 
 def _client_ip(request: Request | None) -> str | None:

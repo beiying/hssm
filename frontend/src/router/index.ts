@@ -44,6 +44,11 @@ const router = createRouter({
           meta: { title: '系统总览', context: 'AI 辅助分析 / 系统总览' },
         },
         {
+          path: 'abnormal-indicators',
+          component: () => import('@/views/AbnormalIndicatorsView.vue'),
+          meta: { title: '异常指标', context: 'AI 辅助分析 / 异常指标' },
+        },
+        {
           path: 'ai-analysis',
           component: () => import('@/views/AiAnalysisView.vue'),
           meta: { title: 'AI 分析解读', context: 'AI 辅助分析 / AI 分析解读' },

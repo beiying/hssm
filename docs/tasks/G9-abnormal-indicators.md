@@ -53,4 +53,25 @@
 [ ] `docs/workflow/current-status.md` 与 `authenticity-register.md` 已更新
 [ ] 本轮停止，不自动开始 G10
 
-## 验证结果（待执行）
+## 验证结果（2026-10-22 执行完毕）
+
+- 实际命令：
+  - `cd backend && uv run pytest -q`（测试库 hssm_test 重建真实迁移 0001→0009；RDS 双 A 记录问题再现，沿先例以 HSSM_TEST_DATABASE_URL 直连 172.16.3.179）
+  - `cd backend && uv run alembic upgrade head`（dev 库 0008→0009，直连同上）
+  - `cd frontend && npm run build`（vue-tsc 严格 + vite）
+  - uvicorn :8000 重启加载 G9 后 curl 端到端（dev 库 case 3，脚本留存于会话临时目录）
+  - Chrome headless 截图 5 张（1440 宽，--virtual-time-budget 修复 SPA 挂载时序）
+- 真实输出摘要：
+  - pytest **234/234**（G1～G8 210 项回归全过 + G9 新增 24 项：派生纯函数 14 + API 10；TDD 全程先 RED 后 GREEN，首 RED 为 ModuleNotFoundError 与预期断言失败）
+  - dev 库迁移 0009 成功：`ocr_indicators` 新增 doctor_mark/doctor_note/doctor_marked_by/doctor_marked_at 四列实测（information_schema 核对），零新表
+  - curl 端到端：GET → 7 行（mock 样本派生：总胆固醇/低密度/空腹血糖=low_confidence 透传、血红蛋白=normal、尿酸=abnormal、**血葡萄糖 99=上界→borderline**、未映射行=unrecognized）+ summary 三态计数 + 临界规则演示字段（ratio 0.1/is_demo/note 含「非医学结论」）+ state_usage 联动（TC→vascular 命中 VASC-TC-ELEV、尿酸→metabolic 命中 MET-UA-ELEV、FPG 行=参与未命中、血红蛋白/未映射=未引用）；医生标注（尿酸→borderline+备注）→ 署名/时间返回、派生与 flag 不变（分存）、GET 复读一致 doctor_marked=1；改标覆盖（→abnormal）；401/404（案例/行）/422×3（非法 mark/缺 mark/note 超长）；无数据案例显式空态；审计 indicator_doctor_marked 2 条落库（meta 含 row_id/mark/note_provided）
+  - 截图 5 张视觉核对通过：①/abnormal-indicators 完整页（演示横幅/信息条统计/筛选 6 项+计数/7 列 7 行/徽标色分布绿黄红橙灰与预期一致/尿酸行医生标注+署名时间/State 联动 chip 命中·参与未命中·未引用三态/页脚边界注释，1440 宽无溢出）②医生标注对话框（系统判定徽标+数值参考范围/三态单选/备注 0/1000/分存说明）③P07 完整页（八卡 4×2/医生结论行已填=值+编辑、未填=填写链接）④P07 追溯抽屉（算法/医生左右对比面板+「对比」分隔+填写结论按钮/输入表/命中规则表）⑤医生结论编辑对话框（四态单选/reason 必填 0/2000/分存说明/保存禁用态）
+- 排查与修复：① RED 阶段三处修正——ReportFile 列名 file_name→original_filename、跨案例测试补 _make_calculable 构造、set_doctor_mark 查询加 calculable_only=False 使待校验任务行可命中 409 分支（而非 404）；② RDS 双 A 记录问题再现（沿 G3~G8 先例直连 172.16.3.179）；③ **headless 截图空白根因**：Chrome 截屏发生在 SPA 挂载前（既有页面同样空白，非 G9 代码问题）——加 `--virtual-time-budget` 等待挂载后 5 张全部有内容；④ 视觉核验通道遇 CDN 同名缓存干扰，以重拍唯一文件名解决
+- 未运行项与原因：**阶段一 Pencil P13 原型帧未绘制**——本会话 Pencil 应用始终未连接（MCP transport not connected），无法编辑 .pen；改为直接按 P07/P12 设计规范实现（前置决定的偏差，已登记遗留：用户侧打开 Pencil 后补画 P13 并手动 Cmd+S）；真实浏览器点击链路待用户复核
+- 修改文件／API／数据表：
+  - 后端新增：`app/services/indicator_mark_service.py`（derive_mark 纯函数 + GET 组装 + PUT 标注 + state_usage 反查）、迁移 0009、tests 2 个文件 24 项
+  - 后端小改：`app/models/ocr_indicator.py`（MARK_* 常量 + 4 列）、`app/schemas/indicator.py`（G9 段 5 模型）、`app/api/v1/indicators.py`（2 端点）、`app/audit/logger.py`（+1 事件）
+  - 前端新增：`views/AbnormalIndicatorsView.vue`、`api/indicators.ts`、types/api.ts G9 段、路由 `/abnormal-indicators`
+  - 前端小改：侧栏「异常指标」转正、P06 详情状态条「前往异常指标标记」入口（query.caseId）、P07（医生结论编辑对话框 + 卡片编辑/填写链接 + 追溯对比面板 + 页脚入口）、`api/state.ts`（setDoctorFinal）
+  - API：`GET /api/v1/cases/{id}/indicators`、`PUT /api/v1/cases/{id}/indicators/{row_id}/doctor-mark`；README 已补 G8+G9 段
+- 新阻塞、下一建议：无新阻塞。遗留：① D02 未交付前临界参数 10% 全 is_demo（转正仅换参数与策略走 P06 审查，派生结构不动）；② **P13 .pen 帧待用户侧 Pencil 补画**（含手动 Cmd+S）并同步 pencil-code-mapping.md；③ OCR 任务重试重建行后医生标注随旧行失效（已知边界，重标即可）；④ 医生标注历史仅保留最新一次（覆盖更新语义，逐次历史在审计日志可查）。**下一建议：G10（审核后报告 H5/PDF/版本）或按需先复核 G9**

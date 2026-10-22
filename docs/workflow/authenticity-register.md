@@ -130,9 +130,24 @@
 | **干预条目/规则/复查周期（demo-intervention-1）** | 🎭 | 8 条目+8 规则+复查 2 条纯编造（is_demo=true 生产不可启用）；临床条目全 require_review；复查规则由代码夹具驱动不入库。**转正条件：D07 书面交付（干预规则/复查规则/物理修复与精准抗衰白名单）并走 P06 规则审查后仅替换夹具数据，引擎结构不动** |
 | **商品/服务主数据与映射** | 🎭 | 空表就绪。**转正条件：D08 交付主数据与维护规则后填入；映射仅可关联 doctor_final_status=adopted 的结果行** |
 
-## G9+ 未开始（全部 ⬜）
+## G9 异常指标标记 / 医生标注 / OCR·State 联动（工程完成：2026-10-22，待用户复核）
 
-G9 异常指标、G10 报告（D09）、G11 部署/合规（D11/D12）。医学规则未获批准前一律只能用 `is_demo` 夹具，禁止进入正式报告链路。
+| 能力 | 状态 | 说明 / 转正条件 |
+|---|---|---|
+| 三态派生纯函数 derive_mark | ✅ | TDD 14 项单测：优先级链 unrecognized>low_confidence>abnormal>borderline>normal、贴边/带宽边界/零宽区间/比例参数化、无范围无值=not_comparable 不猜测；值与范围均取报告原始层（与 G3 flag 同源） |
+| 临界判定（≤10% 区间宽度） | ✅（演示参数） | 纯几何比较非医学结论；mock 样本实测（血葡萄糖 99=上界→临界）；GET 响应 borderline_rule 字段全链路标注 ratio/is_demo/note |
+| 医生覆盖标注分存留痕 | ✅ | doctor_mark/note/by/at 与算法派生分存（DB 直查 flag 原值不变实测）；重复标注覆盖更新；note ≤1000；审计 indicator_doctor_marked（meta 含 row_id/mark/note_provided）实测落库 |
+| 仅 calculable 行 + 待校验引导 | ✅ | 待校验任务行不进列表、pending_review_task_count 计数引导；非 calculable 行标注 409（先校验后标注） |
+| State 联动（只读引用留痕） | ✅ | state_usage 从最新 state execution 的 input_snapshot.source.row_id 反查参与系统、matched 快照 condition_text 首段映射命中规则码；参与未命中/未引用均如实呈现不编造；不重算不改 G4 引擎 |
+| G3 门禁与 flag 语义零改动 | ✅ | borderline 为服务层派生层不入 flag 列；needs_review 与确认链路回归全过（234/234） |
+| /abnormal-indicators 页 + 侧栏转正 + P06/P07 入口 | ✅ | build 通过；headless 截图 5 张视觉核对通过（完整页徽标色分布/标注对话框/P07 医生结论行/追溯对比面板/编辑对话框）；1440 宽无溢出 |
+| P07 医生结论编辑 UI + 追溯对比表优化（G4 遗留） | ✅ | 走既有 doctor-final API 后端零改动（四态+reason 必填+分存说明）；抽屉顶部算法/医生左右对比面板（badge+留痕+编辑按钮）替换原 descriptions 表 |
+| **临界参数 10%（BORDERLINE_RATIO_DEMO）** | 🎭 | is_demo 演示数字。**转正条件：D02 参考范围策略书面交付并走 P06 审查后替换参数/策略，派生结构不动** |
+| **P13 原型帧（hssm-v1.pen）** | ⬜ | 本轮 Pencil 应用未连接无法绘制（前置决定为原型先行，实际直接按 P07/P12 设计规范实现）；**待用户侧打开 Pencil 后补画 P13 帧并手动 Cmd+S**，口径见 G9 任务卡 |
+
+## G10+ 未开始（全部 ⬜）
+
+G10 报告（D09）、G11 部署/合规（D11/D12）。医学规则未获批准前一律只能用 `is_demo` 夹具，禁止进入正式报告链路。
 
 ## 外部交付依赖速查（详见 blockers-and-dependencies.md）
 
@@ -159,3 +174,4 @@ G9 异常指标、G10 报告（D09）、G11 部署/合规（D11/D12）。医学�
 - 2026-10-21：G7 复核期调整——侧栏「疾病风险」上移至「AI 分析解读」上方（Vue+Pencil 组件，877eefc；.pen 用户保存落盘 0ad8637）；随后用户复核通过，G7 状态转关闭。
 - 2026-10-21：G8 工程完成登记（pytest 210/210 + dev 库迁移 0008 + curl 端到端（含禁忌过滤 DB 直改实测/重算分存/商品映射空态）+ headless 截图 4 张；修复迁移层 bulk_insert JSON null 缺陷并以断言锁定；待用户复核，重点：/interventions 真实浏览器链路与侧栏六项锚点）。
 - 2026-10-22：G8 用户复核通过，状态转关闭（实现见 4590c40；复核涵盖 /interventions 浏览器链路、医生复核保存后卡片「医生结论」行、侧栏锚点跳转）。
+- 2026-10-22：G9 工程完成登记（TDD 24 项新增先 RED 后 GREEN：派生纯函数 14 + API 10；pytest 234/234 全量回归；dev 库迁移 0009；curl 端到端含分存/改标/409/422/审计实测；headless 截图 5 张视觉核对通过——本轮改用 --virtual-time-budget 修复 SPA 未挂载即截屏的空白问题；待用户复核，重点：/abnormal-indicators 真实浏览器链路、P07 医生结论编辑保存；**P13 .pen 帧待用户侧 Pencil 补画**）。

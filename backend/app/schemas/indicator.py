@@ -1,7 +1,7 @@
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class IndicatorDictionaryOut(BaseModel):
@@ -57,3 +57,60 @@ class OcrIndicatorUpdateIn(BaseModel):
     raw_reference_range: str | None = None
     normalized_indicator_id: int | None = None
     reviewed: bool = False
+
+
+# ---------------------------------------------------------------- G9：异常指标标记
+
+
+class BorderlineRuleOut(BaseModel):
+    """临界派生规则说明（演示参数全链路可见，非医学结论）。"""
+
+    ratio: float
+    is_demo: bool
+    note: str
+
+
+class StateUsageOut(BaseModel):
+    """该指标行参与的系统与命中规则码（只读引用最新 State execution 留痕）。"""
+
+    system: str
+    rule_codes: list[str]
+
+
+class IndicatorMarkRowOut(BaseModel):
+    id: int
+    raw_name: str
+    code: str | None
+    standard_name: str | None
+    raw_value: str | None
+    raw_unit: str | None
+    normalized_value: float | None
+    normalized_unit: str | None
+    reference_range: str | None
+    confidence: float | None
+    flag: str
+    derived_mark: str
+    doctor_mark: str | None
+    doctor_note: str | None
+    doctor_marked_by: int | None
+    doctor_marked_by_name: str | None
+    doctor_marked_at: datetime | None
+    source_task_id: int
+    source_file_name: str
+    state_usage: list[StateUsageOut]
+
+
+class CaseIndicatorsOut(BaseModel):
+    case_id: int
+    case_name: str
+    borderline_rule: BorderlineRuleOut
+    calculable_task_count: int
+    pending_review_task_count: int
+    state_calculated: bool
+    summary: dict[str, int]
+    rows: list[IndicatorMarkRowOut]
+
+
+class DoctorMarkIn(BaseModel):
+    mark: Literal["normal", "borderline", "abnormal"]
+    note: str | None = Field(default=None, max_length=1000)

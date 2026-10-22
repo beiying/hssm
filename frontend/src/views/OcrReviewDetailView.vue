@@ -149,6 +149,15 @@ async function loadTask(): Promise<void> {
   }
 }
 
+/** G9 联动：任务取得计算资格后，跳转该案例的异常指标标记页 */
+function goAbnormalIndicators(): void {
+  const caseId = file.value?.analysis_case_id
+  void router.push({
+    path: '/abnormal-indicators',
+    ...(caseId ? { query: { caseId: String(caseId) } } : {}),
+  })
+}
+
 function openEdit(row: OcrIndicator): void {
   editRow.value = row
   editForm.value = {
@@ -307,6 +316,13 @@ onMounted(async () => {
           医生确认 {{ timeLabel(task.confirmed_at) }}
         </span>
         <span v-if="task.calculated_at" class="meta">取得可计算资格 {{ timeLabel(task.calculated_at) }}</span>
+        <a
+          v-if="task.status === 'calculable'"
+          class="a-link"
+          @click="goAbnormalIndicators"
+        >
+          前往异常指标标记 →
+        </a>
         <span class="meta warn">
           {{
             legacyEmpty

@@ -14,6 +14,11 @@ FLAG_LOW_CONFIDENCE = "low_confidence"
 FLAG_UNRECOGNIZED = "unrecognized"
 FLAG_ABNORMAL = "abnormal"
 
+# G9 医生标注三态（与算法派生分存；派生口径见 indicator_mark_service）
+MARK_NORMAL = "normal"
+MARK_BORDERLINE = "borderline"
+MARK_ABNORMAL = "abnormal"
+
 
 class OcrIndicator(Base):
     """OCR 指标行：raw_* 为现行值（医生可修正），ocr_original 为引擎原始输出不可变快照。
@@ -46,6 +51,11 @@ class OcrIndicator(Base):
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # G9 医生标注：三态覆盖 + 人工备注，与算法派生分存（人不改算法值，留痕 by/at）
+    doctor_mark: Mapped[str | None] = mapped_column(String(20))
+    doctor_note: Mapped[str | None] = mapped_column(String(1000))
+    doctor_marked_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    doctor_marked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
