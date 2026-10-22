@@ -3056,7 +3056,8 @@
                   "fill": "$text-primary",
                   "content": "编辑",
                   "fontFamily": "$font-body",
-                  "fontSize": 13
+                  "fontSize": 13,
+                  "fontWeight": "normal"
                 }
               ]
             },
@@ -3082,7 +3083,8 @@
                   "fill": "$state-subhealth",
                   "content": "存疑",
                   "fontFamily": "$font-body",
-                  "fontSize": 13
+                  "fontSize": 13,
+                  "fontWeight": "normal"
                 }
               ]
             },
@@ -3108,7 +3110,8 @@
                   "fill": "$text-primary",
                   "content": "生成客户话术",
                   "fontFamily": "$font-body",
-                  "fontSize": 13
+                  "fontSize": 13,
+                  "fontWeight": "normal"
                 }
               ]
             },
@@ -3144,7 +3147,8 @@
                   "fill": "$text-primary",
                   "content": "提交医生审核",
                   "fontFamily": "$font-body",
-                  "fontSize": 13
+                  "fontSize": 13,
+                  "fontWeight": "normal"
                 }
               ]
             }
@@ -6507,7 +6511,8 @@
                           "fill": "$text-secondary",
                           "content": "男",
                           "fontFamily": "$font-body",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -6516,7 +6521,8 @@
                           "fill": "$text-secondary",
                           "content": "47",
                           "fontFamily": "$font-num",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -6525,7 +6531,8 @@
                           "fill": "$text-secondary",
                           "content": "138****6721",
                           "fontFamily": "$font-body",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -6534,7 +6541,8 @@
                           "fill": "$text-secondary",
                           "content": "2",
                           "fontFamily": "$font-num",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -6545,7 +6553,8 @@
                           "width": "fill_container",
                           "content": "2026 年度体检分析",
                           "fontFamily": "$font-body",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "frame",
@@ -6578,7 +6587,8 @@
                           "fill": "$text-secondary",
                           "content": "2026-09-18",
                           "fontFamily": "$font-num",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -6587,7 +6597,8 @@
                           "fill": "$primary",
                           "content": "详情",
                           "fontFamily": "$font-body",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         }
                       ]
                     },
@@ -6624,7 +6635,8 @@
                           "fill": "$text-secondary",
                           "content": "女",
                           "fontFamily": "$font-body",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -6633,7 +6645,8 @@
                           "fill": "$text-secondary",
                           "content": "41",
                           "fontFamily": "$font-num",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -6642,7 +6655,8 @@
                           "fill": "$text-secondary",
                           "content": "159****3321",
                           "fontFamily": "$font-body",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -6651,7 +6665,8 @@
                           "fill": "$text-secondary",
                           "content": "1",
                           "fontFamily": "$font-num",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -6662,7 +6677,8 @@
                           "width": "fill_container",
                           "content": "2026 上半年随访",
                           "fontFamily": "$font-body",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "frame",
@@ -6695,7 +6711,8 @@
                           "fill": "$text-secondary",
                           "content": "2026-09-19",
                           "fontFamily": "$font-num",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -6704,7 +6721,8 @@
                           "fill": "$primary",
                           "content": "详情",
                           "fontFamily": "$font-body",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         }
                       ]
                     },
@@ -6741,7 +6759,8 @@
                           "fill": "$text-secondary",
                           "content": "男",
                           "fontFamily": "$font-body",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -6750,7 +6769,8 @@
                           "fill": "$text-secondary",
                           "content": "58",
                           "fontFamily": "$font-num",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -6759,7 +6779,8 @@
                           "fill": "$text-secondary",
                           "content": "—",
                           "fontFamily": "$font-body",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -6768,7 +6789,8 @@
                           "fill": "$text-secondary",
                           "content": "0",
                           "fontFamily": "$font-num",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -6779,7 +6801,8 @@
                           "width": "fill_container",
                           "content": "—",
                           "fontFamily": "$font-body",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "frame",
@@ -6812,7 +6835,8 @@
                           "fill": "$text-secondary",
                           "content": "2026-09-22",
                           "fontFamily": "$font-num",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -6821,7 +6845,8 @@
                           "fill": "$primary",
                           "content": "详情",
                           "fontFamily": "$font-body",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         }
                       ]
                     },
@@ -6858,7 +6883,8 @@
                           "fill": "$text-secondary",
                           "content": "女",
                           "fontFamily": "$font-body",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -6867,7 +6893,8 @@
                           "fill": "$text-secondary",
                           "content": "34",
                           "fontFamily": "$font-num",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -6876,7 +6903,8 @@
                           "fill": "$text-secondary",
                           "content": "137****8854",
                           "fontFamily": "$font-body",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -6885,7 +6913,8 @@
                           "fill": "$text-secondary",
                           "content": "3",
                           "fontFamily": "$font-num",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -6896,7 +6925,8 @@
                           "width": "fill_container",
                           "content": "血脂专项复查",
                           "fontFamily": "$font-body",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "frame",
@@ -6929,7 +6959,8 @@
                           "fill": "$text-secondary",
                           "content": "2026-10-08",
                           "fontFamily": "$font-num",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -6938,7 +6969,8 @@
                           "fill": "$primary",
                           "content": "详情",
                           "fontFamily": "$font-body",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         }
                       ]
                     },
@@ -6975,7 +7007,8 @@
                           "fill": "$text-secondary",
                           "content": "男",
                           "fontFamily": "$font-body",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -6984,7 +7017,8 @@
                           "fill": "$text-secondary",
                           "content": "51",
                           "fontFamily": "$font-num",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -6993,7 +7027,8 @@
                           "fill": "$text-secondary",
                           "content": "186****4102",
                           "fontFamily": "$font-body",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -7002,7 +7037,8 @@
                           "fill": "$text-secondary",
                           "content": "1",
                           "fontFamily": "$font-num",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -7013,7 +7049,8 @@
                           "width": "fill_container",
                           "content": "2026 年度体检分析",
                           "fontFamily": "$font-body",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "frame",
@@ -7046,7 +7083,8 @@
                           "fill": "$text-secondary",
                           "content": "2026-10-12",
                           "fontFamily": "$font-num",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -7055,7 +7093,8 @@
                           "fill": "$primary",
                           "content": "详情",
                           "fontFamily": "$font-body",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         }
                       ]
                     },
@@ -7092,7 +7131,8 @@
                           "fill": "$text-secondary",
                           "content": "女",
                           "fontFamily": "$font-body",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -7101,7 +7141,8 @@
                           "fill": "$text-secondary",
                           "content": "38",
                           "fontFamily": "$font-num",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -7110,7 +7151,8 @@
                           "fill": "$text-secondary",
                           "content": "133****9052",
                           "fontFamily": "$font-body",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -7119,7 +7161,8 @@
                           "fill": "$text-secondary",
                           "content": "1",
                           "fontFamily": "$font-num",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -7130,7 +7173,8 @@
                           "width": "fill_container",
                           "content": "肠道菌群随访",
                           "fontFamily": "$font-body",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "frame",
@@ -7163,7 +7207,8 @@
                           "fill": "$text-secondary",
                           "content": "2026-10-15",
                           "fontFamily": "$font-num",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -7172,7 +7217,8 @@
                           "fill": "$primary",
                           "content": "详情",
                           "fontFamily": "$font-body",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         }
                       ]
                     }
@@ -9692,7 +9738,8 @@
                               "fill": "$text-secondary",
                               "content": "解析中",
                               "fontFamily": "$font-body",
-                              "fontSize": 12
+                              "fontSize": 12,
+                              "fontWeight": "normal"
                             }
                           ]
                         },
@@ -9794,7 +9841,8 @@
                               "fill": "$text-secondary",
                               "content": "已确认",
                               "fontFamily": "$font-body",
-                              "fontSize": 12
+                              "fontSize": 12,
+                              "fontWeight": "normal"
                             }
                           ]
                         },
@@ -9845,7 +9893,8 @@
                               "fill": "$text-secondary",
                               "content": "可计算",
                               "fontFamily": "$font-body",
-                              "fontSize": 12
+                              "fontSize": 12,
+                              "fontWeight": "normal"
                             }
                           ]
                         }
@@ -10793,7 +10842,8 @@
                               "width": "fill_container",
                               "content": "谷丙转氨酶（ALT）",
                               "fontFamily": "$font-body",
-                              "fontSize": 13
+                              "fontSize": 13,
+                              "fontWeight": "normal"
                             },
                             {
                               "type": "text",
@@ -11019,7 +11069,8 @@
                               "width": "fill_container",
                               "content": "空腹血糖",
                               "fontFamily": "$font-body",
-                              "fontSize": 13
+                              "fontSize": 13,
+                              "fontWeight": "normal"
                             },
                             {
                               "type": "text",
@@ -11133,7 +11184,8 @@
                               "width": "fill_container",
                               "content": "血清？？蛋白",
                               "fontFamily": "$font-body",
-                              "fontSize": 13
+                              "fontSize": 13,
+                              "fontWeight": "normal"
                             },
                             {
                               "type": "text",
@@ -11247,7 +11299,8 @@
                               "width": "fill_container",
                               "content": "甘油三酯",
                               "fontFamily": "$font-body",
-                              "fontSize": 13
+                              "fontSize": 13,
+                              "fontWeight": "normal"
                             },
                             {
                               "type": "text",
@@ -11360,7 +11413,8 @@
                               "width": "fill_container",
                               "content": "高密度脂蛋白胆固醇",
                               "fontFamily": "$font-body",
-                              "fontSize": 13
+                              "fontSize": 13,
+                              "fontWeight": "normal"
                             },
                             {
                               "type": "text",
@@ -11473,7 +11527,8 @@
                               "width": "fill_container",
                               "content": "载脂蛋白 A1",
                               "fontFamily": "$font-body",
-                              "fontSize": 13
+                              "fontSize": 13,
+                              "fontWeight": "normal"
                             },
                             {
                               "type": "text",
@@ -13451,7 +13506,8 @@
                                   "fill": "$text-secondary",
                                   "content": "数据准备",
                                   "fontFamily": "$font-body",
-                                  "fontSize": 11
+                                  "fontSize": 11,
+                                  "fontWeight": "normal"
                                 }
                               ]
                             },
@@ -13501,7 +13557,8 @@
                                   "fill": "$text-secondary",
                                   "content": "知识检索",
                                   "fontFamily": "$font-body",
-                                  "fontSize": 11
+                                  "fontSize": 11,
+                                  "fontWeight": "normal"
                                 }
                               ]
                             },
@@ -13601,7 +13658,8 @@
                                   "fill": "$text-secondary",
                                   "content": "引用绑定",
                                   "fontFamily": "$font-body",
-                                  "fontSize": 11
+                                  "fontSize": 11,
+                                  "fontWeight": "normal"
                                 }
                               ]
                             }
@@ -13750,7 +13808,8 @@
                                   "fill": "$text-secondary",
                                   "content": "功能医学",
                                   "fontFamily": "$font-body",
-                                  "fontSize": 12
+                                  "fontSize": 12,
+                                  "fontWeight": "normal"
                                 }
                               ]
                             },
@@ -13772,7 +13831,8 @@
                                   "fill": "$text-secondary",
                                   "content": "长寿医学",
                                   "fontFamily": "$font-body",
-                                  "fontSize": 12
+                                  "fontSize": 12,
+                                  "fontWeight": "normal"
                                 }
                               ]
                             }
@@ -19856,6 +19916,2346 @@
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
                   "content": "仅输出白名单内 3 类风险（血脂异常 / 尿酸升高 / 糖代谢，当前为演示夹具）· 不做疾病终态预测，不输出发生概率与时间窗 · 证据不足 / 数据不足时输出拒答态而非编造 · 规则、知识、结果全链路 is_demo 标注，须医生复核后使用",
+                  "lineHeight": 1.5,
+                  "fontFamily": "$font-body",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "VGW0E",
+      "x": 6120,
+      "y": 1980,
+      "name": "P13 异常指标",
+      "clip": true,
+      "width": 1440,
+      "height": 900,
+      "fill": "$bg",
+      "layout": "none",
+      "children": [
+        {
+          "id": "h3W1VA",
+          "type": "ref",
+          "ref": "cUdJB",
+          "name": "Sidebar",
+          "x": 0,
+          "y": 0,
+          "width": 240,
+          "height": 900,
+          "descendants": {
+            "mcW3L": {
+              "fill": "$primary-tint"
+            },
+            "TEOAp": {
+              "fill": "$primary"
+            },
+            "RTTzi": {
+              "fill": "$primary",
+              "fontWeight": "600"
+            }
+          }
+        },
+        {
+          "type": "frame",
+          "id": "I2413",
+          "x": 240,
+          "y": 0,
+          "name": "Right",
+          "width": 1200,
+          "height": 900,
+          "layout": "vertical",
+          "children": [
+            {
+              "id": "n4tl9",
+              "type": "ref",
+              "ref": "Z4l7XR",
+              "name": "Header",
+              "width": "fill_container",
+              "height": 68,
+              "descendants": {
+                "P0Kbv3": {
+                  "content": "异常指标 · 数据层三态标记"
+                },
+                "Z38T5": {
+                  "content": "客户 / 张伟 / 2026 年度体检分析"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "saiCB",
+              "name": "Content",
+              "width": "fill_container",
+              "height": "fill_container",
+              "fill": "$bg",
+              "layout": "vertical",
+              "gap": 14,
+              "padding": 24,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "vgUaR",
+                  "name": "Head",
+                  "width": "fill_container",
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "id": "h824PD",
+                      "type": "ref",
+                      "ref": "G1zaRw",
+                      "name": "PH",
+                      "descendants": {
+                        "IOPF9": {
+                          "content": "异常指标"
+                        },
+                        "eGjVn": {
+                          "content": "正常 / 临界 / 异常三态标记 · 数据层比较（非医学结论）· 医生可覆盖标注并留痕"
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "Aa2M5",
+                      "name": "CaseSelect",
+                      "fill": "$surface",
+                      "cornerRadius": "$radius-btn",
+                      "stroke": "$border-strong",
+                      "strokeWidth": 1,
+                      "gap": 8,
+                      "padding": [
+                        8,
+                        12
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "NtiPV",
+                          "name": "I",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "folder-open",
+                          "library": "lucide",
+                          "fill": "$text-secondary"
+                        },
+                        {
+                          "type": "text",
+                          "id": "pQpv4",
+                          "name": "L",
+                          "fill": "$text-primary",
+                          "content": "2026 年度体检分析 · 张伟",
+                          "fontFamily": "$font-body",
+                          "fontSize": 12,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "icon",
+                          "id": "Cj7Rt",
+                          "name": "C",
+                          "width": 12,
+                          "height": 12,
+                          "icon": "chevron-down",
+                          "library": "lucide",
+                          "fill": "$text-muted"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "Yr3Uc",
+                  "name": "DemoBanner",
+                  "width": "fill_container",
+                  "fill": "$state-subhealth-tint",
+                  "cornerRadius": "$radius-sm",
+                  "gap": 8,
+                  "padding": [
+                    8,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "GZkGg",
+                      "name": "I",
+                      "width": 13,
+                      "height": 13,
+                      "icon": "triangle-alert",
+                      "library": "lucide",
+                      "fill": "$state-subhealth"
+                    },
+                    {
+                      "type": "text",
+                      "id": "kToka",
+                      "name": "T",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "临界＝数值位于报告参考区间内且距上下限 ≤10% 区间宽度：数据层几何比较（演示参数，非医学结论），D02 参考范围策略交付后按正式口径替换",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-body",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "It4Oy",
+                  "name": "InfoBar",
+                  "width": "fill_container",
+                  "fill": "$surface",
+                  "cornerRadius": "$radius-card",
+                  "stroke": "$border",
+                  "strokeWidth": 1,
+                  "gap": 20,
+                  "padding": [
+                    12,
+                    16
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "xODQK",
+                      "name": "Tag",
+                      "fill": "$state-unassessed-tint",
+                      "cornerRadius": 999,
+                      "padding": [
+                        2,
+                        9
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "C0rnip",
+                          "name": "T",
+                          "fill": "$state-unassessed",
+                          "content": "临界参数演示",
+                          "fontFamily": "$font-body",
+                          "fontSize": 10,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "IZK2I",
+                      "name": "客户：",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "tOl4B",
+                          "name": "K",
+                          "fill": "$text-secondary",
+                          "content": "客户：",
+                          "fontFamily": "$font-body",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "KPiJH",
+                          "name": "V",
+                          "fill": "$text-primary",
+                          "content": "张伟 · 男 · 47 岁",
+                          "fontFamily": "$font-body",
+                          "fontSize": 12,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "Lltmj",
+                      "name": "可计算任务：",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "MD9KF",
+                          "name": "K",
+                          "fill": "$text-secondary",
+                          "content": "可计算任务：",
+                          "fontFamily": "$font-body",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "CWdZK",
+                          "name": "V",
+                          "fill": "$text-primary",
+                          "content": "1",
+                          "fontFamily": "$font-body",
+                          "fontSize": 12,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "BOKTQ",
+                      "name": "指标总数：",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "e0uAg3",
+                          "name": "K",
+                          "fill": "$text-secondary",
+                          "content": "指标总数：",
+                          "fontFamily": "$font-body",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "w8bIsO",
+                          "name": "V",
+                          "fill": "$text-primary",
+                          "content": "7",
+                          "fontFamily": "$font-body",
+                          "fontSize": 12,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "ZjfPT",
+                      "name": "Stat",
+                      "gap": 6,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "NSYOu",
+                          "name": "K",
+                          "fill": "$text-secondary",
+                          "content": "异常",
+                          "fontFamily": "$font-body",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "wSTPA",
+                          "name": "V",
+                          "fill": "$state-imbalance",
+                          "content": "1",
+                          "fontFamily": "$font-body",
+                          "fontSize": 12,
+                          "fontWeight": "600"
+                        },
+                        {
+                          "type": "text",
+                          "id": "GXinJ",
+                          "name": "K",
+                          "fill": "$text-secondary",
+                          "content": "· 临界",
+                          "fontFamily": "$font-body",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "lnu0v",
+                          "name": "V",
+                          "fill": "$state-subhealth",
+                          "content": "1",
+                          "fontFamily": "$font-body",
+                          "fontSize": 12,
+                          "fontWeight": "600"
+                        },
+                        {
+                          "type": "text",
+                          "id": "yxgqL",
+                          "name": "K",
+                          "fill": "$text-secondary",
+                          "content": "· 正常",
+                          "fontFamily": "$font-body",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "S2fkEl",
+                          "name": "V",
+                          "fill": "$state-stable",
+                          "content": "1",
+                          "fontFamily": "$font-body",
+                          "fontSize": 12,
+                          "fontWeight": "600"
+                        },
+                        {
+                          "type": "text",
+                          "id": "e0aQ6",
+                          "name": "K",
+                          "fill": "$text-secondary",
+                          "content": "· 低置信",
+                          "fontFamily": "$font-body",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "m8PUp",
+                          "name": "V",
+                          "fill": "$text-primary",
+                          "content": "3",
+                          "fontFamily": "$font-body",
+                          "fontSize": 12,
+                          "fontWeight": "600"
+                        },
+                        {
+                          "type": "text",
+                          "id": "lnFIw",
+                          "name": "K",
+                          "fill": "$text-secondary",
+                          "content": "· 未映射",
+                          "fontFamily": "$font-body",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "aPKRO",
+                          "name": "V",
+                          "fill": "$text-primary",
+                          "content": "1",
+                          "fontFamily": "$font-body",
+                          "fontSize": 12,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "A2aeG",
+                      "name": "已人工标注：",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "Jt1Xm",
+                          "name": "K",
+                          "fill": "$text-secondary",
+                          "content": "已人工标注：",
+                          "fontFamily": "$font-body",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "Ns8MF",
+                          "name": "V",
+                          "fill": "$text-primary",
+                          "content": "1",
+                          "fontFamily": "$font-body",
+                          "fontSize": 12,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "YA3lJ",
+                  "name": "FilterRow",
+                  "width": "fill_container",
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "aGZ5X",
+                      "name": "Segments",
+                      "fill": "$surface",
+                      "cornerRadius": "$radius-btn",
+                      "stroke": "$border",
+                      "strokeWidth": 1,
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "h2nxT0",
+                          "name": "S-全部",
+                          "fill": "$primary",
+                          "padding": [
+                            6,
+                            14
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "Ih30K",
+                              "name": "T",
+                              "fill": "#FFFFFF",
+                              "content": "全部",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "600"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "z86enT",
+                          "name": "S-异常",
+                          "fill": "$surface",
+                          "padding": [
+                            6,
+                            14
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "v45VZ",
+                              "name": "T",
+                              "fill": "$text-secondary",
+                              "content": "异常",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "MQdAl",
+                          "name": "S-临界",
+                          "fill": "$surface",
+                          "padding": [
+                            6,
+                            14
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "kygKY",
+                              "name": "T",
+                              "fill": "$text-secondary",
+                              "content": "临界",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "v9UgsO",
+                          "name": "S-低置信",
+                          "fill": "$surface",
+                          "padding": [
+                            6,
+                            14
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "SAUp0",
+                              "name": "T",
+                              "fill": "$text-secondary",
+                              "content": "低置信",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "WfqZm",
+                          "name": "S-未映射",
+                          "fill": "$surface",
+                          "padding": [
+                            6,
+                            14
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "pgqL2",
+                              "name": "T",
+                              "fill": "$text-secondary",
+                              "content": "未映射",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "jrpTW",
+                          "name": "S-已人工标注",
+                          "fill": "$surface",
+                          "padding": [
+                            6,
+                            14
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "t0hCI",
+                              "name": "T",
+                              "fill": "$text-secondary",
+                              "content": "已人工标注",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "LsbVO",
+                      "name": "Count",
+                      "fill": "$text-muted",
+                      "content": "显示 7 / 7 行",
+                      "fontFamily": "$font-body",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "alXST",
+                  "name": "Table",
+                  "clip": true,
+                  "width": "fill_container",
+                  "fill": "$surface",
+                  "cornerRadius": "$radius-card",
+                  "stroke": "$border",
+                  "strokeWidth": 1,
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "Cgi3H",
+                      "name": "THead",
+                      "width": "fill_container",
+                      "fill": "$surface-alt",
+                      "gap": 12,
+                      "padding": [
+                        9,
+                        16
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "Hqwr9",
+                          "name": "H0",
+                          "fill": "$text-muted",
+                          "textGrowth": "fixed-width",
+                          "width": 150,
+                          "content": "指标",
+                          "fontFamily": "$font-body",
+                          "fontSize": 11,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "text",
+                          "id": "yTgOu",
+                          "name": "H1",
+                          "fill": "$text-muted",
+                          "textGrowth": "fixed-width",
+                          "width": 160,
+                          "content": "数值（原始 · 标准化）",
+                          "fontFamily": "$font-body",
+                          "fontSize": 11,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "text",
+                          "id": "OCTzG",
+                          "name": "H2",
+                          "fill": "$text-muted",
+                          "textGrowth": "fixed-width",
+                          "width": 95,
+                          "content": "参考范围",
+                          "fontFamily": "$font-body",
+                          "fontSize": 11,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "text",
+                          "id": "Y6KPn",
+                          "name": "H3",
+                          "fill": "$text-muted",
+                          "textGrowth": "fixed-width",
+                          "width": 95,
+                          "content": "系统判定",
+                          "fontFamily": "$font-body",
+                          "fontSize": 11,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "text",
+                          "id": "kAZlS",
+                          "name": "H4",
+                          "fill": "$text-muted",
+                          "textGrowth": "fixed-width",
+                          "width": 185,
+                          "content": "医生标注",
+                          "fontFamily": "$font-body",
+                          "fontSize": 11,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "text",
+                          "id": "w9O3wH",
+                          "name": "H5",
+                          "fill": "$text-muted",
+                          "textGrowth": "fixed-width",
+                          "width": 125,
+                          "content": "来源（OCR 校验）",
+                          "fontFamily": "$font-body",
+                          "fontSize": 11,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "text",
+                          "id": "Ht93Q",
+                          "name": "H6",
+                          "fill": "$text-muted",
+                          "textGrowth": "fixed-width",
+                          "width": 238,
+                          "content": "State 联动",
+                          "fontFamily": "$font-body",
+                          "fontSize": 11,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "CqPvy",
+                      "name": "R0",
+                      "width": "fill_container",
+                      "stroke": "$border",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 12,
+                      "padding": [
+                        9,
+                        16
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "JNyAE",
+                          "name": "C0",
+                          "width": 150,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "PRPLH",
+                              "name": "N",
+                              "fill": "$text-primary",
+                              "content": "总胆固醇",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "text",
+                              "id": "S4P8c",
+                              "name": "S",
+                              "fill": "$text-muted",
+                              "content": "TC · 总胆固醇",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "t85qX3",
+                          "name": "C1",
+                          "width": 160,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "MlzlT",
+                              "name": "V",
+                              "fill": "$text-primary",
+                              "content": "5.20 mmol/L",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            },
+                            {
+                              "type": "text",
+                              "id": "U0zHJ",
+                              "name": "N",
+                              "fill": "$text-muted",
+                              "content": "5.2 mmol/L",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "KLAO6",
+                          "name": "C2",
+                          "fill": "$text-primary",
+                          "textGrowth": "fixed-width",
+                          "width": 95,
+                          "content": "3.10 - 5.70",
+                          "fontFamily": "$font-body",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "fpl9a",
+                          "name": "C3",
+                          "width": 95,
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "Wiw8f",
+                              "name": "MB",
+                              "fill": "$state-risk-tint",
+                              "cornerRadius": 999,
+                              "gap": 5,
+                              "padding": [
+                                2,
+                                9
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "ellipse",
+                                  "id": "GhmnL",
+                                  "name": "D",
+                                  "fill": "$state-risk",
+                                  "width": 5,
+                                  "height": 5
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "r5VREs",
+                                  "name": "T",
+                                  "fill": "$state-risk",
+                                  "content": "低置信",
+                                  "fontFamily": "$font-body",
+                                  "fontSize": 11,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "v2p1Ch",
+                              "name": "Conf",
+                              "fill": "$text-muted",
+                              "content": "置信 52%",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "GQMji",
+                          "name": "C4",
+                          "width": 185,
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "j1xh8",
+                              "name": "Link",
+                              "fill": "$primary",
+                              "content": "填写标注",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rBmCN",
+                          "name": "C5",
+                          "width": 125,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "YvyVo",
+                              "name": "F",
+                              "fill": "$primary",
+                              "content": "2026 体检报告.pdf",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            },
+                            {
+                              "type": "text",
+                              "id": "JdeRn",
+                              "name": "T",
+                              "fill": "$text-muted",
+                              "content": "任务 #40",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "RGckT",
+                          "name": "C6",
+                          "width": 238,
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "oyvy2",
+                              "name": "Chip",
+                              "fill": "$primary-tint",
+                              "cornerRadius": 4,
+                              "padding": [
+                                2,
+                                8
+                              ],
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "pnJTi",
+                                  "name": "T",
+                                  "fill": "$primary",
+                                  "content": "管 · 命中 1",
+                                  "fontFamily": "$font-body",
+                                  "fontSize": 10,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "m75HJ",
+                      "name": "R1",
+                      "width": "fill_container",
+                      "stroke": "$border",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 12,
+                      "padding": [
+                        9,
+                        16
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "yeIJV",
+                          "name": "C0",
+                          "width": 150,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "sYyOV",
+                              "name": "N",
+                              "fill": "$text-primary",
+                              "content": "低密度脂蛋白胆固醇",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "text",
+                              "id": "eE5v4",
+                              "name": "S",
+                              "fill": "$text-muted",
+                              "content": "LDLC · 低密度脂蛋白胆固醇",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "irttD",
+                          "name": "C1",
+                          "width": 160,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "QL1K0",
+                              "name": "V",
+                              "fill": "$text-primary",
+                              "content": "3.36 mmol/L",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            },
+                            {
+                              "type": "text",
+                              "id": "qdd8B",
+                              "name": "N",
+                              "fill": "$text-muted",
+                              "content": "3.36 mmol/L",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "aY37E",
+                          "name": "C2",
+                          "fill": "$text-primary",
+                          "textGrowth": "fixed-width",
+                          "width": 95,
+                          "content": "2.07 - 3.37",
+                          "fontFamily": "$font-body",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "yFtmv",
+                          "name": "C3",
+                          "width": 95,
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "N3w0YB",
+                              "name": "MB",
+                              "fill": "$state-risk-tint",
+                              "cornerRadius": 999,
+                              "gap": 5,
+                              "padding": [
+                                2,
+                                9
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "ellipse",
+                                  "id": "dVCj6",
+                                  "name": "D",
+                                  "fill": "$state-risk",
+                                  "width": 5,
+                                  "height": 5
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "d0O2q",
+                                  "name": "T",
+                                  "fill": "$state-risk",
+                                  "content": "低置信",
+                                  "fontFamily": "$font-body",
+                                  "fontSize": 11,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "iBSSa",
+                              "name": "Conf",
+                              "fill": "$text-muted",
+                              "content": "置信 48%",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "xRJfp",
+                          "name": "C4",
+                          "width": 185,
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "WHWbs",
+                              "name": "Link",
+                              "fill": "$primary",
+                              "content": "填写标注",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "W92Ea",
+                          "name": "C5",
+                          "width": 125,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "JQQge",
+                              "name": "F",
+                              "fill": "$primary",
+                              "content": "2026 体检报告.pdf",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            },
+                            {
+                              "type": "text",
+                              "id": "U1QH8w",
+                              "name": "T",
+                              "fill": "$text-muted",
+                              "content": "任务 #40",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "A6MC2",
+                          "name": "C6",
+                          "width": 238,
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "ZCCid",
+                              "name": "Chip",
+                              "fill": "$state-unassessed-tint",
+                              "cornerRadius": 4,
+                              "padding": [
+                                2,
+                                8
+                              ],
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "fSWER",
+                                  "name": "T",
+                                  "fill": "$text-secondary",
+                                  "content": "血管 · 参与未命中",
+                                  "fontFamily": "$font-body",
+                                  "fontSize": 10,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "FTpCE",
+                      "name": "R2",
+                      "width": "fill_container",
+                      "stroke": "$border",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 12,
+                      "padding": [
+                        9,
+                        16
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "Rc9Aw",
+                          "name": "C0",
+                          "width": 150,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "mtqvn",
+                              "name": "N",
+                              "fill": "$text-primary",
+                              "content": "空腹血糖",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "text",
+                              "id": "piMXq",
+                              "name": "S",
+                              "fill": "$text-muted",
+                              "content": "FPG · 空腹血糖",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "iNY32",
+                          "name": "C1",
+                          "width": 160,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "SNsoS",
+                              "name": "V",
+                              "fill": "$text-primary",
+                              "content": "5.4 mmol/L",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            },
+                            {
+                              "type": "text",
+                              "id": "n64TbC",
+                              "name": "N",
+                              "fill": "$text-muted",
+                              "content": "5.4 mmol/L",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "hIiqT",
+                          "name": "C2",
+                          "fill": "$text-primary",
+                          "textGrowth": "fixed-width",
+                          "width": 95,
+                          "content": "3.90 - 6.10",
+                          "fontFamily": "$font-body",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "x8Wsg",
+                          "name": "C3",
+                          "width": 95,
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "upu0Q",
+                              "name": "MB",
+                              "fill": "$state-risk-tint",
+                              "cornerRadius": 999,
+                              "gap": 5,
+                              "padding": [
+                                2,
+                                9
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "ellipse",
+                                  "id": "MEy9j",
+                                  "name": "D",
+                                  "fill": "$state-risk",
+                                  "width": 5,
+                                  "height": 5
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "O2K6G",
+                                  "name": "T",
+                                  "fill": "$state-risk",
+                                  "content": "低置信",
+                                  "fontFamily": "$font-body",
+                                  "fontSize": 11,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "IGQrR",
+                              "name": "Conf",
+                              "fill": "$text-muted",
+                              "content": "置信 55%",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "Qoilw",
+                          "name": "C4",
+                          "width": 185,
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "BNa7Y",
+                              "name": "Link",
+                              "fill": "$primary",
+                              "content": "填写标注",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "kT36D",
+                          "name": "C5",
+                          "width": 125,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "hIvuG",
+                              "name": "F",
+                              "fill": "$primary",
+                              "content": "2026 体检报告.pdf",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            },
+                            {
+                              "type": "text",
+                              "id": "Yykak",
+                              "name": "T",
+                              "fill": "$text-muted",
+                              "content": "任务 #40",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "DijpR",
+                          "name": "C6",
+                          "width": 238,
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "VNniV",
+                              "name": "Chip",
+                              "fill": "$state-unassessed-tint",
+                              "cornerRadius": 4,
+                              "padding": [
+                                2,
+                                8
+                              ],
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "K957c",
+                                  "name": "T",
+                                  "fill": "$text-secondary",
+                                  "content": "代谢 · 参与未命中",
+                                  "fontFamily": "$font-body",
+                                  "fontSize": 10,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "OWjAI",
+                      "name": "R3",
+                      "width": "fill_container",
+                      "stroke": "$border",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 12,
+                      "padding": [
+                        9,
+                        16
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "rWKIM",
+                          "name": "C0",
+                          "width": 150,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "QxeNQ",
+                              "name": "N",
+                              "fill": "$text-primary",
+                              "content": "血红蛋白",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "text",
+                              "id": "nLX0W",
+                              "name": "S",
+                              "fill": "$text-muted",
+                              "content": "HGB · 血红蛋白",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "aQPKA",
+                          "name": "C1",
+                          "width": 160,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "I9Spf1",
+                              "name": "V",
+                              "fill": "$text-primary",
+                              "content": "135 g/L",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            },
+                            {
+                              "type": "text",
+                              "id": "QhO7i",
+                              "name": "N",
+                              "fill": "$text-muted",
+                              "content": "135 g/L",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "wadww",
+                          "name": "C2",
+                          "fill": "$text-primary",
+                          "textGrowth": "fixed-width",
+                          "width": 95,
+                          "content": "115 - 150",
+                          "fontFamily": "$font-body",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "UD09t",
+                          "name": "C3",
+                          "width": 95,
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "tZMzR",
+                              "name": "MB",
+                              "fill": "$state-stable-tint",
+                              "cornerRadius": 999,
+                              "gap": 5,
+                              "padding": [
+                                2,
+                                9
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "ellipse",
+                                  "id": "IpGhh",
+                                  "name": "D",
+                                  "fill": "$state-stable",
+                                  "width": 5,
+                                  "height": 5
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "n4Un6I",
+                                  "name": "T",
+                                  "fill": "$state-stable",
+                                  "content": "正常",
+                                  "fontFamily": "$font-body",
+                                  "fontSize": 11,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "vHDPj",
+                              "name": "Conf",
+                              "fill": "$text-muted",
+                              "content": "置信 93%",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "J4TRP",
+                          "name": "C4",
+                          "width": 185,
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "s6k27g",
+                              "name": "Link",
+                              "fill": "$primary",
+                              "content": "填写标注",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "C39sSM",
+                          "name": "C5",
+                          "width": 125,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "Cu2Mz",
+                              "name": "F",
+                              "fill": "$primary",
+                              "content": "2026 体检报告.pdf",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            },
+                            {
+                              "type": "text",
+                              "id": "f9tAd",
+                              "name": "T",
+                              "fill": "$text-muted",
+                              "content": "任务 #40",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "ia1E0",
+                          "name": "C6",
+                          "width": 238,
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "DSzHx",
+                              "name": "None",
+                              "fill": "$text-muted",
+                              "content": "未被规则引用",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "AZ4sL",
+                      "name": "R4",
+                      "width": "fill_container",
+                      "stroke": "$border",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 12,
+                      "padding": [
+                        9,
+                        16
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "l5MF7",
+                          "name": "C0",
+                          "width": 150,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "TULZj",
+                              "name": "N",
+                              "fill": "$text-primary",
+                              "content": "尿酸",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "text",
+                              "id": "h14hdl",
+                              "name": "S",
+                              "fill": "$text-muted",
+                              "content": "UA · 尿酸",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "EGk1s",
+                          "name": "C1",
+                          "width": 160,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "owyAD",
+                              "name": "V",
+                              "fill": "$text-primary",
+                              "content": "480 μmol/L",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            },
+                            {
+                              "type": "text",
+                              "id": "R1JZi4",
+                              "name": "N",
+                              "fill": "$text-muted",
+                              "content": "480 μmol/L",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "xR7Mo",
+                          "name": "C2",
+                          "fill": "$text-primary",
+                          "textGrowth": "fixed-width",
+                          "width": 95,
+                          "content": "208 - 428",
+                          "fontFamily": "$font-body",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "UVMnO",
+                          "name": "C3",
+                          "width": 95,
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "I31VZk",
+                              "name": "MB",
+                              "fill": "$state-imbalance-tint",
+                              "cornerRadius": 999,
+                              "gap": 5,
+                              "padding": [
+                                2,
+                                9
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "ellipse",
+                                  "id": "YKDyN",
+                                  "name": "D",
+                                  "fill": "$state-imbalance",
+                                  "width": 5,
+                                  "height": 5
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "XXzrx",
+                                  "name": "T",
+                                  "fill": "$state-imbalance",
+                                  "content": "异常",
+                                  "fontFamily": "$font-body",
+                                  "fontSize": 11,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "IeJeT",
+                              "name": "Conf",
+                              "fill": "$text-muted",
+                              "content": "置信 88%",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "RYlDa",
+                          "name": "C4",
+                          "width": 185,
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "E5s5G",
+                              "name": "DB",
+                              "fill": "$state-imbalance-tint",
+                              "cornerRadius": 999,
+                              "stroke": "$state-imbalance",
+                              "strokeWidth": 1,
+                              "gap": 5,
+                              "padding": [
+                                2,
+                                9
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "ellipse",
+                                  "id": "Frhrm",
+                                  "name": "D",
+                                  "fill": "$state-imbalance",
+                                  "width": 5,
+                                  "height": 5
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "x4Cj7a",
+                                  "name": "T",
+                                  "fill": "$state-imbalance",
+                                  "content": "医生 · 异常",
+                                  "fontFamily": "$font-body",
+                                  "fontSize": 11,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "M5vOZ",
+                              "name": "Note",
+                              "fill": "$text-secondary",
+                              "content": "接近上限，结合既往趋势复查（演示）",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "m9ma9",
+                              "name": "Meta",
+                              "fill": "$text-muted",
+                              "content": "演示医生 · 2026-10-22 15:18",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "WTsUf",
+                          "name": "C5",
+                          "width": 125,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "ANQKU",
+                              "name": "F",
+                              "fill": "$primary",
+                              "content": "2026 体检报告.pdf",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            },
+                            {
+                              "type": "text",
+                              "id": "H0Jdnw",
+                              "name": "T",
+                              "fill": "$text-muted",
+                              "content": "任务 #40",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "DmElB",
+                          "name": "C6",
+                          "width": 238,
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "b3d3q",
+                              "name": "Chip",
+                              "fill": "$primary-tint",
+                              "cornerRadius": 4,
+                              "padding": [
+                                2,
+                                8
+                              ],
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "VP6Ib",
+                                  "name": "T",
+                                  "fill": "$primary",
+                                  "content": "谢 · 命中 1",
+                                  "fontFamily": "$font-body",
+                                  "fontSize": 10,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "y6NZi6",
+                      "name": "R5",
+                      "width": "fill_container",
+                      "stroke": "$border",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 12,
+                      "padding": [
+                        9,
+                        16
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "YpeHi",
+                          "name": "C0",
+                          "width": 150,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "wN14a",
+                              "name": "N",
+                              "fill": "$text-primary",
+                              "content": "血葡萄糖",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "text",
+                              "id": "BxmU1",
+                              "name": "S",
+                              "fill": "$text-muted",
+                              "content": "FPG · 空腹血糖",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "GsoCR",
+                          "name": "C1",
+                          "width": 160,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "F4OT88",
+                              "name": "V",
+                              "fill": "$text-primary",
+                              "content": "99 mg/dL",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            },
+                            {
+                              "type": "text",
+                              "id": "ZW7m0",
+                              "name": "N",
+                              "fill": "$text-muted",
+                              "content": "5.4945 mmol/L（字典换算）",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "Omh7Q",
+                          "name": "C2",
+                          "fill": "$text-primary",
+                          "textGrowth": "fixed-width",
+                          "width": 95,
+                          "content": "70 - 99",
+                          "fontFamily": "$font-body",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "MwLE9",
+                          "name": "C3",
+                          "width": 95,
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "J7UTOj",
+                              "name": "MB",
+                              "fill": "$state-subhealth-tint",
+                              "cornerRadius": 999,
+                              "gap": 5,
+                              "padding": [
+                                2,
+                                9
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "ellipse",
+                                  "id": "fAPEN",
+                                  "name": "D",
+                                  "fill": "$state-subhealth",
+                                  "width": 5,
+                                  "height": 5
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "dsljY",
+                                  "name": "T",
+                                  "fill": "$state-subhealth",
+                                  "content": "临界",
+                                  "fontFamily": "$font-body",
+                                  "fontSize": 11,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "RwkqH",
+                              "name": "Conf",
+                              "fill": "$text-muted",
+                              "content": "置信 91%",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "nOxRp",
+                          "name": "C4",
+                          "width": 185,
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "gJltw",
+                              "name": "Link",
+                              "fill": "$primary",
+                              "content": "填写标注",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "HV9EU",
+                          "name": "C5",
+                          "width": 125,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "U4yu6",
+                              "name": "F",
+                              "fill": "$primary",
+                              "content": "2026 体检报告.pdf",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            },
+                            {
+                              "type": "text",
+                              "id": "A7X1X4",
+                              "name": "T",
+                              "fill": "$text-muted",
+                              "content": "任务 #40",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "yMkro",
+                          "name": "C6",
+                          "width": 238,
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "TfP9J",
+                              "name": "Chip",
+                              "fill": "$state-unassessed-tint",
+                              "cornerRadius": 4,
+                              "padding": [
+                                2,
+                                8
+                              ],
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "UPKCz",
+                                  "name": "T",
+                                  "fill": "$text-secondary",
+                                  "content": "代谢 · 参与未命中",
+                                  "fontFamily": "$font-body",
+                                  "fontSize": 10,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "T96RjD",
+                      "name": "R6",
+                      "width": "fill_container",
+                      "stroke": "$border",
+                      "gap": 12,
+                      "padding": [
+                        9,
+                        16
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "wtdIm",
+                          "name": "C0",
+                          "width": 150,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "q5602h",
+                              "name": "N",
+                              "fill": "$text-primary",
+                              "content": "血清视黄醇结合蛋白",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "text",
+                              "id": "Vpudt",
+                              "name": "S",
+                              "fill": "$text-muted",
+                              "content": "未映射到字典",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "lSQFP",
+                          "name": "C1",
+                          "width": 160,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "DGSbG",
+                              "name": "V",
+                              "fill": "$text-primary",
+                              "content": "42 mg/L",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            },
+                            {
+                              "type": "text",
+                              "id": "nlTxa",
+                              "name": "N",
+                              "fill": "$text-muted",
+                              "content": "未标准化",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "hizAI",
+                          "name": "C2",
+                          "fill": "$text-primary",
+                          "textGrowth": "fixed-width",
+                          "width": 95,
+                          "content": "25 - 70",
+                          "fontFamily": "$font-body",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "GZ7Nu",
+                          "name": "C3",
+                          "width": 95,
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "BGI1J",
+                              "name": "MB",
+                              "fill": "$state-unassessed-tint",
+                              "cornerRadius": 999,
+                              "gap": 5,
+                              "padding": [
+                                2,
+                                9
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "ellipse",
+                                  "id": "sMZcD",
+                                  "name": "D",
+                                  "fill": "$state-unassessed",
+                                  "width": 5,
+                                  "height": 5
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "Y5Xwf",
+                                  "name": "T",
+                                  "fill": "$state-unassessed",
+                                  "content": "未映射",
+                                  "fontFamily": "$font-body",
+                                  "fontSize": 11,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "h1L5B",
+                              "name": "Conf",
+                              "fill": "$text-muted",
+                              "content": "置信 82%",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "KG4rW",
+                          "name": "C4",
+                          "width": 185,
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "euznk",
+                              "name": "Link",
+                              "fill": "$primary",
+                              "content": "填写标注",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "EI3px",
+                          "name": "C5",
+                          "width": 125,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "V1KyA",
+                              "name": "F",
+                              "fill": "$primary",
+                              "content": "2026 体检报告.pdf",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            },
+                            {
+                              "type": "text",
+                              "id": "D26D2",
+                              "name": "T",
+                              "fill": "$text-muted",
+                              "content": "任务 #40",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "Ouz9E",
+                          "name": "C6",
+                          "width": 238,
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "qoMag",
+                              "name": "None",
+                              "fill": "$text-muted",
+                              "content": "未被规则引用",
+                              "fontFamily": "$font-body",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "yXKy5",
+                  "name": "Note",
+                  "fill": "$text-muted",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "「系统判定」为数据层几何比较（异常＝超出报告参考范围；临界＝区间内且距边界 ≤10% 区间宽度），非医学结论 · 医生标注与系统判定分存留痕，不改变算法结果 · State 联动只读引用最近一次状态计算留痕（命中 / 参与未命中 / 未引用）· 临界参数为演示（is_demo），D02 交付后按正式口径替换",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-body",
                   "fontSize": 11,
