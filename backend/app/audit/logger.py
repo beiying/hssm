@@ -32,6 +32,11 @@ EVENT_RISK_DOCTOR_REVIEWED = "risk_doctor_reviewed"
 EVENT_INTERVENTION_CALCULATED = "intervention_calculated"
 EVENT_INTERVENTION_DOCTOR_REVIEWED = "intervention_doctor_reviewed"
 EVENT_INDICATOR_DOCTOR_MARKED = "indicator_doctor_marked"
+# G10 报告发布（PRD 16：审计事件至少含发布、导出）
+EVENT_REPORT_GENERATED = "report_generated"
+EVENT_REPORT_PUBLISHED = "report_published"
+EVENT_REPORT_PDF_EXPORTED = "report_pdf_exported"
+EVENT_REPORT_H5_LINK_REGENERATED = "report_h5_link_regenerated"
 
 
 def _client_ip(request: Request | None) -> str | None:

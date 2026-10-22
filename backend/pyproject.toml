@@ -16,6 +16,7 @@ dependencies = [
     "python-multipart>=0.0.9",
     "redis>=5.0",
     "dramatiq[redis]>=1.17",
+    "weasyprint>=70.0",
 ]
 
 [dependency-groups]
@@ -26,3 +27,7 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[[tool.uv.index]]
+url = "https://pypi.tuna.tsinghua.edu.cn/simple"
+default = true

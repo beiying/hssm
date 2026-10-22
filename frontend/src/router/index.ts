@@ -63,7 +63,18 @@ const router = createRouter({
           component: () => import('@/views/InterventionsView.vue'),
           meta: { title: '干预总览', context: '结构化干预 / 五大干预总览' },
         },
+        {
+          path: 'report-preview',
+          component: () => import('@/views/ReportPreviewView.vue'),
+          meta: { title: '报告预览', context: '标准化报告生成 / 报告预览' },
+        },
       ],
+    },
+    {
+      // P11 客户 H5 报告：公开签名 token，无登录态、脱离医生工作台布局
+      path: '/h5/report/:token',
+      component: () => import('@/views/H5ReportView.vue'),
+      meta: { public: true, title: '健康分析报告' },
     },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

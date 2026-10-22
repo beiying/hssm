@@ -11,6 +11,8 @@ from app.api.v1 import (
     interventions,
     knowledge,
     ocr,
+    public_reports,
+    report_publishing,
     reports,
     risk,
     state,
@@ -29,6 +31,8 @@ api_router.include_router(knowledge.router)
 api_router.include_router(ai_analysis.router)
 api_router.include_router(risk.router)
 api_router.include_router(interventions.router)
+api_router.include_router(report_publishing.router)
+api_router.include_router(public_reports.router)
 
 
 @api_router.get("/health", tags=["health"])

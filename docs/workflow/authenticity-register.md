@@ -149,6 +149,22 @@
 
 G10 报告（D09）、G11 部署/合规（D11/D12）。医学规则未获批准前一律只能用 `is_demo` 夹具，禁止进入正式报告链路。
 
+## G10 审核后报告 / 客户 H5·PDF / 版本不可覆盖（工程完成：2026-10-22，待用户复核）
+
+| 能力 | 状态 | 说明 / 转正条件 |
+|---|---|---|
+| 八章节快照组装（assemble_sections） | ✅ | TDD 8 项：纯读消费 G1~G9 落库结果（State/Risk/干预引擎、LLM、知识检索零调用）；医生结论优先并列（display_source 如实标注 doctor/algorithm）；空章节显式空态不编造（未算 AI/风险/干预 → analyzed=False/calculated=False/空列表） |
+| 发布门禁（AI 硬门禁+整体审核） | ✅ | 四项恒定清单（state/ai_reviewed/risk/interventions，逐项 message+跳转 target）；对外 AI 内容=当前版本 doctor_status ∈ adopted/queried（PRD 13.3）；门禁失败 409 附完整清单（details 通道）实测 |
+| 版本不可覆盖 | ✅ | draft 同版本号覆盖重建、发布后递增（unique(case_id,version_no)）；published 行服务层无内容更新路径、无删除端点；测试锁定：发布 v1→改知识 chunk→发 v2→v1 content 逐字不变（DB 直查 JSON 比对）；修改=新版本新行 |
+| 快照固化 | ✅ | 引用快照沿 G6/G7 语义（对知识表无外键）；发布后源数据变化不影响已发布报告（同上测试锁定）；发布时间/审核意见回填 content.review（修复浅拷贝相等致 UPDATE 跳过的缺陷——JSON 列变更检测按 == 比较，已改为重建子字典并以注释留档） |
+| AI published 快照层 | ✅ | 三级版本 generated/doctor_edited/published 补齐（Master Prompt 九）；发布复制当前层（解释+引用逐字复制、doctor_status 沿用、parent 指针）；既有层零改动（AiVersionLayer Literal 扩展） |
+| PDF（WeasyPrint） | ✅ | HTML 模板与 H5 章节同构（app/reporting/，纯函数）；字节落对象存储、DB 仅存 key——**Base64 禁令测试锁定**（content JSON 无 base64 + storage 读回 %PDF 头实测）；中文字体渲染经 PDF 打开目检（418KB 含字体嵌入） |
+| 客户 H5 签名链接 | ✅ | JWT scope=report_h5 绑定版本、7 天可重复（REPORT_TOKEN_TTL）；DB 存 sha256(token) 摘要支持轮换失效——实测：轮换后旧 token 404 新 200、篡改 404、过期（负 TTL 构造）404、token 绑定 v1 在 v2 发布后仍返回 v1 内容；公开端点无 Authorization 200 |
+| /report-preview + /h5/report/:token | ✅ | build 通过；headless 截图 2 张核对（P10 完整态：门禁 4 绿/版本历史/八章节/27 引用/免责声明/1440 无溢出；P11：390 卡片流/演示 tag/下载 PDF 按钮/失效态文案）；侧栏两项同页锚点；P07/P08/P12/P13/干预页页脚入口 5 处 |
+| 审计 | ✅ | report_generated/report_published/report_pdf_exported/report_h5_link_regenerated 四事件实测落库（含 version_no/pdf_bytes meta；PDF 导出审计无医生上下文 user_id 留空符合 PRD 16「导出」要求） |
+| **报告模板与免责声明** | 🎭 | PRD 13.2 章节基线演示结构（横幅/GET template 字段/页脚三重 is_demo）。**转正条件：D09《标准报告内容结构与字段清单》+正式免责声明书面交付并走 P06 审查后仅换模板文案，组装结构不动** |
+| **P11 客户姓名脱敏** | ⚠️ | 原型示例为「张**」脱敏，实现按发布快照原样显示全名——脱敏口径待 D09/D11 业务确认后统一（当前医生端可见口径与 H5 一致） |
+
 ## 外部交付依赖速查（详见 blockers-and-dependencies.md）
 
 | 依赖 | 阻断什么转正 |
@@ -178,3 +194,4 @@ G10 报告（D09）、G11 部署/合规（D11/D12）。医学规则未获批准�
 - 2026-10-22：G9 P13 原型帧补画完成（Pencil 恢复连接；Frame VGW0E 第三行 x=6120/y=1980；视觉核对与布局扫描通过；PNG 导出 exports/VGW0E.png；.pen 待用户 Cmd+S 落盘后单独提交）。
 - 2026-10-22：G9 P13 原型与实现同视口逐项比对后二次修订（信息条行内/表头分隔符对齐实现；医生徽标虚线为有意差异登记；9fd8e3f）；用户 Cmd+S 落盘 .pen（e782b80）。
 - 2026-10-22：G9 用户复核通过，状态转关闭（实现见 2a539fb；复核涵盖 /abnormal-indicators 浏览器链路、医生标注保存与改标、P07 医生结论编辑保存、State 联动 chip 跳转）。
+- 2026-10-22：G10 工程完成登记（TDD 23 项新增先 RED 后 GREEN：章节组装/门禁 8 + API 15；pytest 全量 256+23 补跑全过；dev 库迁移 0010；curl 端到端含门禁拦截/版本不可覆盖/快照固化/token 轮换/审计；headless 截图 P10/P11 各 1 张核对通过；PDF 已打开目检中文渲染；weasyprint 唯一新增依赖 + brew pango；待用户复核，重点：/report-preview 真实浏览器发布流、H5 链接手机打开效果、PDF 打印质量）。

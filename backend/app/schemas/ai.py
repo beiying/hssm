@@ -11,7 +11,8 @@ from pydantic import BaseModel, Field
 AiTaskStatus = Literal[
     "pending", "running", "succeeded", "failed", "cancelled", "expired"
 ]
-AiVersionLayer = Literal["generated", "doctor_edited"]
+# G10 增补 published（报告发布快照层，三级版本追溯）
+AiVersionLayer = Literal["generated", "doctor_edited", "published"]
 DoctorStatus = Literal["pending", "adopted", "queried"]
 ExplanationDimension = Literal["clinical", "functional", "longevity"]
 EvidenceStatus = Literal["supported", "insufficient"]

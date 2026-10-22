@@ -72,3 +72,39 @@ def decode_file_token(token: str) -> tuple[int, int] | None:
         return int(payload["sub"]), int(payload["file_id"])
     except (jwt.InvalidTokenError, KeyError, ValueError):
         return None
+
+
+# ---- 客户报告 H5 链接 token（G10：客户无账号体系，医生转发签名链接）----
+
+REPORT_TOKEN_TTL_SECONDS = 7 * 24 * 3600
+_REPORT_TOKEN_SCOPE = "report_h5"
+
+
+def create_report_token(
+    report_version_id: int, ttl_seconds: int = REPORT_TOKEN_TTL_SECONDS
+) -> tuple[str, int]:
+    """返回 (token, 有效期秒数)。绑定单个报告版本；7 天内可重复访问。
+
+    可重复访问是业务要求（客户反复查看），失效靠到期或医生重新生成
+    链接（DB 侧哈希轮换，见 report_service）。ttl_seconds 仅测试造过期态用。
+    """
+    settings = get_settings()
+    now = datetime.now(UTC)
+    payload: dict[str, Any] = {
+        "scope": _REPORT_TOKEN_SCOPE,
+        "rv": report_version_id,
+        "iat": now,
+        "exp": now + timedelta(seconds=ttl_seconds),
+    }
+    return jwt.encode(payload, settings.secret_key, algorithm=_ALGORITHM), ttl_seconds
+
+
+def decode_report_token(token: str) -> int | None:
+    """校验通过返回 report_version_id，否则返回 None。"""
+    try:
+        payload = jwt.decode(token, get_settings().secret_key, algorithms=[_ALGORITHM])
+        if payload.get("scope") != _REPORT_TOKEN_SCOPE:
+            return None
+        return int(payload["rv"])
+    except (jwt.InvalidTokenError, KeyError, ValueError):
+        return None

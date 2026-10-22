@@ -5,9 +5,11 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
 
-# 版本层次：generated=原始生成层（不可覆盖）；doctor_edited=医生编辑层（新版本快照）
+# 版本层次：generated=原始生成层（不可覆盖）；doctor_edited=医生编辑层（新版本快照）；
+# published=报告发布快照层（G10 发布时全量复制当前层，仅作三级版本追溯，不改变既有层）
 LAYER_GENERATED = "generated"
 LAYER_DOCTOR_EDITED = "doctor_edited"
+LAYER_PUBLISHED = "published"
 # 医生审核态：pending=待处理；adopted=已采纳；queried=存疑
 DOCTOR_STATUS_PENDING = "pending"
 DOCTOR_STATUS_ADOPTED = "adopted"
@@ -15,10 +17,11 @@ DOCTOR_STATUS_QUERIED = "queried"
 
 
 class AiAnalysisVersion(Base):
-    """AI 分析结果版本层（G6）。
+    """AI 分析结果版本层（G6；G10 增补 published 层）。
 
     一次任务至少一个 generated 层；医生编辑生成 doctor_edited 新层（parent 指针
-    串成编辑链），原始层逐字保留。「最终发布」层归 G10，本卡不含。
+    串成编辑链），原始层逐字保留；报告发布时复制当前层为 published 快照层
+    （三级版本 original_generation / doctor_edited / published_version）。
     """
 
     __tablename__ = "ai_analysis_versions"

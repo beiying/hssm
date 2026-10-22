@@ -793,3 +793,236 @@ export interface DoctorMarkPayload {
   mark: DoctorMark
   note?: string
 }
+
+// ---------------------------------------------------------------- G10 报告发布
+
+export type ReportStatus = 'draft' | 'published'
+
+export interface ReportGateItem {
+  key: string
+  passed: boolean
+  message: string
+  target: string
+}
+
+export interface ReportVersionBrief {
+  id: number
+  version_no: number
+  status: ReportStatus
+  generated_by: number
+  generated_at: string
+  published_by: number | null
+  published_at: string | null
+}
+
+export interface ReportH5Link {
+  token: string | null
+  url_path: string | null
+  expires_at: string
+}
+
+export interface ReportCustomerSection {
+  name: string
+  gender: string | null
+  birth_date: string | null
+  case_name: string
+  case_date: string
+  data_sources: { file_name: string; uploaded_at: string | null }[]
+}
+
+export interface ReportStateSystem {
+  system: string
+  system_name: string
+  algorithm_state: StateLevel | null
+  unassessed_reason: string | null
+  doctor_final_state: StateLevel | null
+  hit_rule_codes: string[]
+  display_state: StateLevel | null
+  display_source: 'doctor' | 'algorithm' | null
+}
+
+export interface ReportStateSummary {
+  calculated: boolean
+  is_demo: boolean
+  systems: ReportStateSystem[]
+}
+
+export interface ReportIndicatorRow {
+  name: string
+  raw_name: string
+  value: string | null
+  unit: string | null
+  normalized_value: number | null
+  normalized_unit: string | null
+  reference_range: string | null
+  derived_mark: string
+  doctor_mark: string | null
+  display_mark: string
+  doctor_note: string | null
+}
+
+export interface ReportIndicatorsSection {
+  summary: Record<string, number>
+  borderline_rule: BorderlineRule
+  rows: ReportIndicatorRow[]
+}
+
+export interface ReportCitationItem {
+  title: string
+  source_type: string
+  version: string
+  quote: string
+  evidence_level: string
+  is_demo: boolean
+}
+
+export interface ReportAiExplanation {
+  system: string
+  system_name: string
+  dimension: string
+  content: string
+  evidence_status: string
+  citations: ReportCitationItem[]
+}
+
+export interface ReportAiSection {
+  analyzed: boolean
+  model_version: string | null
+  version_id: number | null
+  doctor_status: string | null
+  customer_draft: string | null
+  explanations: ReportAiExplanation[]
+}
+
+export interface ReportRiskResultRow {
+  code: string
+  name: string
+  system: string
+  system_name: string
+  status: string
+  level: string | null
+  reject_reason: string | null
+  explanation: string | null
+  hit_rule_codes: string[]
+  doctor_final_status: string | null
+  doctor_final_level: string | null
+  display_status: string
+  display_level: string | null
+  citations: ReportCitationItem[]
+}
+
+export interface ReportRiskSection {
+  calculated: boolean
+  is_demo: boolean
+  results: ReportRiskResultRow[]
+}
+
+export interface ReportInterventionItem {
+  definition_code: string
+  name: string
+  priority_label: string
+  description: string
+  reason: string
+  require_review: boolean
+}
+
+export interface ReportInterventionCategory {
+  category: string
+  category_name: string
+  status: string | null
+  empty_reason: string | null
+  empty_reason_text: string | null
+  items: ReportInterventionItem[]
+  doctor_final_status: string | null
+  display_status: string | null
+}
+
+export interface ReportReviewRecommendation {
+  code: string
+  name: string
+  priority_label: string
+  period_demo: string
+  related_ref: string
+  rule_version: string
+}
+
+export interface ReportInterventionsSection {
+  calculated: boolean
+  is_demo: boolean
+  categories: ReportInterventionCategory[]
+  review_recommendations: ReportReviewRecommendation[]
+}
+
+export interface ReportCitation extends ReportCitationItem {
+  from: 'ai' | 'risk'
+  system?: string
+  dimension?: string
+}
+
+export interface ReportReviewSection {
+  doctor_review_note: string | null
+  generated_at: string | null
+  published_at: string | null
+  version_no: number | null
+  disclaimer: string
+  is_demo: boolean
+}
+
+export interface ReportContent {
+  customer: ReportCustomerSection
+  state_summary: ReportStateSummary
+  indicators: ReportIndicatorsSection
+  ai_explanations: ReportAiSection
+  risk: ReportRiskSection
+  interventions: ReportInterventionsSection
+  citations: ReportCitation[]
+  review: ReportReviewSection
+}
+
+export interface ReportLatest {
+  id: number
+  version_no: number
+  status: ReportStatus
+  content: ReportContent
+  doctor_review_note: string | null
+  generated_at: string
+  published_at: string | null
+  h5: ReportH5Link | null
+  pdf_available: boolean
+}
+
+export interface ReportTemplateInfo {
+  is_demo: boolean
+  note: string
+}
+
+export interface CaseReportResult {
+  case_id: number
+  case_name: string
+  generated: boolean
+  versions: ReportVersionBrief[]
+  latest: ReportLatest | null
+  gate: ReportGateItem[]
+  publishable: boolean
+  template: ReportTemplateInfo
+}
+
+export interface PublishReportPayload {
+  doctor_review_note: string
+}
+
+export interface H5LinkResult {
+  token: string
+  url_path: string
+  expires_at: string
+}
+
+export interface PublicReportResult {
+  version_no: number
+  status: ReportStatus
+  generated_at: string
+  published_at: string | null
+  content: ReportContent
+  disclaimer: string
+  is_demo: boolean
+}

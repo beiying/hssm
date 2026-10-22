@@ -189,6 +189,17 @@ async function submitMark(): Promise<void> {
   }
 }
 
+function goReportPreview(): void {
+  if (selectedCaseId.value !== null) {
+    void router.push({
+      path: '/report-preview',
+      query: { caseId: String(selectedCaseId.value) },
+    })
+    return
+  }
+  void router.push('/report-preview')
+}
+
 function goCustomers(): void {
   void router.push('/customers')
 }
@@ -432,6 +443,7 @@ onMounted(async () => {
         <template v-if="!result?.state_calculated">
           （本案例尚未计算系统状态，
           <a class="a-link" @click="goStateOverview">前往系统总览 →</a>）
+        <a class="a-link" @click="goReportPreview">查看报告 →</a>
         </template>
         。
       </p>

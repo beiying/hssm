@@ -17,6 +17,7 @@ from app.models.ocr_task import OcrTask
 from app.models.product_service import ProductService
 from app.models.product_service_mapping import ProductServiceMapping
 from app.models.report_file import ReportFile
+from app.models.report_version import ReportVersion
 from app.models.review_recommendation import ReviewRecommendation
 from app.models.risk_citation import RiskCitation
 from app.models.risk_definition import RiskDefinition
@@ -48,6 +49,7 @@ __all__ = [
     "ProductService",
     "ProductServiceMapping",
     "ReportFile",
+    "ReportVersion",
     "ReviewRecommendation",
     "RiskCitation",
     "RiskDefinition",

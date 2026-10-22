@@ -248,6 +248,17 @@ async function submitReview(): Promise<void> {
   }
 }
 
+function goReportPreview(): void {
+  if (selectedCaseId.value !== null) {
+    void router.push({
+      path: '/report-preview',
+      query: { caseId: String(selectedCaseId.value) },
+    })
+    return
+  }
+  void router.push('/report-preview')
+}
+
 function goCustomers(): void {
   void router.push('/customers')
 }
@@ -606,6 +617,7 @@ onMounted(async () => {
         恒定五类输出（无第六类）· 「无合适干预 / 存在禁忌 / 白名单未交付」为合法空态，不为页面不为空强行推荐 ·
         干预结论仅由规则引擎产生（LLM 不参与），剂量与周期规则待 D07 交付 ·
         商品/服务映射 {{ result?.product_services_count ?? 0 }} 条（D08 未交付空态，不改变医学优先级）·
+        <a class="a-link" @click="goReportPreview">查看报告 →</a>
         全链路 is_demo 标注，须医生复核后使用。
       </p>
     </template>

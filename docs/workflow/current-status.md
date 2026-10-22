@@ -1,12 +1,31 @@
 # HSSM 当前开发状态（每轮必须更新）
 
-- 最近更新时间：2026-10-22（G10 任务卡已起草：三项前置已确认，待执行）
-- 当前仓库状态：G10 任务卡起草随本轮提交；G9 实现见 2a539fb、P13 原型 e782b80
-- 当前能力关卡：G9（**已关闭**）；下一关卡 G10（审核后报告 H5/PDF/版本，**已起草待执行**）
-- 当前任务卡：docs/tasks/G10-report-publishing.md（已起草：三项前置 2026-10-22 用户拍板——WeasyPrint/签名 token 7 天/AI 硬门禁+整体审核；P10/P11 原型帧已在第二轮画好无需新画）
-- 工程完成度：G1～G9 关闭；G10 已起草待执行
+- 最近更新时间：2026-10-22（G10 工程完成：TDD 23 项新增 + 全量回归 + dev 库迁移 0010 + curl 端到端 + 截图/PDF 核对；待用户复核）
+- 当前仓库状态：G10 实现随本轮提交；任务卡起草 200bbb0、G9 实现见 2a539fb、P13 原型 e782b80
+- 当前能力关卡：G10（**工程完成待用户复核**）；下一关卡 G11（云端部署/审计/安全/E2E，未起草）
+- 当前任务卡：docs/tasks/G10-report-publishing.md（已执行：验证结果见任务卡「验证结果」节）
+- 工程完成度：G1～G9 关闭；G10 工程完成待复核；G11 未起草
 - 医学批准状态：尚未提供正式规则与验收凭证（D01～D12 待核实；D04 影响 G4 演示规则转正、D05 影响 G5/G6 知识与引用转正、D06 影响 G7 演示风险规则转正、D07/D08 影响 G8 干预与商品映射转正、**D09 影响 G10 报告模板与免责声明转正**，当前规则/知识/LLM 全部演示态）
-- 当前分支／提交：main／G10 任务卡起草随本轮提交
+- 当前分支／提交：main／G10 实现随本轮提交
+
+## 2026-10-22 G10 执行记录（审核后报告 H5/PDF/版本：P10 预览+发布 / P11 客户 H5 / 版本不可覆盖）
+
+- **实现（TDD：23 项新用例先 RED 后 GREEN——章节组装/门禁 8 + API 15；前置三项已确认：WeasyPrint/签名 token 7 天/AI 硬门禁+整体审核；P10/P11 原型帧第二轮已画好，实现后比对登记）**：
+  - `app/services/report_service.py`：八章节快照组装（纯读消费 G1~G9 落库结果零重算零 LLM；医生结论优先并列 display_source 标注；空章节显式空态）+ 发布门禁四项（state/ai_reviewed/risk/interventions 逐项 message+跳转）+ 生成（draft 同版本号覆盖重建、发布后递增）+ 发布（门禁→不可变行→AI published 层复制→PDF 渲染落存储→token 签发）+ `?version_no=` 历史版本查看 + `resolve_public_report`（签名+发布态+哈希三重校验）
+  - 迁移 0010：`report_versions` 一张表（content 八章节 JSONB 快照/pdf_storage_key/h5_token_hash·expires/审核留痕；unique(case_id,version_no)；零新外键约束除 users/cases 既有）
+  - `app/reporting/`：`templates.py` 纯函数 HTML 模板（PRD 13.2 章节基线、静态文案禁词测试锁定）+ `pdf.py` WeasyPrint 延迟导入渲染（**pyproject 唯一新增依赖 weasyprint 70.0**；系统库 pango 1.58.2 brew 安装；macOS 需 DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib，README 已知问题登记）
+  - `app/core/security.py`：create/decode_report_token（JWT scope=report_h5、7 天 TTL、ttl 参数化供测试造过期态）；`app/models/ai_analysis_version.py` + `app/schemas/ai.py`：LAYER_PUBLISHED 三级版本补齐（Master Prompt 九）
+  - API 6 端点：医生端 4（generate/GET[?version_no]/publish[409 附门禁清单经 details 通道——错误处理器最小扩展向后兼容]/h5-link）+ 公开 2（`/public/report-h5/{token}`、`/public/report-pdf/{token}` 无登录态）+ 审计 4 事件（report_generated/published/pdf_exported[PRD 16「导出」]/h5_link_regenerated）
+  - 前端 `views/ReportPreviewView.vue`（P10：门禁卡四项✓/✗+跳转/版本历史 chip 点击切换/八章节/审核意见 0/2000+二次确认发布/H5 链接复制·轮换·PDF 下载/三型空态）+ `views/H5ReportView.vue`（P11：独立路由无登录态 390 版式+失效态文案+下载 PDF）+ **共享组件 `components/report/ReportSections.vue`**（八章节渲染 P10/P11 同一实现）+ `api/report.ts` + types G10 段 + 路由 2 条 + 侧栏「报告预览/审核发布」转正（同页 query.view 锚点沿 G8 先例）+ P07/P08/P12/P13/干预页页脚「查看报告」入口 5 处
+- **验证（真实运行）**：
+  - `uv run pytest` **256/256**（G1～G9 234 项回归全过 + G10 22 项；后补 `?version_no=` 用例单文件补跑 23/23——最终 G10 共 23 项，测试库重建真实迁移 0001→0010；RDS 双 A 记录问题再现沿先例直连 172.16.3.179）
+  - `alembic upgrade head` dev 库成功（report_versions 15 列 information_schema 核对、零行起步）
+  - `npm run build` 通过（vue-tsc 严格 0 错误）
+  - curl 端到端（uvicorn 重启加载 G10 带 DYLD 环境变量，dev 库 case 3）：GET 门禁（AI 未审核如实拦截）→ 生成 v1 draft（八章节）→ 未审核发布 409 附四项清单 → adopt → **发布 v1**（published+PDF 落存储 418KB %PDF-1.7+H5 token 7 天）→ 公开 H5 200（无 Authorization、is_demo+免责声明）/公开 PDF 200（UTF-8 中文文件名）→ 链接轮换（旧 404 新 200）/篡改 404 → 生成+发布 v2（版本 [2 published,1 published]、?version_no=1 返回 v1 意见原文）→ 401/404 → 审计 4 类 6 条落库实测
+  - Chrome headless 截图 2 张核对通过：P10 完整态（门禁 4 绿✓/v1v2 版本历史/八章节全渲染/代谢·血管医生结论优先+来源 tag/尿酸医生标注临界+备注/9 条 AI 解释/27 条引用/免责声明/页脚边界注释，1440 宽无溢出）+ P11 H5（390 卡片流/「演示报告·非医学诊断」tag/v1 内容[token 绑定版本实证]/下载 PDF 按钮/免责全文）；PDF 已在系统阅读器打开供人工核对（中文渲染正常、字体嵌入 418KB）
+- **排查与修复**：① RED 后首轮 9 处失败定位三根因——统一错误体非 detail 通道（改测试按 `{"code","message","details"}` 断言 + 错误处理器最小扩展透传 details 向后兼容）、AiVersionLayer Literal 缺 published（补齐）、未算干预时 get_case_interventions 仍返五类骨架（服务层 calculated 门控归零）；② **JSON 列浅拷贝陷阱**：`dict(content)` 与原值 == 相等导致 SQLAlchemy 跳过 UPDATE、嵌套回填丢失（doctor_review_note 进了行列但 content.review 仍为 None）——`_stamp_review` 改为重建 review 子字典使外层字典不等，注释留档并测试锁定；③ RDS 双 A 记录再现（沿先例直连）；④ brew pango 两次下载失败（ghcr.io SSL 抖动）循环重试成功；⑤ 截图默认案例为 case 5（无 State 空态属正确行为），补拍 ?caseId=3 完整态
+- **遗留**：D09 未交付前模板/免责声明 is_demo（转正仅换模板走 P06）；P11 客户姓名未脱敏（原型为「张**」，口径待 D09/D11 业务确认，登记册 ⚠️）；token 仅签发/轮换响应返回（刷新后需重新生成，语义已页面明示）；dev 库 case 3 含 v1/v2 两个已发布版本 + 4 类审计可供复核；G11 部署时 Docker 镜像需装 libpango
+- **诚实性与边界**：组装零重算零 LLM零外发（代码无引擎/检索调用路径）；已发布不可覆盖（无更新/删除端点+unique 约束+测试锁定）；PDF 禁 Base64 入库（字节落对象存储，测试断言 content 无 base64+storage %PDF 头）；快照固化（发布后改知识 chunk 已发布报告逐字不变，测试锁定）；对外 AI 内容硬门禁（pending 拦截实测）；文案禁词测试锁定（组装全量 JSON 扫描）；is_demo 三重标注（横幅/template 字段/页脚+H5 演示 tag）
 
 ## 2026-10-22 G9 执行记录（异常指标标记 / 医生标注 / OCR·State 联动 / P07 医生结论编辑 UI）
 
@@ -193,5 +212,5 @@
 - 待业务确认：D01（模板范围）、D03（问卷）、D04（状态阈值）、D07（干预/复查规则）等原型中标注的依赖项。
 
 ## 下一条建议指令
-1. 用提示词库 P02（docs/workflow/prompt-library.md）执行 docs/tasks/G10-report-publishing.md（审核后报告 H5/PDF/版本：P10 报告预览+发布门禁 + P11 客户 H5 + PDF 导出 + 版本不可覆盖 + 八章节全量快照；三项前置已确认——WeasyPrint、签名 token 7 天可重复、AI 硬门禁+整体审核；P10/P11 原型帧已画好，实现后比对登记 pencil-code-mapping.md；weasyprint 为唯一新增依赖，系统库 pango/cairo 需 brew 安装）；
+1. 用户复核 G10（重点：/report-preview 真实浏览器发布流[生成→填意见→发布→复制链接]、H5 链接手机/隐身窗口打开效果、PDF 打印质量、版本历史切换查看）；复核通过后关闭 G10 并用提示词库 P02 起草 G11（云端部署/审计/安全/E2E：三类上线门禁 P07；D10 医学验收/D11 法域合规/D12 容量口径影响上线；Docker 镜像需补 libpango）；
 2. 若业务方已交付 D02（标准指标字典/参考范围策略——影响 G9 临界参数转正）、D04（四级阈值/聚合算法/多对多映射）、D05（知识源白名单/证据等级/冲突规则）、D06（风险白名单/分级阈值/趋势规则）、D07/D08（干预规则/复查规则/物理修复与精准抗衰白名单/商品主数据）或 D09（报告最终字段/免责声明——影响 G10 模板转正），请先提供书面材料并走 P06 规则审查，可分别将 G3 字典、G4 演示规则、G5 演示文档、G6 引用证据等级、G7 演示风险规则、G8 演示干预与复查规则、G9 临界演示参数、G10 报告模板与免责文案转正（均为仅替换数据与配置，代码结构不动）；正式 LLM API 接入需先完成密钥/费用/文本外发评估（G6 LLMProvider 接口已预留，`AI_PROVIDER` 配置切换）。

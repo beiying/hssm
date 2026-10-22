@@ -40,14 +40,17 @@ def register_exception_handlers(app: FastAPI) -> None:
         message = _ERROR_MESSAGE_OVERRIDES.get(exc.status_code)
         code = _ERROR_CODES.get(exc.status_code, f"http_{exc.status_code}")
         # detail 为 dict 时允许业务侧给出更具体的 message/code（如门禁拒绝原因）
+        # 与 details 附加信息（如发布门禁清单，G10；不提供则响应体与既往完全一致）
+        details = None
         if isinstance(exc.detail, dict):
             message = exc.detail.get("message", message)
             code = exc.detail.get("code", code)
+            details = exc.detail.get("details")
         elif message is None:
             message = str(exc.detail)
         return JSONResponse(
             status_code=exc.status_code,
-            content=error_body(code, message),
+            content=error_body(code, message, details),
             headers=getattr(exc, "headers", None),
         )
 

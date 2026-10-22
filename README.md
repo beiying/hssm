@@ -103,6 +103,12 @@ uv run python -m app.cli check-db    # 数据库连通检查
 | PUT | /cases/{id}/interventions/{category}/doctor-review | 医生复核（status ∈ adopted/adjusted/queried + reason 必填；先计算后复核 409；与算法结果分存互不覆盖，写审计） |
 | GET | /cases/{id}/indicators | 案例级异常指标标记汇总（仅 calculable 任务行；三态派生 正常/临界/异常 = 数据层几何比较，临界参数 is_demo 演示；低置信/未映射透传、无范围无值=无法比较不猜测；医生标注与算法派生分存；state_usage 只读联动最新 State 计算留痕；含待校验任务计数引导） |
 | PUT | /cases/{id}/indicators/{row_id}/doctor-mark | 医生覆盖标注（mark ∈ normal/borderline/abnormal + note ≤1000 可选；仅 calculable 任务行可标注 409；行不属于该案例 404；留痕人/时间、算法派生与 flag 不动；写审计） |
+| POST | /cases/{id}/report/generate | 生成报告草稿（draft 同版本号覆盖重建、发布后递增；八章节全量快照纯读组装 G1~G9 落库结果零重算零 LLM；无 State 409 引导；写审计） |
+| GET | /cases/{id}/report | 版本列表 + 内容（?version_no= 切换历史版本）+ 发布门禁四项清单 + 模板 is_demo 标注；未生成显式空态 |
+| POST | /cases/{id}/report/publish | 发布（门禁=State/AI 已医生审核/风险/干预均就绪 409 逐项引导 + 审核意见必填 422；不可变版本行 + AI published 快照层 + PDF 渲染落对象存储[禁 Base64 入库] + 客户 H5 签名 token 签发；写审计） |
+| POST | /cases/{id}/report/h5-link | 重新生成最新已发布版本客户链接（旧链接立即失效；写审计） |
+| GET | /public/report-h5/{token} | 客户 H5 视图数据（签名 token 无登录态，绑定版本 7 天可重复；无效/过期/已轮换统一 404） |
+| GET | /public/report-pdf/{token} | 客户 PDF 下载（对象存储字节流；导出写审计） |
 
 错误响应统一为 `{"code": "...", "message": "...", "details": [...]}`。
 
@@ -137,6 +143,7 @@ uv run python -m app.cli check-db    # 数据库连通检查
 - `review_recommendations`：复查建议结果行（period_demo 演示示意；随计算整体重建，待 D07 转正，G8）
 - `product_services` / `product_service_mappings`：商品/服务映射**空表**（D08 未交付，结构就位零数据；映射仅可关联医生已确认建议，G8）
 - `ocr_indicators` 医生标注四列（迁移 0009）：doctor_mark 三态/doctor_note ≤1000/doctor_marked_by/at 留痕——与算法派生（服务层纯函数，不入库）分存；临界参数 10% 区间宽度为 is_demo 演示，待 D02 参考范围策略转正，G9
+- `report_versions`：客户发布报告版本（迁移 0010；content=八章节全量快照[发布后源数据变化不影响历史版本]；draft 同版本号可重建、published 永久只读不可覆盖，修改=新 version_no 新行；pdf_storage_key 指向对象存储 PDF 字节[禁 Base64 入库]；h5_token_hash 签名链接摘要支持轮换失效；模板与免责声明 is_demo 待 D09 转正，G10）
 
 ## 已知问题与限制
 
@@ -152,6 +159,8 @@ uv run python -m app.cli check-db    # 数据库连通检查
 - G6：LLM 为本地确定性演示实现（`local_demo`/local-demo-1，模板组装、离线零外发，解释质量为演示级；神经系统的「证据不足」为故意固定路径非真实检索判断）；正式 LLM API 接入需先完成密钥/费用/文本外发评估（LLMProvider 接口已预留，`AI_PROVIDER` 配置切换）；任务 `expired` 状态为枚举预留（PRD 9.4 超期策略待业务定义，未实现自动转换）；引用 evidence_level 透传 demo-a/demo-b 占位值域（随 D05 转正）；客户话术草稿仅医生端可见，「最终发布」版本层与客户可见路径归 G10
 - 环境注意：开发库 RDS 域名当前解析出双 A 记录，其中 28.0.0.130 的 PostgreSQL 握手不通（172.16.3.179 正常）；如遇连接失败可将 `DATABASE_URL` 主机临时替换为可用 IP
 - 生产部署（Caddy、HTTPS、审计加固、密钥管理）属 G11，未开始
+
+- G10：WeasyPrint 渲染依赖系统库 pango/cairo——本机已 brew install pango；启动后端需 `export DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib`（macOS Homebrew 环境通用做法），Linux/Docker 镜像需安装 libpango（G11 部署时落 Dockerfile）；客户 H5 链接 token 仅在发布/轮换响应中返回（不落库、不进 GET 列表），刷新页面后需点「重新生成链接」获取新链接（旧链接立即失效）
 
 ## 安全说明
 

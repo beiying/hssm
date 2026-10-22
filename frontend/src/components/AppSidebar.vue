@@ -90,8 +90,14 @@ const navGroups: NavGroup[] = [
   {
     title: '标准化报告生成',
     items: [
-      { label: '报告预览', icon: Document, pending: 'G10' },
-      { label: '审核发布', icon: CircleCheck, pending: 'G10' },
+      // G10：两项同页（/report-preview），审核发布锚定发布门禁面板
+      { label: '报告预览', icon: Document, to: '/report-preview' },
+      {
+        label: '审核发布',
+        icon: CircleCheck,
+        to: '/report-preview',
+        query: { view: 'publish' },
+      },
     ],
   },
 ]
@@ -105,6 +111,12 @@ function isActive(item: NavItem): boolean {
     const group = route.query.group
     if (item.query?.group) return group === item.query.group
     return group === undefined
+  }
+  // 报告预览/审核发布同页（G10）：query.view 匹配或均无 view 时高亮
+  if (onPage && item.to === '/report-preview') {
+    const view = route.query.view
+    if (item.query?.view) return view === item.query.view
+    return view === undefined
   }
   return onPage
 }

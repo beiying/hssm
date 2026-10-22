@@ -44,11 +44,33 @@
 4. 诚实性与回归：模板 is_demo 三重标注（横幅/页脚/GET 字段）；「演示报告·非医学诊断」H5 页明示；禁词不入文案（测试锁定）；零 LLM 零外部网络调用；WeasyPrint 渲染中文字体正常（截图/PDF 目视核对）；G1~G9 全量测试回归通过（234 项+G10 新增）
 
 ## 完成定义
-[ ] 读过现有源码且复用 G2 存储/token、G6 版本层与引用快照、G4/G7/G8 分存结果、G9 指标汇总（不重复造轮子）
-[ ] 迁移 0010 干净库可执行（hssm_test schema 同样通过；不破坏 G1~G9）；weasyprint 依赖安装与中文字体渲染验证
-[ ] 组装/门禁/发布/token 服务层与 API 集成测试（TDD：先 RED 后 GREEN；含快照固化、不可覆盖、Base64 禁令、token 边界）
-[ ] API 实测（pytest + curl）：generate/GET/publish/h5-link/公开 2 端点/401/404/409/422/审计
-[ ] 前端 `/report-preview` 与 `/h5/report/:token` 构建通过 + 截图核对（P10：门禁面板/八章节/版本历史/发布流；P11：390×844 移动版式/免责与演示标注）；与 .pen P10/P11 原型帧比对并登记 pencil-code-mapping.md；PDF 人工打开核对（中文/章节/引用）；真实浏览器链路待用户复核
-[ ] 安全与医学边界复核（发布不可覆盖、AI 层门禁、快照固化、is_demo 标注、零重算零 LLM、公开 token 边界）
-[ ] `docs/workflow/current-status.md` 与 `authenticity-register.md` 已更新
-[ ] 本轮停止，不自动开始 G11
+[x] 读过现有源码且复用 G2 存储/token、G6 版本层与引用快照、G4/G7/G8 分存结果、G9 指标汇总（不重复造轮子）
+[x] 迁移 0010 干净库可执行（hssm_test schema 同样通过；不破坏 G1~G9）；weasyprint 依赖安装与中文字体渲染验证
+[x] 组装/门禁/发布/token 服务层与 API 集成测试（TDD：先 RED 后 GREEN；含快照固化、不可覆盖、Base64 禁令、token 边界）
+[x] API 实测（pytest + curl）：generate/GET/publish/h5-link/公开 2 端点/401/404/409/422/审计
+[x] 前端 `/report-preview` 与 `/h5/report/:token` 构建通过 + 截图核对（P10：门禁面板/八章节/版本历史/发布流；P11：390×844 移动版式/免责与演示标注）；与 .pen P10/P11 原型帧比对并登记 pencil-code-mapping.md（P10=rQdff/P11=oE1LU，三处有意差异登记）；PDF 人工打开核对（中文/章节/引用）；真实浏览器链路待用户复核
+[x] 安全与医学边界复核（发布不可覆盖、AI 层门禁、快照固化、is_demo 标注、零重算零 LLM、公开 token 边界）
+[x] `docs/workflow/current-status.md` 与 `authenticity-register.md` 已更新
+[x] 本轮停止，不自动开始 G11
+
+## 验证结果（2026-10-22 执行完毕）
+
+- 实际命令：
+  - `cd backend && uv run pytest -q`（全量 256/256：G1~G9 234 + G10 22；后补 `?version_no=` 历史版本查看用例单文件补跑 23/23，G10 最终共 23 项；测试库 hssm_test 重建真实迁移 0001→0010；RDS 双 A 记录再现沿先例以 HSSM_TEST_DATABASE_URL 直连 172.16.3.179）
+  - `cd backend && uv run alembic upgrade head`（dev 库 0009→0010，直连同上；report_versions 15 列 information_schema 核对）
+  - `cd frontend && npm run build`（vue-tsc 严格 + vite，0 错误）
+  - uvicorn :8000 重启加载 G10（**需 export DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib 供 WeasyPrint 加载 pango**）后 curl 端到端（dev 库 case 3）
+  - Chrome headless 截图 2 张（--virtual-time-budget，1440/400 宽）
+- 真实输出摘要：
+  - pytest TDD 全程先 RED（首 RED：ImportError report_service 不存在）后 GREEN；首轮 GREEN 后 9 处失败定位三根因（统一错误体断言方式/AiVersionLayer Literal 缺 published/未算干预服务层门控）+ **JSON 列浅拷贝陷阱**（dict(content) 与原值相等致 SQLAlchemy 跳过 UPDATE、review 回填丢失——_stamp_review 改重建子字典并注释留档），修复后全过
+  - weasyprint 70.0 入 pyproject（本卡唯一新增依赖）+ brew pango 1.58.2（两次 ghcr.io SSL 抖动循环重试成功）
+  - curl 端到端：GET 门禁（dev case 3 AI 未审核如实拦截）→ 生成 v1（八章节：8 系统/7 指标行/9 AI 解释/3 风险/5 干预类/27 引用）→ 未审核发布 409 附四项清单（details 通道）→ adopt → 发布 v1（published、PDF 418KB 落 storage %PDF-1.7、H5 token 7 天）→ 公开 H5/PDF 200（无 Authorization、中文文件名）→ 轮换（旧 404 新 200）/篡改 404 → v2 发布（版本列表 [2,1] 均 published、?version_no=1 返回 v1 原文）→ 401/404 → 审计 4 类 6 条落库（report_generated×2/published×2/pdf_exported×1/h5_link_regenerated×1）
+  - 截图核对：P10 完整态（门禁 4 绿/版本历史 v1v2/八章节全渲染/医生结论优先+来源 tag/免责声明/1440 无溢出）+ P11（390 卡片流/演示 tag/下载 PDF 按钮/v1 内容=token 绑定版本实证）；PDF 已打开目检（中文正常、字体嵌入）
+- 未运行项与原因：真实浏览器点击链路待用户复核（headless 截图已核对视觉）；快照固化/不可覆盖/Base64 禁令等以 pytest + DB 直查锁定（真实迁移库）
+- 修改文件／API／数据表：
+  - 后端新增：`app/services/report_service.py`、`app/reporting/`（templates+pdf）、`app/schemas/report_publishing.py`、`app/api/v1/report_publishing.py`、`app/api/v1/public_reports.py`、`app/models/report_version.py`、迁移 0010、tests 2 文件 23 项
+  - 后端小改：`app/core/security.py`（report token）、`app/core/errors.py`（details 透传，向后兼容）、`app/models/__init__.py`、`app/models/ai_analysis_version.py` + `app/schemas/ai.py`（LAYER_PUBLISHED）、`app/audit/logger.py`（+4 事件）、`app/api/v1/router.py`、pyproject（weasyprint）
+  - 前端新增：`views/ReportPreviewView.vue`、`views/H5ReportView.vue`、`components/report/ReportSections.vue`（共享）、`api/report.ts`、types/api.ts G10 段、路由 2 条
+  - 前端小改：侧栏两项转正（同页 query.view 锚点）、P07/P08/P12/P13/干预页页脚「查看报告」入口
+  - 文档：README（API 6 行+表+已知问题）、current-status、authenticity-register、pencil-code-mapping（P10/P11+共享组件登记）
+- 新阻塞、下一建议：无新阻塞。遗留：① D09 未交付前模板/免责声明 is_demo；② P11 客户姓名未脱敏（原型「张**」，口径待 D09/D11）；③ G11 Docker 镜像需装 libpango（README 已登记）。**下一建议：用户复核 G10（发布流/H5 链接/PDF 质量），通过后关闭并起草 G11**

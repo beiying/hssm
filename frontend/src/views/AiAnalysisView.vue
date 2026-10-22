@@ -350,6 +350,17 @@ function formatDateTime(value: string | null): string {
   return value ? value.slice(0, 16).replace('T', ' ') : '—'
 }
 
+function goReportPreview(): void {
+  if (selectedCaseId.value !== null) {
+    void router.push({
+      path: '/report-preview',
+      query: { caseId: String(selectedCaseId.value) },
+    })
+    return
+  }
+  void router.push('/report-preview')
+}
+
 function goCustomers(): void {
   void router.push('/customers')
 }
@@ -684,6 +695,7 @@ function goRiskAnalysis(): void {
       引用为生成时点快照。LLM 输出不含 State/风险等级/疾病概率/禁忌等结论字段，
       这些仅由规则引擎产生（系统总览 / 疾病风险）。
       <a class="a-link" @click="goRiskAnalysis">查看疾病风险 →</a>
+        <a class="a-link" @click="goReportPreview">查看报告 →</a>
     </p>
 
     <!-- 医生审核对话框 -->

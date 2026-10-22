@@ -220,6 +220,17 @@ async function submitReview(): Promise<void> {
   }
 }
 
+function goReportPreview(): void {
+  if (selectedCaseId.value !== null) {
+    void router.push({
+      path: '/report-preview',
+      query: { caseId: String(selectedCaseId.value) },
+    })
+    return
+  }
+  void router.push('/report-preview')
+}
+
 function goCustomers(): void {
   void router.push('/customers')
 }
@@ -447,6 +458,7 @@ onMounted(async () => {
         规则、知识、结果全链路 is_demo 标注，须医生复核后使用。
         <a class="a-link" @click="goAiAnalysis">基于本案例启动 AI 解读 →</a>
         <a class="a-link" @click="goInterventions">查看干预建议 →</a>
+        <a class="a-link" @click="goReportPreview">查看报告 →</a>
       </p>
     </template>
 

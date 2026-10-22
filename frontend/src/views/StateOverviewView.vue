@@ -199,6 +199,17 @@ async function submitDoctorFinal(): Promise<void> {
   }
 }
 
+function goReportPreview(): void {
+  if (selectedCaseId.value !== null) {
+    void router.push({
+      path: '/report-preview',
+      query: { caseId: String(selectedCaseId.value) },
+    })
+    return
+  }
+  void router.push('/report-preview')
+}
+
 function goCustomers(): void {
   void router.push('/customers')
 }
@@ -416,6 +427,7 @@ onMounted(async () => {
         <a class="a-link" @click="goAiAnalysis">基于本结果启动 AI 解读 →</a>
         <a class="a-link" @click="goInterventions">查看干预建议 →</a>
         <a class="a-link" @click="goAbnormalIndicators">查看异常指标标记 →</a>
+        <a class="a-link" @click="goReportPreview">查看报告 →</a>
       </p>
     </template>
 
