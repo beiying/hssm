@@ -22266,6 +22266,1423 @@
           ]
         }
       ]
+    },
+    {
+      "type": "frame",
+      "id": "zCr7J",
+      "x": 7650,
+      "y": 1980,
+      "name": "P14 客户信息建档",
+      "clip": true,
+      "width": 1440,
+      "height": 900,
+      "fill": "$bg",
+      "layout": "none",
+      "children": [
+        {
+          "id": "MymcA",
+          "type": "ref",
+          "ref": "cUdJB",
+          "name": "Sidebar",
+          "x": 0,
+          "y": 0,
+          "width": 240,
+          "height": 900,
+          "descendants": {
+            "i7urm": {
+              "fill": "$primary-tint"
+            },
+            "US1k1": {
+              "fill": "$primary"
+            },
+            "kmuM7": {
+              "fill": "$primary"
+            }
+          }
+        },
+        {
+          "type": "frame",
+          "id": "g7Pcyh",
+          "x": 240,
+          "y": 0,
+          "name": "Right",
+          "width": 1200,
+          "height": 900,
+          "layout": "vertical",
+          "children": [
+            {
+              "id": "U7CiXh",
+              "type": "ref",
+              "ref": "Z4l7XR",
+              "name": "Header",
+              "width": "fill_container",
+              "height": 68,
+              "descendants": {
+                "P0Kbv3": {
+                  "content": "客户信息"
+                },
+                "Z38T5": {
+                  "content": "客户数据上传 / 新客户建档"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "u4gbQu",
+              "name": "Content",
+              "width": "fill_container",
+              "fill": "$bg",
+              "layout": "vertical",
+              "gap": 16,
+              "padding": 24,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "A6QaH",
+                  "name": "Head",
+                  "width": "fill_container",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "id": "RV0ZR",
+                      "type": "ref",
+                      "ref": "G1zaRw",
+                      "name": "PH",
+                      "descendants": {
+                        "IOPF9": {
+                          "content": "客户信息"
+                        },
+                        "eGjVn": {
+                          "content": "新客户建档 · 一位客户完整分析的起点：建档 → 新建案例 → 上传报告 → OCR 校验"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "A9maqw",
+                  "name": "Steps",
+                  "width": "fill_container",
+                  "fill": "$surface",
+                  "cornerRadius": "$radius-card",
+                  "stroke": "$border",
+                  "strokeWidth": 1,
+                  "gap": 20,
+                  "padding": [
+                    18,
+                    24
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "ACc2e",
+                      "name": "Step-新建客户",
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "Gkoqw",
+                          "name": "C-1",
+                          "width": 26,
+                          "height": 26,
+                          "fill": "$primary",
+                          "cornerRadius": 13,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "S1ym9n",
+                              "name": "Cn-1",
+                              "fill": "#FFFFFF",
+                              "content": "✓",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "600"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "byHxL",
+                          "name": "Col-1",
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "MTc57",
+                              "name": "T-1",
+                              "fill": "$text-primary",
+                              "content": "新建客户",
+                              "fontFamily": "$font-body",
+                              "fontSize": 13,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "text",
+                              "id": "oLkKf",
+                              "name": "S-1",
+                              "fill": "$text-muted",
+                              "content": "已完成",
+                              "fontFamily": "$font-body",
+                              "fontSize": 11
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "kNGLY",
+                      "name": "Ln-1",
+                      "fill": "$border",
+                      "width": 64,
+                      "height": 2
+                    },
+                    {
+                      "type": "frame",
+                      "id": "IvDnI",
+                      "name": "Step-新建分析案例",
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "XXdIf",
+                          "name": "C-2",
+                          "width": 26,
+                          "height": 26,
+                          "fill": "$primary",
+                          "cornerRadius": 13,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "t1P5E3",
+                              "name": "Cn-2",
+                              "fill": "#FFFFFF",
+                              "content": "2",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "600"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "JUNh1",
+                          "name": "Col-2",
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "N8h22",
+                              "name": "T-2",
+                              "fill": "$text-primary",
+                              "content": "新建分析案例",
+                              "fontFamily": "$font-body",
+                              "fontSize": 13,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "text",
+                              "id": "F3vdJv",
+                              "name": "S-2",
+                              "fill": "$primary",
+                              "content": "进行中",
+                              "fontFamily": "$font-body",
+                              "fontSize": 11
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "G0vNc",
+                      "name": "Ln-2",
+                      "fill": "$border",
+                      "width": 64,
+                      "height": 2
+                    },
+                    {
+                      "type": "frame",
+                      "id": "DWGuQ",
+                      "name": "Step-完成并上传",
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "rMImP",
+                          "name": "C-3",
+                          "width": 26,
+                          "height": 26,
+                          "fill": "$surface",
+                          "cornerRadius": 13,
+                          "stroke": "$border",
+                          "strokeWidth": 1,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "rnA9v",
+                              "name": "Cn-3",
+                              "fill": "$text-muted",
+                              "content": "3",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "600"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "Owa0g",
+                          "name": "Col-3",
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "vRSqu",
+                              "name": "T-3",
+                              "fill": "$text-muted",
+                              "content": "完成并上传",
+                              "fontFamily": "$font-body",
+                              "fontSize": 13,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "text",
+                              "id": "zwyIe",
+                              "name": "S-3",
+                              "fill": "$text-muted",
+                              "content": "待完成",
+                              "fontFamily": "$font-body",
+                              "fontSize": 11
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "Qp9Sp",
+                  "name": "Main",
+                  "width": "fill_container",
+                  "gap": 16,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "LGws9",
+                      "name": "WizardCard",
+                      "width": 716,
+                      "fill": "$surface",
+                      "cornerRadius": "$radius-card",
+                      "stroke": "$border",
+                      "strokeWidth": 1,
+                      "layout": "vertical",
+                      "gap": 14,
+                      "padding": 20,
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "LXy8B",
+                          "name": "DoneRow",
+                          "gap": 10,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "uVQNz",
+                              "name": "Tag",
+                              "fill": "$primary-tint",
+                              "cornerRadius": 999,
+                              "padding": [
+                                3,
+                                10
+                              ],
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "pbQQ9",
+                                  "name": "TagT",
+                                  "fill": "$primary",
+                                  "content": "客户已建档",
+                                  "fontFamily": "$font-body",
+                                  "fontSize": 11,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "YfPqQ",
+                              "name": "DoneKV",
+                              "fill": "$text-secondary",
+                              "content": "张女士 · 女 · 1990-05-12 · 138****6721",
+                              "fontFamily": "$font-body",
+                              "fontSize": 13
+                            }
+                          ]
+                        },
+                        {
+                          "type": "rectangle",
+                          "id": "lLy4G",
+                          "name": "Div1",
+                          "fill": "$border",
+                          "width": "fill_container",
+                          "height": 1
+                        },
+                        {
+                          "type": "text",
+                          "id": "i2kii",
+                          "name": "FormTitle",
+                          "fill": "$text-primary",
+                          "content": "新建分析案例",
+                          "fontFamily": "$font-body",
+                          "fontSize": 15,
+                          "fontWeight": "600"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "NLK1e",
+                          "name": "F-案例名称",
+                          "width": "fill_container",
+                          "gap": 12,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "JJPOp",
+                              "name": "FL-案例名称",
+                              "width": 72,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "WCvl8",
+                                  "name": "FLt-案例名称",
+                                  "fill": "$text-secondary",
+                                  "content": "案例名称",
+                                  "fontFamily": "$font-body",
+                                  "fontSize": 13
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "A30QQ",
+                              "name": "FI-案例名称",
+                              "width": "fill_container",
+                              "height": 36,
+                              "fill": "$bg",
+                              "cornerRadius": "$radius-sm",
+                              "stroke": "$border",
+                              "strokeWidth": 1,
+                              "padding": [
+                                0,
+                                12
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "b3RSvJ",
+                                  "name": "FIt-案例名称",
+                                  "fill": "$text-primary",
+                                  "content": "2026 年 10 月健康分析",
+                                  "fontFamily": "$font-body",
+                                  "fontSize": 13
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "ATf00",
+                          "name": "F-检测日期",
+                          "width": "fill_container",
+                          "gap": 12,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "spnlw",
+                              "name": "FL-检测日期",
+                              "width": 72,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "Sn4KE",
+                                  "name": "FLt-检测日期",
+                                  "fill": "$text-secondary",
+                                  "content": "检测日期",
+                                  "fontFamily": "$font-body",
+                                  "fontSize": 13
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "fSvuQ",
+                              "name": "FI-检测日期",
+                              "width": "fill_container",
+                              "height": 36,
+                              "fill": "$bg",
+                              "cornerRadius": "$radius-sm",
+                              "stroke": "$border",
+                              "strokeWidth": 1,
+                              "padding": [
+                                0,
+                                12
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "Tjmc0",
+                                  "name": "FIt-检测日期",
+                                  "fill": "$text-primary",
+                                  "content": "2026-10-24",
+                                  "fontFamily": "$font-body",
+                                  "fontSize": 13
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "uugq2",
+                          "name": "F-备注",
+                          "width": "fill_container",
+                          "gap": 12,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "m2GGwq",
+                              "name": "FL-备注",
+                              "width": 72,
+                              "padding": [
+                                4,
+                                0,
+                                0,
+                                0
+                              ],
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "pSEdX",
+                                  "name": "FLt-备注",
+                                  "fill": "$text-secondary",
+                                  "content": "备注",
+                                  "fontFamily": "$font-body",
+                                  "fontSize": 13
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "euX38",
+                              "name": "FI-备注",
+                              "width": "fill_container",
+                              "height": 64,
+                              "fill": "$bg",
+                              "cornerRadius": "$radius-sm",
+                              "stroke": "$border",
+                              "strokeWidth": 1,
+                              "padding": [
+                                10,
+                                12
+                              ],
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "t6qx6c",
+                                  "name": "FIt-备注",
+                                  "fill": "$text-muted",
+                                  "content": "选填：补充说明（0~200 字）",
+                                  "fontFamily": "$font-body",
+                                  "fontSize": 13
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "kV5up",
+                          "name": "BtnRow",
+                          "gap": 10,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "hdi2G",
+                              "name": "BtnPrev",
+                              "fill": "$surface",
+                              "cornerRadius": "$radius-btn",
+                              "stroke": "$border",
+                              "strokeWidth": 1,
+                              "padding": [
+                                9,
+                                18
+                              ],
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "lM6LH",
+                                  "name": "BtnPrevT",
+                                  "fill": "$text-primary",
+                                  "content": "上一步",
+                                  "fontFamily": "$font-body",
+                                  "fontSize": 13
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "Zl2yV",
+                              "name": "BtnNext",
+                              "fill": "$primary",
+                              "cornerRadius": "$radius-btn",
+                              "padding": [
+                                9,
+                                18
+                              ],
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "kZUbq",
+                                  "name": "BtnNextT",
+                                  "fill": "#FFFFFF",
+                                  "content": "创建案例，去上传报告",
+                                  "fontFamily": "$font-body",
+                                  "fontSize": 13,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "BaIPG",
+                      "name": "ExistingCard",
+                      "width": "fill_container",
+                      "fill": "$surface",
+                      "cornerRadius": "$radius-card",
+                      "stroke": "$border",
+                      "strokeWidth": 1,
+                      "layout": "vertical",
+                      "gap": 10,
+                      "padding": 20,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "gBHzh",
+                          "name": "ExT",
+                          "fill": "$text-primary",
+                          "content": "已有客户？继续分析",
+                          "fontFamily": "$font-body",
+                          "fontSize": 15,
+                          "fontWeight": "600"
+                        },
+                        {
+                          "type": "text",
+                          "id": "yE46D",
+                          "name": "ExD",
+                          "fill": "$text-secondary",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "老客户复查或二次分析无需重新建档：搜索已有客户，选择其案例后直接进入报告上传或查看历史分析结果。",
+                          "lineHeight": 1.7,
+                          "fontFamily": "$font-body",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "A0iVWW",
+                          "name": "Search",
+                          "width": "fill_container",
+                          "height": 36,
+                          "fill": "$bg",
+                          "cornerRadius": "$radius-sm",
+                          "stroke": "$border",
+                          "strokeWidth": 1,
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "DfEDQ",
+                              "name": "SearchT",
+                              "fill": "$text-muted",
+                              "content": "搜索客户姓名 / 手机号",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "IxqXx",
+                          "name": "ExN",
+                          "fill": "$text-muted",
+                          "content": "提示：从「客户列表」进入详情可查看该客户全部历史案例",
+                          "fontFamily": "$font-body",
+                          "fontSize": 11
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "S9Bfmr",
+                  "name": "Note",
+                  "fill": "$text-muted",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "客户与案例仅创建人可见（数据隔离）· 问卷信息模块待业务输入（D03）后并入本页 · 建档与案例创建全程审计留痕",
+                  "lineHeight": 1.7,
+                  "fontFamily": "$font-body",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "nT4jI",
+      "x": 9180,
+      "y": 1980,
+      "name": "P15 报告上传",
+      "clip": true,
+      "width": 1440,
+      "height": 900,
+      "fill": "$bg",
+      "layout": "none",
+      "children": [
+        {
+          "id": "R4HYNc",
+          "type": "ref",
+          "ref": "cUdJB",
+          "name": "Sidebar",
+          "x": 0,
+          "y": 0,
+          "width": 240,
+          "height": 900,
+          "descendants": {
+            "eab52": {
+              "fill": "$primary-tint"
+            },
+            "d5NAi": {
+              "fill": "$primary"
+            },
+            "qHnNE": {
+              "fill": "$primary"
+            }
+          }
+        },
+        {
+          "type": "frame",
+          "id": "h5TpSz",
+          "x": 240,
+          "y": 0,
+          "name": "Right",
+          "width": 1200,
+          "height": 900,
+          "layout": "vertical",
+          "children": [
+            {
+              "id": "UKFfQ",
+              "type": "ref",
+              "ref": "Z4l7XR",
+              "name": "Header",
+              "width": "fill_container",
+              "height": 68,
+              "descendants": {
+                "P0Kbv3": {
+                  "content": "报告上传"
+                },
+                "Z38T5": {
+                  "content": "客户数据上传 / 报告上传"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "NI9tH",
+              "name": "Content",
+              "width": "fill_container",
+              "fill": "$bg",
+              "layout": "vertical",
+              "gap": 16,
+              "padding": 24,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "cBpFE",
+                  "name": "Head",
+                  "width": "fill_container",
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "id": "o2KjO",
+                      "type": "ref",
+                      "ref": "G1zaRw",
+                      "name": "PH",
+                      "descendants": {
+                        "IOPF9": {
+                          "content": "报告上传"
+                        },
+                        "eGjVn": {
+                          "content": "选择客户与案例 → 上传检测报告 → 解析完成后进入 OCR 校验"
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "UMIiL",
+                      "name": "Selectors",
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "QpTGj",
+                          "name": "SelCustomer",
+                          "fill": "$surface",
+                          "cornerRadius": "$radius-sm",
+                          "stroke": "$border-strong",
+                          "strokeWidth": 1,
+                          "gap": 8,
+                          "padding": [
+                            8,
+                            12
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "KIfhJ",
+                              "name": "SelCustomer-T",
+                              "fill": "$text-primary",
+                              "content": "客户：张女士",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            },
+                            {
+                              "type": "text",
+                              "id": "VCxAk",
+                              "name": "SelCustomer-C",
+                              "fill": "$text-muted",
+                              "content": "▾",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "m5pzuz",
+                          "name": "SelCase",
+                          "fill": "$surface",
+                          "cornerRadius": "$radius-sm",
+                          "stroke": "$border-strong",
+                          "strokeWidth": 1,
+                          "gap": 8,
+                          "padding": [
+                            8,
+                            12
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "EUqF4",
+                              "name": "SelCase-T",
+                              "fill": "$text-primary",
+                              "content": "案例：2026 年 10 月健康分析",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            },
+                            {
+                              "type": "text",
+                              "id": "j5KWNP",
+                              "name": "SelCase-C",
+                              "fill": "$text-muted",
+                              "content": "▾",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "q2IHy",
+                  "name": "ContextBar",
+                  "width": "fill_container",
+                  "fill": "$surface",
+                  "cornerRadius": "$radius-card",
+                  "stroke": "$border",
+                  "strokeWidth": 1,
+                  "gap": 18,
+                  "padding": [
+                    10,
+                    16
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "KEDW4",
+                      "name": "CtxA",
+                      "fill": "$text-secondary",
+                      "content": "检测日期：2026-10-24",
+                      "fontFamily": "$font-body",
+                      "fontSize": 12
+                    },
+                    {
+                      "type": "text",
+                      "id": "OPiHX",
+                      "name": "CtxB",
+                      "fill": "$text-secondary",
+                      "content": "本次已上传：3 份",
+                      "fontFamily": "$font-body",
+                      "fontSize": 12
+                    },
+                    {
+                      "type": "text",
+                      "id": "ZQxiR",
+                      "name": "CtxC",
+                      "fill": "$text-primary",
+                      "content": "待校验：1 · 解析中：2",
+                      "fontFamily": "$font-body",
+                      "fontSize": 12,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "zaRR3",
+                      "name": "DemoTag",
+                      "fill": "$primary-tint",
+                      "cornerRadius": 999,
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "VRR74",
+                          "name": "DemoTagT",
+                          "fill": "$primary",
+                          "content": "OCR 演示引擎 is_demo",
+                          "fontFamily": "$font-body",
+                          "fontSize": 11,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "C4qyH2",
+                  "name": "Dropzone",
+                  "width": "fill_container",
+                  "height": 190,
+                  "fill": "$surface",
+                  "cornerRadius": "$radius-card",
+                  "stroke": "$primary",
+                  "strokeWidth": 1,
+                  "layout": "vertical",
+                  "gap": 10,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "schDg",
+                      "name": "DzT",
+                      "fill": "$text-primary",
+                      "content": "点击或拖拽文件到此处上传",
+                      "fontFamily": "$font-body",
+                      "fontSize": 15,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "text",
+                      "id": "ptb9K",
+                      "name": "DzS",
+                      "fill": "$text-muted",
+                      "content": "支持 PDF / JPG / PNG / 结构化 Excel · 单文件 ≤ 20MB · 可一次上传多份",
+                      "fontFamily": "$font-body",
+                      "fontSize": 12
+                    },
+                    {
+                      "type": "frame",
+                      "id": "bw4dR",
+                      "name": "DzBtn",
+                      "fill": "$primary",
+                      "cornerRadius": "$radius-btn",
+                      "padding": [
+                        9,
+                        20
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "StQlO",
+                          "name": "DzBtnT",
+                          "fill": "#FFFFFF",
+                          "content": "选择文件",
+                          "fontFamily": "$font-body",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "V4cVYX",
+                  "name": "FileTable",
+                  "clip": true,
+                  "width": "fill_container",
+                  "fill": "$surface",
+                  "cornerRadius": "$radius-card",
+                  "stroke": "$border",
+                  "strokeWidth": 1,
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "pm7Yi",
+                      "name": "TH",
+                      "width": "fill_container",
+                      "fill": "$bg",
+                      "gap": 12,
+                      "padding": [
+                        10,
+                        16
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "DRaHX",
+                          "name": "TH-F",
+                          "width": "fill_container",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "Z6bU0n",
+                              "name": "TH-F-T",
+                              "fill": "$text-secondary",
+                              "content": "文件",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "LL8dD",
+                          "name": "TH-S",
+                          "width": 90,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "H85FK8",
+                              "name": "TH-S-T",
+                              "fill": "$text-secondary",
+                              "content": "大小",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "LgvHy",
+                          "name": "TH-ST",
+                          "width": 100,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "wuBqp",
+                              "name": "TH-ST-T",
+                              "fill": "$text-secondary",
+                              "content": "状态",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "F1OwoA",
+                          "name": "TH-OP",
+                          "width": 150,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "R0Zy3N",
+                              "name": "TH-OP-T",
+                              "fill": "$text-secondary",
+                              "content": "操作",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "V7n5w",
+                      "name": "Row1",
+                      "width": "fill_container",
+                      "gap": 12,
+                      "padding": [
+                        10,
+                        16
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "MCZUX",
+                          "name": "R1-F",
+                          "width": "fill_container",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "GRZ56",
+                              "name": "R1-F-T",
+                              "fill": "$text-primary",
+                              "content": "2026 年度体检报告.pdf",
+                              "fontFamily": "$font-body",
+                              "fontSize": 13
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "kw7lf",
+                          "name": "R1-S",
+                          "width": 90,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "HPg2s",
+                              "name": "R1-S-T",
+                              "fill": "$text-secondary",
+                              "content": "2.1 MB",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "juVza",
+                          "name": "R1-ST",
+                          "width": 100,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "Cdikk",
+                              "name": "R1-B1",
+                              "fill": "$surface-alt",
+                              "cornerRadius": 999,
+                              "padding": [
+                                2,
+                                10
+                              ],
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "zKO8v",
+                                  "name": "R1-B1-T",
+                                  "fill": "$text-secondary",
+                                  "content": "解析中",
+                                  "fontFamily": "$font-body",
+                                  "fontSize": 11,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "JCIl7",
+                          "name": "R1-OP",
+                          "width": 150,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "JUwA1",
+                              "name": "R1-OpT",
+                              "fill": "$text-muted",
+                              "content": "—",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "g2nCgq",
+                      "name": "Row2",
+                      "width": "fill_container",
+                      "gap": 12,
+                      "padding": [
+                        10,
+                        16
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "aAa4D",
+                          "name": "R2-F",
+                          "width": "fill_container",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "F9LKBX",
+                              "name": "R2-F-T",
+                              "fill": "$text-primary",
+                              "content": "血常规报告.jpg",
+                              "fontFamily": "$font-body",
+                              "fontSize": 13
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "W1B0Nr",
+                          "name": "R2-S",
+                          "width": 90,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "wb4l7",
+                              "name": "R2-S-T",
+                              "fill": "$text-secondary",
+                              "content": "860 KB",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "RXBuj",
+                          "name": "R2-ST",
+                          "width": 100,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "X1zba",
+                              "name": "R2-B2",
+                              "fill": "$state-subhealth-tint",
+                              "cornerRadius": 999,
+                              "padding": [
+                                2,
+                                10
+                              ],
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "Tg5Ae",
+                                  "name": "R2-B2-T",
+                                  "fill": "$state-subhealth",
+                                  "content": "待校验",
+                                  "fontFamily": "$font-body",
+                                  "fontSize": 11,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "Nrjr8",
+                          "name": "R2-OP",
+                          "width": 150,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "fBnS1",
+                              "name": "R2-OpT",
+                              "fill": "$primary",
+                              "content": "进入 OCR 校验 →",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "a9yDTy",
+                      "name": "Row3",
+                      "width": "fill_container",
+                      "gap": 12,
+                      "padding": [
+                        10,
+                        16
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "qqBIJ",
+                          "name": "R3-F",
+                          "width": "fill_container",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "eG1je",
+                              "name": "R3-F-T",
+                              "fill": "$text-primary",
+                              "content": "生化全套.pdf",
+                              "fontFamily": "$font-body",
+                              "fontSize": 13
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "i8Odb",
+                          "name": "R3-S",
+                          "width": 90,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "tdQBQ",
+                              "name": "R3-S-T",
+                              "fill": "$text-secondary",
+                              "content": "1.4 MB",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "ASBhP",
+                          "name": "R3-ST",
+                          "width": 100,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "K2KZ7",
+                              "name": "R3-B3",
+                              "fill": "$surface-alt",
+                              "cornerRadius": 999,
+                              "padding": [
+                                2,
+                                10
+                              ],
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "a5Yxwg",
+                                  "name": "R3-B3-T",
+                                  "fill": "$text-secondary",
+                                  "content": "解析中",
+                                  "fontFamily": "$font-body",
+                                  "fontSize": 11,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "crjAR",
+                          "name": "R3-OP",
+                          "width": 150,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "jxlIn",
+                              "name": "R3-OpT",
+                              "fill": "$text-muted",
+                              "content": "—",
+                              "fontFamily": "$font-body",
+                              "fontSize": 12
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "NgiFC",
+                  "name": "Note",
+                  "fill": "$text-muted",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "上传必须挂到分析案例 · 解析由 OCR 引擎异步处理（当前为演示 Mock 引擎 is_demo）· 状态变为「待校验」后点击「进入 OCR 校验」逐行核对并确认",
+                  "lineHeight": 1.7,
+                  "fontFamily": "$font-body",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ],
   "variables": {
