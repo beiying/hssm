@@ -64,6 +64,16 @@ const router = createRouter({
           meta: { title: '干预总览', context: '结构化干预 / 五大干预总览' },
         },
         {
+          path: 'customer-intake',
+          component: () => import('@/views/CustomerIntakeView.vue'),
+          meta: { title: '客户信息', context: '客户数据上传 / 新客户建档' },
+        },
+        {
+          path: 'report-upload',
+          component: () => import('@/views/ReportUploadView.vue'),
+          meta: { title: '报告上传', context: '客户数据上传 / 报告上传' },
+        },
+        {
           path: 'report-preview',
           component: () => import('@/views/ReportPreviewView.vue'),
           meta: { title: '报告预览', context: '标准化报告生成 / 报告预览' },

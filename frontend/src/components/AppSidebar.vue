@@ -31,8 +31,6 @@ interface NavItem {
   to?: string
   /** 同页分组锚点（query.group → 对应分组滚动定位） */
   query?: Record<string, string>
-  /** 功能在别处入口：点击跳转 path 并提示操作指引（不伪装为独立页面） */
-  goHint?: { path: string; message: string }
   /** 未实现关卡：点击仅提示，不伪装可用 */
   pending?: string
 }
@@ -63,22 +61,9 @@ const navGroups: NavGroup[] = [
   {
     title: '客户数据上传',
     items: [
-      {
-        label: '客户信息',
-        icon: Files,
-        goHint: {
-          path: '/customers',
-          message: '客户基础档案在「客户列表 / 客户详情」维护；问卷信息模块待业务输入（D03）',
-        },
-      },
-      {
-        label: '报告上传',
-        icon: Upload,
-        goHint: {
-          path: '/customers',
-          message: '上传入口：进入客户详情 →「上传报告」（需挂到具体分析案例）',
-        },
-      },
+      // 向导流程（2026-10-24）：客户信息=建档向导起点，报告上传=独立上传页（P14/P15）
+      { label: '客户信息', icon: Files, to: '/customer-intake' },
+      { label: '报告上传', icon: Upload, to: '/report-upload' },
       { label: 'OCR 校验', icon: DocumentChecked, to: '/ocr-review' },
     ],
   },
@@ -142,11 +127,6 @@ function handleNav(item: NavItem): void {
     void router.push({ path: item.to, query: item.query })
     return
   }
-  if (item.goHint) {
-    ElMessage.info(item.goHint.message)
-    void router.push(item.goHint.path)
-    return
-  }
   ElMessage.info(`「${item.label}」属 ${item.pending ?? '后续'} 关卡，待实现`)
 }
 
@@ -180,12 +160,8 @@ function handleUserAction(action: 'profile' | 'logout'): void {
           :key="item.label"
           type="button"
           class="nav-item"
-          :class="{ active: isActive(item), pending: !item.to && !item.goHint }"
-          :title="
-            item.to || item.goHint
-              ? item.label
-              : `待实现（${item.pending ?? '后续关卡'}）`
-          "
+          :class="{ active: isActive(item), pending: !item.to }"
+          :title="item.to ? item.label : `待实现（${item.pending ?? '后续关卡'}）`"
           @click="handleNav(item)"
         >
           <el-icon :size="16"><component :is="item.icon" /></el-icon>
