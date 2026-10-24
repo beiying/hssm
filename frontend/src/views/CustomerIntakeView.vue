@@ -151,6 +151,32 @@ onMounted(async () => {
     </div>
 
     <div class="main-row">
+      <!-- 已有客户入口 -->
+      <div class="hssm-card existing-card">
+        <div class="card-title">已有客户？继续分析</div>
+        <p class="existing-desc">
+          老客户复查或二次分析无需重新建档：搜索已有客户，进入报告上传选择其案例继续。
+        </p>
+        <el-input v-model="searchKeyword" placeholder="搜索客户姓名 / 手机号" clearable />
+        <div class="match-list">
+          <button
+            v-for="c in matchedCustomers"
+            :key="c.id"
+            class="match-item"
+            type="button"
+            @click="pickExisting(c)"
+          >
+            <span class="match-name">{{ c.name }}</span>
+            <span class="match-sub">{{ genderLabel(c.gender) }}<template v-if="c.phone"> · {{ c.phone }}</template></span>
+            <span class="match-go">去上传 →</span>
+          </button>
+          <p v-if="matchedCustomers.length === 0" class="existing-hint">
+            未找到匹配客户；确认姓名或在「客户列表」查看全部。
+          </p>
+        </div>
+        <p class="existing-hint">提示：从「客户列表」进入详情可查看该客户全部历史案例。</p>
+      </div>
+
       <!-- 向导主卡 -->
       <div class="hssm-card wizard-card">
         <!-- 第 1 步：新建客户 -->
@@ -246,32 +272,6 @@ onMounted(async () => {
             也可稍后从侧栏「报告上传」进入（客户与案例已就绪）。
           </p>
         </template>
-      </div>
-
-      <!-- 已有客户入口 -->
-      <div class="hssm-card existing-card">
-        <div class="card-title">已有客户？继续分析</div>
-        <p class="existing-desc">
-          老客户复查或二次分析无需重新建档：搜索已有客户，进入报告上传选择其案例继续。
-        </p>
-        <el-input v-model="searchKeyword" placeholder="搜索客户姓名 / 手机号" clearable />
-        <div class="match-list">
-          <button
-            v-for="c in matchedCustomers"
-            :key="c.id"
-            class="match-item"
-            type="button"
-            @click="pickExisting(c)"
-          >
-            <span class="match-name">{{ c.name }}</span>
-            <span class="match-sub">{{ genderLabel(c.gender) }}<template v-if="c.phone"> · {{ c.phone }}</template></span>
-            <span class="match-go">去上传 →</span>
-          </button>
-          <p v-if="matchedCustomers.length === 0" class="existing-hint">
-            未找到匹配客户；确认姓名或在「客户列表」查看全部。
-          </p>
-        </div>
-        <p class="existing-hint">提示：从「客户列表」进入详情可查看该客户全部历史案例。</p>
       </div>
     </div>
 
