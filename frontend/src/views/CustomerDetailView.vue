@@ -223,11 +223,11 @@ onMounted(() => {
         subtitle="客户档案 · 分析案例 · 报告记录（数据范围：本人创建）"
       >
         <template #actions>
-          <el-button size="large" @click="filesDialogVisible = true">
-            <el-icon class="btn-icon"><Upload /></el-icon>上传报告
-          </el-button>
           <el-button type="primary" size="large" @click="openCreateDialog">
             <el-icon class="btn-icon"><Plus /></el-icon>新建分析案例
+          </el-button>
+          <el-button size="large" @click="filesDialogVisible = true">
+            <el-icon class="btn-icon"><Upload /></el-icon>上传报告
           </el-button>
         </template>
       </PageHeader>
