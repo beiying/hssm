@@ -286,7 +286,7 @@ onMounted(async () => {
 .hssm-card { background: #fff; border: 1px solid var(--hssm-border, #e5eaf0); border-radius: 14px; padding: 20px; }
 .steps-card { margin-bottom: 16px; padding: 18px 24px; }
 .card-title { font-size: 15px; font-weight: 600; margin-bottom: 14px; }
-.main-row { display: flex; gap: 16px; align-items: flex-start; }
+.main-row { display: flex; gap: 16px; align-items: stretch; }
 .wizard-card { flex: 1; min-width: 0; }
 .intake-form { max-width: 560px; }
 .full-width { width: 100%; }
@@ -294,9 +294,9 @@ onMounted(async () => {
 .done-row { display: flex; align-items: center; gap: 10px; }
 .done-kv { color: var(--hssm-text-secondary, #758394); font-size: 13px; }
 .done-note { color: var(--hssm-text-secondary, #758394); font-size: 13px; line-height: 1.8; margin: 0; }
-.existing-card { width: 380px; flex-shrink: 0; }
+.existing-card { width: 380px; flex-shrink: 0; display: flex; flex-direction: column; }
 .existing-desc { color: var(--hssm-text-secondary, #758394); font-size: 12px; line-height: 1.7; margin: 0 0 12px; }
-.match-list { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow-y: auto; }
+.match-list { margin-top: 10px; flex: 1; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
 .match-item { display: flex; align-items: center; gap: 8px; border: 1px solid var(--hssm-border, #e5eaf0); border-radius: 8px; background: #fff; padding: 8px 10px; cursor: pointer; font-size: 13px; text-align: left; }
 .match-item:hover { border-color: var(--hssm-primary, #0db5a7); background: rgba(13, 181, 167, 0.04); }
 .match-name { font-weight: 600; }
