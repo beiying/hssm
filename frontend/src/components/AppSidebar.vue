@@ -70,8 +70,8 @@ const navGroups: NavGroup[] = [
   {
     title: 'AI 辅助分析',
     items: [
-      { label: '系统总览', icon: Monitor, to: '/state-overview' },
       { label: '异常指标', icon: Warning, to: '/abnormal-indicators' },
+      { label: '系统总览', icon: Monitor, to: '/state-overview' },
       { label: '疾病风险', icon: TrendCharts, to: '/risk' },
       { label: 'AI 分析解读', icon: MagicStick, to: '/ai-analysis' },
     ],
