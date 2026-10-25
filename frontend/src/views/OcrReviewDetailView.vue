@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowLeft } from '@element-plus/icons-vue'
+import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
 import { getFile } from '@/api/files'
 import {
   batchDeleteOcrIndicators,
@@ -410,6 +410,16 @@ onMounted(async () => {
             @click="handleConfirm"
           >
             确认完成（{{ reviewedCount }}/{{ task.indicators.length }}）
+          </el-button>
+          <!-- 下一步主入口：确认完成的视线原位衔接，避免状态条链接被忽略 -->
+          <el-button
+            v-if="task.status === 'calculable'"
+            type="primary"
+            size="large"
+            @click="goAbnormalIndicators"
+          >
+            前往异常指标标记
+            <el-icon class="btn-icon"><ArrowRight /></el-icon>
           </el-button>
         </template>
       </PageHeader>
