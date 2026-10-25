@@ -84,6 +84,12 @@ export async function retryOcrTask(taskId: number): Promise<OcrTaskDetail> {
   return data
 }
 
+/** 删除上传记录（任务级）：级联文件+指标行+存储字节；已进入可计算状态的任务 409 */
+export async function deleteOcrTask(taskId: number): Promise<{ deleted: string }> {
+  const { data } = await http.delete<{ deleted: string }>(`/ocr/tasks/${taskId}`)
+  return data
+}
+
 export async function listIndicatorDictionary(): Promise<ListResult<IndicatorDictionaryItem>> {
   const { data } = await http.get<ListResult<IndicatorDictionaryItem>>('/indicator-dictionary')
   return data

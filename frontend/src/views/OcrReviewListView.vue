@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { listMyOcrTasks } from '@/api/ocr'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { deleteOcrTask, listMyOcrTasks } from '@/api/ocr'
 import EmptyState from '@/components/EmptyState.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusBadge, { type StateKey } from '@/components/StatusBadge.vue'
@@ -92,6 +93,32 @@ function openReview(taskId: number): void {
   void router.push(`/ocr-review/${taskId}`)
 }
 
+const deletingTaskId = ref<number | null>(null)
+
+async function handleDeleteTask(task: OcrTaskListItem): Promise<void> {
+  try {
+    await ElMessageBox.confirm(
+      `删除「${task.customer.name} · ${task.file.original_filename}」的上传记录？` +
+        '将一并删除该任务的报告文件、指标行与存储字节（审计留痕），不可恢复；' +
+        '已进入可计算状态的任务不可删除。',
+      '删除上传记录',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+  deletingTaskId.value = task.id
+  try {
+    await deleteOcrTask(task.id)
+    tasks.value = tasks.value.filter((t) => t.id !== task.id)
+    ElMessage.success('已删除该上传记录')
+  } catch {
+    // calculable 409 等由拦截器统一提示
+  } finally {
+    deletingTaskId.value = null
+  }
+}
+
 onMounted(() => {
   setContext('客户数据上传 / OCR 校验')
   void load()
@@ -155,6 +182,13 @@ onMounted(() => {
         <span class="td w-op">
           <a class="a-link" @click="openReview(t.id)">
             {{ t.status === 'waiting_review' ? '进入校验' : '查看' }}
+          </a>
+          <a
+            class="a-link del"
+            :class="{ disabled: deletingTaskId === t.id }"
+            @click="handleDeleteTask(t)"
+          >
+            删除
           </a>
         </span>
       </div>
@@ -256,7 +290,22 @@ onMounted(() => {
 .w-file { width: 200px; }
 .w-status { width: 150px; }
 .w-time { width: 130px; }
-.w-op { width: 80px; }
+.w-op { width: 110px; }
+
+.w-op {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.a-link.del {
+  color: var(--hssm-state-imbalance);
+}
+
+.a-link.del.disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
 
 .w-status {
   display: inline-flex;

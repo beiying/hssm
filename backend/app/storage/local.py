@@ -34,5 +34,11 @@ class LocalFileStorage:
             raise StorageError(f"对象不存在：{key}")
         return target.stat().st_size
 
+    def delete(self, key: str) -> None:
+        """删除对象字节（不存在视为已清理，幂等）。"""
+        target = self._resolve(key)
+        if target.is_file():
+            target.unlink()
+
     def root_path(self) -> Path:
         return self._root

@@ -89,6 +89,7 @@ uv run python -m app.cli check-db    # 数据库连通检查
 | POST | /ocr/tasks/{id}/indicators/batch-delete | 批量删除指标行（row_ids 全量校验属主后原子删除；单条审计事件挂任务） |
 | POST | /ocr/tasks/{id}/confirm | 校验门禁：全部待校验行处置后方可确认；≥1 行有效映射才 calculable |
 | POST | /ocr/tasks/{id}/retry | 重试解析（failed 任务，或无指标行的历史任务） |
+| DELETE | /ocr/tasks/{id} | 删除上传记录（任务级：级联报告文件+指标行+存储字节；calculable 任务 409——已进入计算链路删除会破坏结论溯源；审计 ocr_task_deleted 留痕文件名/状态/行数/校验进度/存储清理结果） |
 | GET | /indicator-dictionary | 标准指标字典（D02 未交付，当前全部 is_demo 夹具） |
 | POST | /cases/{id}/state/calculate | 执行 State 计算：规则引擎纯函数裁决八大系统（无可计算任务 409；每次生成新 execution，历史全保留；LLM 不参与） |
 | GET | /cases/{id}/state | 案例最新系统状态（恒定八系统；含追溯链：输入值→标准化值→命中规则→规则版本；未计算时返回显式空态） |

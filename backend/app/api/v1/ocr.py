@@ -252,3 +252,25 @@ def retry_ocr_task(
         request=request,
     )
     return OcrTaskOut.model_validate(task)
+
+
+@router.delete("/tasks/{task_id}")
+def delete_ocr_task(
+    task_id: int,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """删除上传记录（任务级）：级联文件+指标行+存储字节；calculable 409 保溯源。"""
+    task = _get_task_for_user(db, current_user, task_id)
+    meta = ocr_task_service.delete_task_with_file(db, task)
+    audit.record(
+        db,
+        event_type=audit.EVENT_OCR_TASK_DELETED,
+        user_id=current_user.id,
+        entity_type="ocr_task",
+        entity_id=task_id,
+        meta=meta,
+        request=request,
+    )
+    return {"deleted": "task_with_file"}
