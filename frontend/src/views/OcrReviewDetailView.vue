@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowLeft } from '@element-plus/icons-vue'
 import { getFile } from '@/api/files'
 import {
+  batchDeleteOcrIndicators,
   confirmOcrTask,
+  deleteOcrIndicator,
   getOcrTask,
   listIndicatorDictionary,
   retryOcrTask,
@@ -40,6 +42,30 @@ const loading = ref(false)
 const loadError = ref(false)
 const confirming = ref(false)
 const retrying = ref(false)
+
+// ---- 删除（仅待校验态；误识别/无关行的人工裁决，审计留痕）----
+const selectedIds = ref<Set<number>>(new Set())
+const deleting = ref(false)
+const selectedCount = computed(() => selectedIds.value.size)
+const allSelected = computed(
+  () =>
+    editable.value &&
+    (task.value?.indicators.length ?? 0) > 0 &&
+    selectedCount.value === task.value?.indicators.length
+)
+
+function toggleSelect(rowId: number, checked: boolean): void {
+  const next = new Set(selectedIds.value)
+  if (checked) next.add(rowId)
+  else next.delete(rowId)
+  selectedIds.value = next
+}
+
+function toggleSelectAll(checked: boolean): void {
+  selectedIds.value = checked
+    ? new Set((task.value?.indicators ?? []).map((r) => r.id))
+    : new Set()
+}
 
 // ---- 编辑对话框 ----
 const editVisible = ref(false)
@@ -210,6 +236,57 @@ function replaceRow(updated: OcrIndicator): void {
   if (index >= 0) task.value.indicators[index] = updated
 }
 
+async function handleDeleteRow(row: OcrIndicator): Promise<void> {
+  if (task.value == null) return
+  try {
+    await ElMessageBox.confirm(
+      `删除指标行「${row.raw_name}」？删除后该行不参与校验与计算；操作记录审计日志，引擎原始输出仍留痕。`,
+      '删除指标行',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+    )
+  } catch {
+    return // 用户取消
+  }
+  try {
+    await deleteOcrIndicator(task.value.id, row.id)
+    task.value.indicators = task.value.indicators.filter((r) => r.id !== row.id)
+    if (selectedIds.value.has(row.id)) {
+      const next = new Set(selectedIds.value)
+      next.delete(row.id)
+      selectedIds.value = next
+    }
+    ElMessage.success('已删除该行')
+  } catch {
+    // 状态门禁 409 等由拦截器统一提示
+  }
+}
+
+async function handleBatchDelete(): Promise<void> {
+  if (task.value == null || selectedCount.value === 0) return
+  const ids = Array.from(selectedIds.value)
+  try {
+    await ElMessageBox.confirm(
+      `删除所选 ${ids.length} 行指标？删除后不参与校验与计算；操作记录审计日志，引擎原始输出仍留痕。`,
+      '批量删除指标行',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+  deleting.value = true
+  try {
+    const result = await batchDeleteOcrIndicators(task.value.id, ids)
+    const removed = new Set(ids)
+    task.value.indicators = task.value.indicators.filter((r) => !removed.has(r.id))
+    selectedIds.value = new Set()
+    ElMessage.success(`已删除 ${result.deleted} 行`)
+  } catch {
+    // 统一错误处理
+  } finally {
+    deleting.value = false
+  }
+}
+
 async function handleConfirm(): Promise<void> {
   if (task.value == null) return
   confirming.value = true
@@ -233,6 +310,7 @@ async function handleRetry(): Promise<void> {
   retrying.value = true
   try {
     task.value = await retryOcrTask(task.value.id)
+    selectedIds.value = new Set() // 重解析重建全部行，选择集失效
     ElMessage.success('已重新解析')
   } catch {
     // 统一错误处理
@@ -381,9 +459,29 @@ onMounted(async () => {
           <div class="card-title-row">
             <span class="card-title">指标校验（{{ task.indicators.length }}）</span>
             <span class="hint">原始列为报告现行值（可修正）；标准化列仅按字典规则生成</span>
+            <el-button
+              v-if="editable"
+              class="batch-del-btn"
+              size="small"
+              type="danger"
+              plain
+              :disabled="selectedCount === 0"
+              :loading="deleting"
+              @click="handleBatchDelete"
+            >
+              删除所选{{ selectedCount > 0 ? `（${selectedCount}）` : '' }}
+            </el-button>
           </div>
           <div class="ind-table">
             <div class="ind-head">
+              <span v-if="editable" class="h c-sel">
+                <input
+                  type="checkbox"
+                  class="sel-box"
+                  :checked="allSelected"
+                  @change="toggleSelectAll(($event.target as HTMLInputElement).checked)"
+                />
+              </span>
               <span class="h c-name">指标</span><span class="h c-val">原始值</span>
               <span class="h c-ref">参考范围</span><span class="h c-conf">置信度</span>
               <span class="h c-map">标准映射</span><span class="h c-norm">标准化值</span>
@@ -392,7 +490,7 @@ onMounted(async () => {
             <EmptyState
               v-if="task.indicators.length === 0"
               title="暂无指标行"
-              :desc="legacyEmpty ? '该任务为历史数据，点击右上角「重新解析」生成待校验指标' : '解析未产出指标'"
+              :desc="legacyEmpty ? '该任务为历史数据或行已全部删除，点击右上角「重新解析」生成待校验指标' : '解析未产出指标'"
             />
             <div
               v-for="row in task.indicators"
@@ -400,6 +498,14 @@ onMounted(async () => {
               class="ind-row"
               :class="{ pending: row.needs_review, done: !row.needs_review }"
             >
+              <span v-if="editable" class="c c-sel">
+                <input
+                  type="checkbox"
+                  class="sel-box"
+                  :checked="selectedIds.has(row.id)"
+                  @change="toggleSelect(row.id, ($event.target as HTMLInputElement).checked)"
+                />
+              </span>
               <span class="c name c-name">
                 {{ row.raw_name }}
                 <span
@@ -425,6 +531,7 @@ onMounted(async () => {
                 <template v-if="editable">
                   <a class="a-link" @click="openEdit(row)">修正</a>
                   <a v-if="row.needs_review" class="a-link ok" @click="reviewRow(row)">确认</a>
+                  <a class="a-link del" @click="handleDeleteRow(row)">删除</a>
                 </template>
                 <template v-else>—</template>
               </span>
@@ -432,7 +539,8 @@ onMounted(async () => {
           </div>
           <p class="foot-note">
             「超出参考范围」仅为数值与报告原始参考范围的数据层比较，不构成医学结论；
-            未映射指标不猜测标准化；确认门禁要求全部待校验行处置完成。字典与换算当前为
+            未映射指标不猜测标准化；确认门禁要求全部待校验行确认、修正或删除后完成；
+            删除仅待校验态可用（审计留痕，引擎原始输出保留）。字典与换算当前为
             is_demo 演示夹具（待 D02 交付转正）。
           </p>
         </div>
@@ -680,6 +788,26 @@ onMounted(async () => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.c-sel {
+  width: 26px;
+  flex-shrink: 0;
+}
+
+.sel-box {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--hssm-primary);
+  cursor: pointer;
+}
+
+.batch-del-btn {
+  margin-left: auto;
+}
+
+.a-link.del {
+  color: var(--hssm-state-imbalance);
 }
 
 .c.name {

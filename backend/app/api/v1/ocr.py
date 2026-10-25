@@ -13,7 +13,11 @@ from app.models.ocr_indicator import OcrIndicator
 from app.models.ocr_task import OcrTask
 from app.models.report_file import ReportFile
 from app.models.user import User
-from app.schemas.indicator import OcrIndicatorOut, OcrIndicatorUpdateIn
+from app.schemas.indicator import (
+    OcrIndicatorBatchDeleteIn,
+    OcrIndicatorOut,
+    OcrIndicatorUpdateIn,
+)
 from app.schemas.ocr_task import (
     OcrTaskCaseBrief,
     OcrTaskConfirmOut,
@@ -118,6 +122,64 @@ def update_ocr_indicator(
         request=request,
     )
     return OcrIndicatorOut.model_validate(row)
+
+
+@router.delete("/tasks/{task_id}/indicators/{row_id}")
+def delete_ocr_indicator(
+    task_id: int,
+    row_id: int,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """删除单行（仅待校验态；误识别/无关行的人工裁决，审计留痕）。"""
+    task = _get_task_for_user(db, current_user, task_id)
+    rows = indicator_service.delete_rows(db, current_user, task, [row_id])
+    row = rows[0]
+    audit.record(
+        db,
+        event_type=audit.EVENT_OCR_INDICATOR_DELETED,
+        user_id=current_user.id,
+        entity_type="ocr_indicator",
+        entity_id=row.id,
+        meta={
+            "task_id": task_id,
+            "raw_name": row.raw_name,
+            "raw_value": row.raw_value,
+            "batch": False,
+        },
+        request=request,
+    )
+    return {"deleted": 1}
+
+
+@router.post("/tasks/{task_id}/indicators/batch-delete")
+def batch_delete_ocr_indicators(
+    task_id: int,
+    payload: OcrIndicatorBatchDeleteIn,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """批量删除指标行：全量校验属主后原子删除，单条审计事件挂任务。"""
+    task = _get_task_for_user(db, current_user, task_id)
+    rows = indicator_service.delete_rows(db, current_user, task, payload.row_ids)
+    audit.record(
+        db,
+        event_type=audit.EVENT_OCR_INDICATOR_DELETED,
+        user_id=current_user.id,
+        entity_type="ocr_task",
+        entity_id=task.id,
+        meta={
+            "task_id": task_id,
+            "count": len(rows),
+            "row_ids": payload.row_ids,
+            "names": [r.raw_name for r in rows],
+            "batch": True,
+        },
+        request=request,
+    )
+    return {"deleted": len(rows)}
 
 
 @router.post("/tasks/{task_id}/confirm", response_model=OcrTaskConfirmOut)

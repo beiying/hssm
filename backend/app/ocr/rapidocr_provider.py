@@ -133,9 +133,20 @@ class RapidOcrProvider:
         is_pdf = (mime or "").lower() == "application/pdf" or lowered.endswith(".pdf")
 
         if is_excel:
-            return self._result(read_xlsx_items(file_bytes), "rapidocr/excel-direct", ["excel"])
+            try:
+                return self._result(read_xlsx_items(file_bytes), "rapidocr/excel-direct", ["excel"])
+            except OcrParseError:
+                raise
+            except Exception as exc:
+                raise OcrParseError(f"Excel 文件无法解析：{exc}") from exc
         if is_pdf:
-            return self._parse_pdf(file_bytes, deadline)
+            try:
+                return self._parse_pdf(file_bytes, deadline)
+            except OcrParseError:
+                raise
+            except Exception as exc:
+                # 损坏/加密 PDF（pypdfium2 PdfiumError 等）→ 解析失败，走重试链路而非 500
+                raise OcrParseError(f"PDF 文件无法解析：{exc}") from exc
         if (mime or "").startswith("image/") or lowered.endswith((".jpg", ".jpeg", ".png")):
             from PIL import Image
 

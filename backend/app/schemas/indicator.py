@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class IndicatorDictionaryOut(BaseModel):
@@ -57,6 +57,21 @@ class OcrIndicatorUpdateIn(BaseModel):
     raw_reference_range: str | None = None
     normalized_indicator_id: int | None = None
     reviewed: bool = False
+
+
+class OcrIndicatorBatchDeleteIn(BaseModel):
+    """批量删除指标行：仅待校验态；全量校验属主后原子删除。"""
+
+    row_ids: list[int]
+
+    @field_validator("row_ids")
+    @classmethod
+    def _non_empty_and_unique(cls, v: list[int]) -> list[int]:
+        if not v:
+            raise ValueError("row_ids 不能为空")
+        if len(set(v)) != len(v):
+            raise ValueError("row_ids 不能有重复")
+        return v
 
 
 # ---------------------------------------------------------------- G9：异常指标标记

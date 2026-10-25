@@ -5,6 +5,7 @@
 """
 import hashlib
 import json
+import time
 
 import sqlalchemy as sa
 
@@ -254,6 +255,8 @@ def test_published_version_immutable_snapshot(client, alice_token):
 def test_h5_link_regeneration_invalidates_old(client, alice_token):
     case_id, body = _published_case(client, alice_token, name="链接轮换客户")
     old_token = body["latest"]["h5"]["token"]
+    # token 载荷仅 iat/exp（秒级）：同秒两次签发字节级相同，跨秒消除假失败
+    time.sleep(1.1)
     resp = client.post(f"/api/v1/cases/{case_id}/report/h5-link", headers=_hdr(alice_token))
     assert resp.status_code == 200, resp.text
     new_token = resp.json()["token"]

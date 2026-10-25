@@ -195,6 +195,38 @@ def update_row(
     return row
 
 
+def delete_rows(db: Session, user: User, task: OcrTask, row_ids: list[int]) -> list[OcrIndicator]:
+    """删除指标行（人工裁决：误识别/无关行不进校验与计算）。
+
+    - 仅待校验状态可删（已确认/可计算任务锁定，变更走重新解析）；
+    - 删除即合法处置：待校验行删后不再拦确认门禁；
+    - 留痕：行内容摘要进审计日志（ocr_indicator_deleted）；
+      引擎原始输出全量保留在 task.result，删行不破坏引擎层留痕；
+    - 全量校验属主后原子删除：任一 id 不属本任务 → 404 整体不动。
+    """
+    if task.status != STATUS_WAITING_REVIEW:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "conflict",
+                "message": "仅待校验状态的任务可删除指标行（已确认后的增删请重新解析）",
+            },
+        )
+    rows = db.scalars(
+        select(OcrIndicator).where(
+            OcrIndicator.ocr_task_id == task.id, OcrIndicator.id.in_(row_ids)
+        )
+    ).all()
+    by_id = {r.id: r for r in rows}
+    missing = [rid for rid in row_ids if rid not in by_id]
+    if missing:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    for row in rows:
+        db.delete(row)
+    db.commit()
+    return list(rows)
+
+
 def confirm_task(db: Session, user: User, task: OcrTask) -> tuple[OcrTask, str | None]:
     """校验门禁：全部 needs_review 行处置后方可确认。
 
@@ -211,7 +243,7 @@ def confirm_task(db: Session, user: User, task: OcrTask) -> tuple[OcrTask, str |
             status_code=status.HTTP_409_CONFLICT,
             detail={
                 "code": "conflict",
-                "message": "任务无可校验指标行（历史数据），请先重新解析",
+                "message": "任务无可校验指标行（历史数据或已全部删除），请先重新解析",
             },
         )
     pending = [r for r in task.indicators if r.needs_review]
@@ -220,7 +252,7 @@ def confirm_task(db: Session, user: User, task: OcrTask) -> tuple[OcrTask, str |
             status_code=status.HTTP_409_CONFLICT,
             detail={
                 "code": "conflict",
-                "message": f"存在 {len(pending)} 条未处置的待校验指标（低置信/异常/未映射），请先逐条确认或修正",
+                "message": f"存在 {len(pending)} 条未处置的待校验指标（低置信/异常/未映射），请先逐条确认、修正或删除",
             },
         )
 

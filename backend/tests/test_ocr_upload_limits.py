@@ -56,6 +56,25 @@ def test_upload_broken_pdf_not_blocked_at_upload(client, alice_token):
     assert resp.status_code == 201, resp.text
 
 
+def test_broken_pdf_fails_not_500_in_rapidocr_mode(client, alice_token, rapidocr_mode):
+    """rapidocr 模式损坏 PDF：解析转 failed（可重试），绝不 500。"""
+    case_id = _setup_case(client, alice_token)
+    resp = _upload(
+        client, alice_token, case_id, "损坏件.pdf", b"%PDF-1.4 garbage bytes", "application/pdf"
+    )
+    assert resp.status_code == 201, resp.text
+    task = resp.json()["ocr_task"]
+    assert task["status"] == "failed"
+    assert "无法解析" in (task["error"] or "")
+
+    # 重试链路可用：换有效文本层 PDF 重新解析前先构造（重试仍失败属预期，验证不 500 即可）
+    resp = client.post(
+        f"/api/v1/ocr/tasks/{task['id']}/retry", headers=auth_header(alice_token)
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["status"] == "failed"
+
+
 def test_rapidocr_text_pdf_needs_review_and_gate(client, alice_token, rapidocr_mode):
     """用例5+6：字段校验（单位非法）/跨页同名 → needs_review；门禁保留。
 

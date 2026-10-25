@@ -47,6 +47,22 @@ export async function confirmOcrTask(taskId: number): Promise<OcrConfirmResult> 
   return data
 }
 
+export async function deleteOcrIndicator(taskId: number, rowId: number): Promise<{ deleted: number }> {
+  const { data } = await http.delete<{ deleted: number }>(`/ocr/tasks/${taskId}/indicators/${rowId}`)
+  return data
+}
+
+export async function batchDeleteOcrIndicators(
+  taskId: number,
+  rowIds: number[]
+): Promise<{ deleted: number }> {
+  const { data } = await http.post<{ deleted: number }>(
+    `/ocr/tasks/${taskId}/indicators/batch-delete`,
+    { row_ids: rowIds }
+  )
+  return data
+}
+
 export async function retryOcrTask(taskId: number): Promise<OcrTaskDetail> {
   const { data } = await http.post<OcrTaskDetail>(`/ocr/tasks/${taskId}/retry`)
   return data

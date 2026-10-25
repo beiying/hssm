@@ -84,6 +84,8 @@ uv run python -m app.cli check-db    # 数据库连通检查
 | GET | /ocr/tasks?status= | 我的 OCR 任务工作列表（含客户/案例/文件上下文） |
 | GET | /ocr/tasks/{id} | OCR 任务详情（状态机：pending→parsing→waiting_review→confirmed→calculable / failed，含指标行） |
 | PUT | /ocr/tasks/{id}/indicators/{row_id} | 人工修正/更换映射/逐条确认（引擎原始输出快照不可变，自动重算标准化） |
+| DELETE | /ocr/tasks/{id}/indicators/{row_id} | 删除指标行（仅待校验态；误识别/无关行的人工裁决；审计 ocr_indicator_deleted，引擎原始输出保留在 task.result） |
+| POST | /ocr/tasks/{id}/indicators/batch-delete | 批量删除指标行（row_ids 全量校验属主后原子删除；单条审计事件挂任务） |
 | POST | /ocr/tasks/{id}/confirm | 校验门禁：全部待校验行处置后方可确认；≥1 行有效映射才 calculable |
 | POST | /ocr/tasks/{id}/retry | 重试解析（failed 任务，或无指标行的历史任务） |
 | GET | /indicator-dictionary | 标准指标字典（D02 未交付，当前全部 is_demo 夹具） |
