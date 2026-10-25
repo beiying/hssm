@@ -21,11 +21,42 @@ const tasks = ref<OcrTaskListItem[]>([])
 const loading = ref(false)
 const loadError = ref(false)
 const filter = ref<FilterKey>('waiting_review')
+/** 客户/案例筛选（前端级联：任务列表自带上下文，零后端查询） */
+const customerFilter = ref<number | null>(null)
+const caseFilter = ref<number | null>(null)
+
+/** 客户候选：当前任务列表去重 */
+const customers = computed(() => {
+  const m = new Map<number, string>()
+  for (const t of tasks.value) m.set(t.customer.id, t.customer.name)
+  return Array.from(m, ([id, name]) => ({ id, name }))
+})
+
+/** 案例候选：级联限定在所选客户（未选客户时为全部案例） */
+const cases = computed(() => {
+  const m = new Map<number, string>()
+  for (const t of tasks.value) {
+    if (customerFilter.value == null || t.customer.id === customerFilter.value) {
+      m.set(t.case.id, t.case.name)
+    }
+  }
+  return Array.from(m, ([id, name]) => ({ id, name }))
+})
+
+function onCustomerChange(): void {
+  // 客户切换后，已选案例若不属于新客户则清空
+  if (caseFilter.value != null && !cases.value.some((c) => c.id === caseFilter.value)) {
+    caseFilter.value = null
+  }
+}
 
 const shown = computed(() =>
-  filter.value === 'all'
-    ? tasks.value
-    : tasks.value.filter((t) => t.status === 'waiting_review')
+  tasks.value.filter(
+    (t) =>
+      (filter.value === 'all' || t.status === 'waiting_review') &&
+      (customerFilter.value == null || t.customer.id === customerFilter.value) &&
+      (caseFilter.value == null || t.case.id === caseFilter.value)
+  )
 )
 
 const waitingCount = computed(
@@ -74,6 +105,25 @@ onMounted(() => {
       :subtitle="`待校验 ${waitingCount} 项 · 低置信 / 超出参考范围 / 未映射指标需逐条人工处置`"
     >
       <template #actions>
+        <el-select
+          v-model="customerFilter"
+          clearable
+          filterable
+          placeholder="全部客户"
+          class="sel-customer"
+          @change="onCustomerChange"
+        >
+          <el-option v-for="c in customers" :key="c.id" :label="c.name" :value="c.id" />
+        </el-select>
+        <el-select
+          v-model="caseFilter"
+          clearable
+          filterable
+          placeholder="全部案例"
+          class="sel-case"
+        >
+          <el-option v-for="c in cases" :key="c.id" :label="c.name" :value="c.id" />
+        </el-select>
         <el-radio-group v-model="filter">
           <el-radio-button value="waiting_review">待校验</el-radio-button>
           <el-radio-button value="all">全部</el-radio-button>
@@ -111,7 +161,11 @@ onMounted(() => {
       <EmptyState
         v-if="shown.length === 0 && !loading"
         title="暂无待校验任务"
-        desc="在客户详情上传检测报告后，解析完成的任务会出现在这里"
+        :desc="
+          customerFilter != null || caseFilter != null || filter === 'waiting_review'
+            ? '当前筛选条件下没有任务，可切换「全部」或清除客户/案例筛选'
+            : '在客户详情上传检测报告后，解析完成的任务会出现在这里'
+        "
       />
       <p class="foot-note">
         校验门禁：全部待校验行处置完成方可确认；「可计算」仅表示数据资格，不构成任何医学结论。
@@ -130,6 +184,14 @@ onMounted(() => {
 
 .table-card {
   padding: 16px;
+}
+
+.sel-customer {
+  width: 150px;
+}
+
+.sel-case {
+  width: 230px;
 }
 
 .t-head,
