@@ -43,6 +43,8 @@ const loading = ref(false)
 const loadError = ref(false)
 const confirming = ref(false)
 const retrying = ref(false)
+/** 指标校验列表折叠态（收起时仅显示标题行与摘要，展开恢复滚动表格） */
+const tableCollapsed = ref(false)
 
 // ---- 批量操作（仅待校验态；确认=处置完成，删除=人工裁决噪声行，均审计留痕）----
 const selectedIds = ref<Set<number>>(new Set())
@@ -482,11 +484,16 @@ onMounted(async () => {
           </div>
         </div>
 
-        <!-- 右：指标表（P06 联动）+ 其下的文字描述留痕（同列容器，宽屏并排时仍在表格正下方） -->
+        <!-- 指标表（P06 联动）+ 其下的文字描述留痕（纵向堆叠） -->
         <div class="table-col">
         <div class="hssm-card table-card">
           <div class="card-title-row">
-            <span class="card-title">指标校验（{{ task.indicators.length }}）</span>
+            <span class="card-title">
+              指标校验（{{ task.indicators.length }}）
+              <a class="a-link collapse-toggle" @click="tableCollapsed = !tableCollapsed">
+                {{ tableCollapsed ? '展开' : '收起' }} ▾
+              </a>
+            </span>
             <span class="hint">原始列为报告现行值（可修正）；标准化列仅按字典规则生成</span>
             <div v-if="editable" class="batch-ops">
               <el-button
@@ -511,7 +518,7 @@ onMounted(async () => {
               </el-button>
             </div>
           </div>
-          <div class="ind-table">
+          <div v-show="!tableCollapsed" class="ind-table">
             <div class="ind-head">
               <span v-if="editable" class="h c-sel">
                 <input
@@ -715,26 +722,12 @@ onMounted(async () => {
   align-items: stretch;
 }
 
-/* 指标表 + 文字描述同列：宽屏并排布局下文字描述仍在指标表正下方 */
+/* 指标表 + 文字描述同列容器（纵向堆叠布局） */
 .table-col {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  flex: 1;
   min-width: 0;
-}
-
-/* 超宽屏恢复 P06 原型的左右并排布局 */
-@media (min-width: 1720px) {
-  .review-layout {
-    flex-direction: row;
-    align-items: flex-start;
-    flex-wrap: wrap;
-  }
-
-  .preview-card {
-    width: 34%;
-  }
 }
 
 .card-title {
@@ -772,8 +765,8 @@ onMounted(async () => {
 
 .preview-body {
   flex: 1;
-  /* 预览卡整体约占视口 3/4（扣除标题/底栏约 96px） */
-  min-height: clamp(480px, calc(75vh - 96px), 1000px);
+  /* 预览区适度高度（约视口 42%，纵向堆叠布局下为指标表让出空间） */
+  min-height: clamp(280px, 42vh, 520px);
   border: 1px solid var(--hssm-border);
   border-radius: 8px;
   overflow: hidden;
@@ -785,13 +778,13 @@ onMounted(async () => {
 
 .preview-img {
   max-width: 100%;
-  max-height: clamp(480px, calc(75vh - 100px), 960px);
+  max-height: clamp(280px, calc(42vh - 24px), 500px);
   object-fit: contain;
 }
 
 .preview-frame {
   width: 100%;
-  height: clamp(520px, calc(75vh - 70px), 1000px);
+  height: clamp(300px, calc(42vh + 8px), 520px);
   border: none;
 }
 
@@ -816,6 +809,26 @@ onMounted(async () => {
   min-width: 600px;
   padding: 16px;
   overflow-x: auto;
+}
+
+/* 指标表最大高度：超出内部滚动，表头粘性置顶 */
+.ind-table {
+  max-height: 460px;
+  overflow-y: auto;
+  overflow-x: auto;
+}
+
+.ind-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.collapse-toggle {
+  margin-left: 10px;
+  font-size: 12px;
+  font-weight: 400;
+  cursor: pointer;
 }
 
 .ind-head,
