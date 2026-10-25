@@ -482,7 +482,8 @@ onMounted(async () => {
           </div>
         </div>
 
-        <!-- 右：指标表（P06 联动） -->
+        <!-- 右：指标表（P06 联动）+ 其下的文字描述留痕（同列容器，宽屏并排时仍在表格正下方） -->
+        <div class="table-col">
         <div class="hssm-card table-card">
           <div class="card-title-row">
             <span class="card-title">指标校验（{{ task.indicators.length }}）</span>
@@ -603,6 +604,7 @@ onMounted(async () => {
             </el-collapse-item>
           </el-collapse>
         </div>
+        </div>
       </div>
     </template>
 
@@ -711,6 +713,15 @@ onMounted(async () => {
   flex-direction: column;
   gap: 16px;
   align-items: stretch;
+}
+
+/* 指标表 + 文字描述同列：宽屏并排布局下文字描述仍在指标表正下方 */
+.table-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex: 1;
+  min-width: 0;
 }
 
 /* 超宽屏恢复 P06 原型的左右并排布局 */
