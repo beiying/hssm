@@ -6,6 +6,7 @@ import { ArrowLeft } from '@element-plus/icons-vue'
 import { getFile } from '@/api/files'
 import {
   batchDeleteOcrIndicators,
+  batchReviewOcrIndicators,
   confirmOcrTask,
   deleteOcrIndicator,
   getOcrTask,
@@ -43,9 +44,10 @@ const loadError = ref(false)
 const confirming = ref(false)
 const retrying = ref(false)
 
-// ---- 删除（仅待校验态；误识别/无关行的人工裁决，审计留痕）----
+// ---- 批量操作（仅待校验态；确认=处置完成，删除=人工裁决噪声行，均审计留痕）----
 const selectedIds = ref<Set<number>>(new Set())
 const deleting = ref(false)
+const batchReviewing = ref(false)
 const selectedCount = computed(() => selectedIds.value.size)
 const allSelected = computed(
   () =>
@@ -261,6 +263,30 @@ async function handleDeleteRow(row: OcrIndicator): Promise<void> {
   }
 }
 
+async function handleBatchReview(): Promise<void> {
+  if (task.value == null || selectedCount.value === 0) return
+  const ids = Array.from(selectedIds.value)
+  try {
+    await ElMessageBox.confirm(
+      `确认所选 ${ids.length} 行？将标记为已对照原件确认（处置完成）。`,
+      '批量确认指标行',
+      { type: 'info', confirmButtonText: '确认', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+  batchReviewing.value = true
+  try {
+    const result = await batchReviewOcrIndicators(task.value.id, ids)
+    for (const updated of result.indicators) replaceRow(updated)
+    ElMessage.success(`已确认 ${result.reviewed} 行（处置完成）`)
+  } catch {
+    // 状态门禁 409 等由拦截器统一提示
+  } finally {
+    batchReviewing.value = false
+  }
+}
+
 async function handleBatchDelete(): Promise<void> {
   if (task.value == null || selectedCount.value === 0) return
   const ids = Array.from(selectedIds.value)
@@ -459,18 +485,28 @@ onMounted(async () => {
           <div class="card-title-row">
             <span class="card-title">指标校验（{{ task.indicators.length }}）</span>
             <span class="hint">原始列为报告现行值（可修正）；标准化列仅按字典规则生成</span>
-            <el-button
-              v-if="editable"
-              class="batch-del-btn"
-              size="small"
-              type="danger"
-              plain
-              :disabled="selectedCount === 0"
-              :loading="deleting"
-              @click="handleBatchDelete"
-            >
-              删除所选{{ selectedCount > 0 ? `（${selectedCount}）` : '' }}
-            </el-button>
+            <div v-if="editable" class="batch-ops">
+              <el-button
+                size="small"
+                type="success"
+                plain
+                :disabled="selectedCount === 0"
+                :loading="batchReviewing"
+                @click="handleBatchReview"
+              >
+                确认所选{{ selectedCount > 0 ? `（${selectedCount}）` : '' }}
+              </el-button>
+              <el-button
+                size="small"
+                type="danger"
+                plain
+                :disabled="selectedCount === 0"
+                :loading="deleting"
+                @click="handleBatchDelete"
+              >
+                删除所选{{ selectedCount > 0 ? `（${selectedCount}）` : '' }}
+              </el-button>
+            </div>
           </div>
           <div class="ind-table">
             <div class="ind-head">
@@ -825,8 +861,11 @@ onMounted(async () => {
   cursor: pointer;
 }
 
-.batch-del-btn {
+.batch-ops {
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .a-link.del {

@@ -1,21 +1,21 @@
 # HSSM 当前开发状态（每轮必须更新）
 
-- 最近更新时间：2026-10-25（**OCR 真实引擎工程完成待用户复核** + 指标校验行删除[单行+批量]随做随记；向导流程已关闭；G11 待起草）
-- 当前仓库状态：OCR-real-engine 实现+指标行删除随本轮提交；G10 实现见 aef70c7
+- 最近更新时间：2026-10-25（**OCR 真实引擎工程完成待用户复核** + 指标校验批量操作[确认/删除]与悬停交互随做随记；向导流程已关闭；G11 待起草）
+- 当前仓库状态：OCR-real-engine 实现+指标行删除/批量确认随本轮提交；G10 实现见 aef70c7
 - 当前能力关卡：G10（**已关闭**）；下一关卡 G11（云端部署/审计/安全/E2E，未起草）
 - 当前任务卡：docs/tasks/OCR-real-engine.md（**工程完成待用户复核**）；上一张 G10 已关闭
 - 工程完成度：G1～G10 关闭 + OCR-real-engine 工程完成；G11 未起草
 - 医学批准状态：尚未提供正式规则与验收凭证（D01～D12 待核实；**D01 影响 OCR 识别结果转正（定向版面规则+Golden Set 跑分，引擎已接演示态）**、D04 影响 G4 演示规则转正、D05 影响 G5/G6 知识与引用转正、D06 影响 G7 演示风险规则转正、D07/D08 影响 G8 干预与商品映射转正、D09 影响 G10 报告模板与免责声明转正，当前规则/知识/LLM/OCR 全部演示态）
 - 当前分支／提交：main／OCR-real-engine 实现随本轮提交
 
-## 2026-10-25 指标校验行删除（用户需求随做随记，UX 增强；后端 2 端点 + P06 前端）
+## 2026-10-25 指标校验批量操作与悬停交互（用户需求随做随记，UX 增强）
 
-- **需求**：P06 指标校验列表增加删除操作（误识别/无关行的人工裁决），并支持批量删除。
-- **实现**：`indicator_service.delete_rows`（仅 waiting_review 可删 409 其他状态、row_ids 全量校验属主后原子删除任一不属即 404、删除即合法处置不再拦确认门禁）+ API `DELETE /ocr/tasks/{id}/indicators/{row_id}` 与 `POST .../indicators/batch-delete`（schema 校验非空去重）+ 审计 `ocr_indicator_deleted`（单行挂行含 raw_name/value 摘要、批量挂任务含 count/row_ids/names）；**零迁移**——引擎原始输出全量保留在 `task.result`，删行不破坏引擎层留痕；confirm 空行提示与门禁文案微调（「确认、修正或删除」）。前端 P06：行操作加「删除」（确认对话框）、行首复选框+表头全选+「删除所选(n)」按钮（仅待校验态显示，重解析清空选择）+ 页脚说明更新；`api/ocr.ts` 两个新函数。
-- **顺带修复两处**：① conftest 固定 `OCR_PROVIDER=mock` 测试基线（此前 backend/.env 切 rapidocr 会泄漏进测试，无效 PDF 夹具走真引擎报 PdfiumError）；② **rapidocr 模式损坏 PDF/Excel 的底层异常（pypdfium2 PdfiumError 等）未转 OcrParseError 会 500**——provider 分流处统一转解析失败走重试链路，补 API 级回归测试锁定。
-- **验证**：新增 TDD 8 项（单行删/删除即处置门禁通过/确认后 409/跨任务 404/越权 404/批量原子性/空 ids 422/删光后 confirm 409+retry 重建）全过；dev 库真实链路实测（task 24：单行删 200→批量删 200→确认 calculable→已确认态删 409）；npm build 通过；全量回归见本轮提交记录。
-- **交互微调（e02d15f、36de335）**：P06 指标校验列表行操作（修正/确认/删除）改为默认隐藏、鼠标经过该行时显示（`@media (hover: hover)` 触屏设备常显、`:focus-within` 键盘聚焦兜底），悬停行同步高亮（品牌浅底 `--hssm-primary-tint` + 背景过渡），降低操作列视觉噪音。
-- **遗留**：删除为硬删（审计+task.result 双留痕）；G9 医生标注行受状态门禁天然保护（仅 calculable 后可标注而彼时已禁删）。
+- **删除（单行+批量）**：`indicator_service.delete_rows`（仅 waiting_review 可删 409 其他状态、row_ids 全量校验属主后原子删除任一不属即 404、删除即合法处置不再拦确认门禁）+ API `DELETE /ocr/tasks/{id}/indicators/{row_id}` 与 `POST .../indicators/batch-delete` + 审计 `ocr_indicator_deleted`；**零迁移**——引擎原始输出全量保留在 `task.result`。
+- **批量确认**：`indicator_service.review_rows`（与单条确认/删除同状态门禁同原子性；与 update_row(reviewed=True) 同语义：盖 reviewed_by/at、needs_review=False，不动 raw 与标准化）+ API `POST .../indicators/batch-review`（返回更新后行集）+ 审计 `ocr_indicator_batch_reviewed`；schema OcrIndicatorBatchReviewIn 继承批量删除的校验（非空/去重）。
+- **前端 P06**：批量操作组「确认所选(n)」+「删除所选(n)」（确认 success plain 在前、删除 danger plain 在后；行首复选框+表头全选，仅待校验态，重解析清空选择）；行操作「修正/确认/删除」默认隐藏、悬停该行显示并高亮（品牌浅底+背景过渡；`@media (hover: hover)` 触屏常显、`:focus-within` 键盘兜底）；页脚说明更新。
+- **顺带修复三处**：① conftest 固定 `OCR_PROVIDER=mock` 测试基线（.env 切 rapidocr 不再泄漏进测试）；② rapidocr 模式损坏 PDF/Excel 底层异常（pypdfium2 PdfiumError 等）未转 OcrParseError 会 500 → 统一转解析失败走重试链路+测试锁定；③ G10 H5 链接轮换测试同秒签发假失败（token 载荷秒级 iat）→ 跨秒。
+- **验证**：TDD 新增 13 项（删除 8 + 批量确认 5）全过；dev 库真实链路实测（task 24 删除链路、task 25 批量确认→确认门禁 calculable→已确认态 409）；npm build 通过；全量回归 326/326（上一提交时点，本轮新增 5 项已单独全过）。
+- **遗留**：删除为硬删（审计+task.result 双留痕）；G9 医生标注行受状态门禁天然保护。
 
 ## 2026-10-25 OCR 真实引擎执行记录（非能力关卡，G2/G3 引擎升级；工程完成待用户复核）
 

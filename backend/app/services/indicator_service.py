@@ -227,6 +227,39 @@ def delete_rows(db: Session, user: User, task: OcrTask, row_ids: list[int]) -> l
     return list(rows)
 
 
+def review_rows(db: Session, user: User, task: OcrTask, row_ids: list[int]) -> list[OcrIndicator]:
+    """批量确认指标行（逐条「确认」的批量形态）：标记已对照原件、处置完成。
+
+    - 仅待校验状态（与单条确认/删除同门禁）；
+    - 全量校验属主后原子执行：任一 id 不属本任务 → 404 整体不动；
+    - 与 update_row(reviewed=True) 同语义：盖 reviewed_by/at、needs_review=False，
+      不改动 raw 字段与标准化结果。
+    """
+    if task.status != STATUS_WAITING_REVIEW:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "conflict",
+                "message": "仅待校验状态的任务可批量确认指标行（已确认后的变更请重新解析）",
+            },
+        )
+    rows = db.scalars(
+        select(OcrIndicator).where(
+            OcrIndicator.ocr_task_id == task.id, OcrIndicator.id.in_(row_ids)
+        )
+    ).all()
+    by_id = {r.id: r for r in rows}
+    if any(rid not in by_id for rid in row_ids):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    now = datetime.now(UTC)
+    for row in rows:
+        row.reviewed_by = user.id
+        row.reviewed_at = now
+        row.needs_review = False
+    db.commit()
+    return list(rows)
+
+
 def confirm_task(db: Session, user: User, task: OcrTask) -> tuple[OcrTask, str | None]:
     """校验门禁：全部 needs_review 行处置后方可确认。
 

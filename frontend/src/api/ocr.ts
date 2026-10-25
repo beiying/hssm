@@ -52,6 +52,22 @@ export async function deleteOcrIndicator(taskId: number, rowId: number): Promise
   return data
 }
 
+export interface BatchReviewResult {
+  reviewed: number
+  indicators: OcrIndicator[]
+}
+
+export async function batchReviewOcrIndicators(
+  taskId: number,
+  rowIds: number[]
+): Promise<BatchReviewResult> {
+  const { data } = await http.post<BatchReviewResult>(
+    `/ocr/tasks/${taskId}/indicators/batch-review`,
+    { row_ids: rowIds }
+  )
+  return data
+}
+
 export async function batchDeleteOcrIndicators(
   taskId: number,
   rowIds: number[]

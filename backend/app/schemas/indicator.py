@@ -74,6 +74,10 @@ class OcrIndicatorBatchDeleteIn(BaseModel):
         return v
 
 
+class OcrIndicatorBatchReviewIn(OcrIndicatorBatchDeleteIn):
+    """批量确认指标行：校验规则与批量删除一致（非空、去重、属主原子）。"""
+
+
 # ---------------------------------------------------------------- G9：异常指标标记
 
 

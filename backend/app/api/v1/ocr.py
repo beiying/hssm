@@ -15,6 +15,7 @@ from app.models.report_file import ReportFile
 from app.models.user import User
 from app.schemas.indicator import (
     OcrIndicatorBatchDeleteIn,
+    OcrIndicatorBatchReviewIn,
     OcrIndicatorOut,
     OcrIndicatorUpdateIn,
 )
@@ -151,6 +152,36 @@ def delete_ocr_indicator(
         request=request,
     )
     return {"deleted": 1}
+
+
+@router.post("/tasks/{task_id}/indicators/batch-review")
+def batch_review_ocr_indicators(
+    task_id: int,
+    payload: OcrIndicatorBatchReviewIn,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """批量确认指标行：标记已对照原件（处置完成）；原子校验属主，单条审计事件。"""
+    task = _get_task_for_user(db, current_user, task_id)
+    rows = indicator_service.review_rows(db, current_user, task, payload.row_ids)
+    audit.record(
+        db,
+        event_type=audit.EVENT_OCR_INDICATOR_BATCH_REVIEWED,
+        user_id=current_user.id,
+        entity_type="ocr_task",
+        entity_id=task.id,
+        meta={
+            "task_id": task_id,
+            "count": len(rows),
+            "row_ids": payload.row_ids,
+        },
+        request=request,
+    )
+    return {
+        "reviewed": len(rows),
+        "indicators": [OcrIndicatorOut.model_validate(r) for r in rows],
+    }
 
 
 @router.post("/tasks/{task_id}/indicators/batch-delete")
