@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
+import { getCaseAiAnalysis } from '@/api/aiAnalysis'
 import { calculateCaseState, getCaseState, setDoctorFinal } from '@/api/state'
 import { listCases } from '@/api/cases'
 import { listCustomers } from '@/api/customers'
@@ -11,10 +12,18 @@ import PageHeader from '@/components/PageHeader.vue'
 import StatusBadge, { type StateKey } from '@/components/StatusBadge.vue'
 import { usePageContext } from '@/composables/usePageContext'
 import {
+  AI_DIMENSION_LABELS,
+  AI_TASK_STATUS_LABELS,
+  DOCTOR_STATUS_LABELS,
+  EVIDENCE_STATUS_LABELS,
   STATE_LEVEL_LABELS,
   STATE_OVERVIEW_ORDER,
   UNASSESSED_REASON_LABELS,
+  type AiExplanation,
+  type AiTaskStatus,
   type AnalysisCase,
+  type BodySystem,
+  type CaseAiAnalysis,
   type CaseStateResult,
   type Customer,
   type StateLevel,
@@ -32,6 +41,15 @@ const loading = ref(false)
 const calculating = ref(false)
 const stateResult = ref<CaseStateResult | null>(null)
 const drawerSystem = ref<SystemStateItem | null>(null)
+
+// 方向 A（D13 合规替代）：视图切换——「规则结论」为现状；「AI 解读」复用 G6 产物，
+// 状态徽标仍由规则引擎产生，AI 仅做检索后的解释与表达
+type ViewMode = 'rule' | 'ai'
+const viewMode = ref<ViewMode>('rule')
+const aiData = ref<CaseAiAnalysis | null>(null)
+const aiLoading = ref(false)
+const aiLoadedCaseId = ref<number | null>(null)
+let aiPollTimer: number | undefined
 
 // G9：医生结论编辑（走既有 doctor-final API，算法侧分存不动）
 const doctorDialogVisible = ref(false)
@@ -90,6 +108,29 @@ const assessedCount = computed(() =>
   orderedSystems.value.filter((s) => s.algorithm_state !== null).length
 )
 
+const aiAnalyzed = computed(() => aiData.value?.analyzed === true)
+const aiCurrentVersion = computed(() => aiData.value?.current_version ?? null)
+const aiExplanations = computed(() => aiCurrentVersion.value?.explanations ?? [])
+const aiTaskStatus = computed<AiTaskStatus | null>(
+  () => aiData.value?.latest_task?.status ?? null,
+)
+const aiTaskActive = computed(
+  () => aiTaskStatus.value === 'pending' || aiTaskStatus.value === 'running',
+)
+const aiTaskFailed = computed(() => aiTaskStatus.value === 'failed')
+const aiCitationCount = computed(() =>
+  aiExplanations.value.reduce((sum, e) => sum + e.citations.length, 0),
+)
+const explanationsBySystem = computed(() => {
+  const map = new Map<BodySystem, AiExplanation[]>()
+  for (const exp of aiExplanations.value) {
+    const list = map.get(exp.system)
+    if (list) list.push(exp)
+    else map.set(exp.system, [exp])
+  }
+  return map
+})
+
 function badgeState(s: SystemStateItem): StateKey {
   return (s.algorithm_state ?? 'unassessed') as StateKey
 }
@@ -139,6 +180,54 @@ async function loadState(): Promise<void> {
     loading.value = false
   }
 }
+
+async function loadAiAnalysis(force = false): Promise<void> {
+  if (selectedCaseId.value === null) return
+  if (
+    !force &&
+    aiData.value !== null &&
+    aiLoadedCaseId.value === selectedCaseId.value
+  ) {
+    return
+  }
+  aiLoading.value = true
+  try {
+    aiData.value = await getCaseAiAnalysis(selectedCaseId.value)
+    aiLoadedCaseId.value = selectedCaseId.value
+  } catch {
+    // 加载失败由拦截器统一提示；页面呈现引导空态
+  } finally {
+    aiLoading.value = false
+  }
+}
+
+function startAiPolling(): void {
+  if (aiPollTimer !== undefined) return
+  aiPollTimer = window.setInterval(() => {
+    void loadAiAnalysis(true)
+  }, 3000)
+}
+
+function stopAiPolling(): void {
+  if (aiPollTimer !== undefined) {
+    window.clearInterval(aiPollTimer)
+    aiPollTimer = undefined
+  }
+}
+
+watch(viewMode, (mode) => {
+  if (mode === 'ai') {
+    void loadAiAnalysis()
+    if (aiTaskActive.value) startAiPolling()
+  } else {
+    stopAiPolling()
+  }
+})
+
+watch(aiTaskActive, (active) => {
+  if (active && viewMode.value === 'ai') startAiPolling()
+  else stopAiPolling()
+})
 
 async function handleCalculate(): Promise<void> {
   if (selectedCaseId.value === null) return
@@ -264,7 +353,10 @@ function goAbnormalIndicators(): void {
 
 watch(selectedCaseId, () => {
   void loadState()
+  if (viewMode.value === 'ai') void loadAiAnalysis()
 })
+
+onUnmounted(stopAiPolling)
 
 onMounted(async () => {
   setContext('AI 辅助分析 / 系统总览')
@@ -368,8 +460,14 @@ onMounted(async () => {
           可计算任务：<span class="num">{{ calculableCount }}</span>
         </span>
         <span v-if="stateResult?.is_demo" class="demo-mark">演示规则</span>
+        <span class="exec-spacer" />
+        <el-radio-group v-model="viewMode" size="small" class="view-toggle">
+          <el-radio-button value="rule">规则结论</el-radio-button>
+          <el-radio-button value="ai">AI 解读</el-radio-button>
+        </el-radio-group>
       </div>
 
+      <template v-if="viewMode === 'rule'">
       <div class="legend">
         <span class="legend-item"><span class="dot" :style="{ background: 'var(--hssm-state-stable)' }" />稳态</span>
         <span class="legend-item"><span class="dot" :style="{ background: 'var(--hssm-state-subhealth)' }" />亚健康</span>
@@ -418,11 +516,141 @@ onMounted(async () => {
           </div>
         </div>
       </div>
+      </template>
+
+      <div v-else v-loading="aiLoading && aiData === null" class="ai-view">
+        <el-alert type="info" :closable="false" show-icon class="demo-banner">
+          <template #title>
+            AI 解读视图：状态徽标仍由规则引擎产生；AI 仅做检索后的解释与表达，不产生状态判定
+            <el-tag
+              v-if="aiCurrentVersion?.is_demo ?? aiData?.latest_task?.is_demo"
+              size="small"
+              type="warning"
+              class="demo-tag"
+            >
+              演示态
+            </el-tag>
+          </template>
+        </el-alert>
+
+        <el-alert
+          v-if="aiTaskActive"
+          type="warning"
+          :closable="false"
+          show-icon
+          class="demo-banner"
+        >
+          <template #title>
+            {{ aiAnalyzed ? '新一轮 AI 分析' : 'AI 分析' }}进行中（{{ aiTaskStatus ? AI_TASK_STATUS_LABELS[aiTaskStatus] : '' }}），完成后本视图自动刷新
+            <el-button link type="primary" size="small" @click="goAiAnalysis">
+              前往 AI 分析查看进度 →
+            </el-button>
+          </template>
+        </el-alert>
+
+        <div
+          v-if="!aiAnalyzed && !aiTaskActive && !aiTaskFailed"
+          class="hssm-card"
+        >
+          <EmptyState
+            title="该案例尚无 AI 解读"
+            desc="AI 分析解读基于本页规则结论生成三维解释与知识引用：状态计算已完成（门禁满足），请先启动 AI 分析"
+          >
+            <el-button type="primary" @click="goAiAnalysis">前往 AI 分析解读</el-button>
+          </EmptyState>
+        </div>
+
+        <div v-else-if="aiTaskFailed && !aiAnalyzed" class="hssm-card ai-status-card">
+          <p class="ai-status-line">
+            最近一次 AI 分析失败<template v-if="aiData?.latest_task?.error">：{{ aiData?.latest_task?.error }}</template>，
+            可前往 AI 分析页重试。
+          </p>
+          <el-button type="primary" @click="goAiAnalysis">前往 AI 分析重试</el-button>
+        </div>
+
+        <template v-else>
+          <div class="hssm-card exec-bar">
+            <span class="exec-item">
+              模型：<span class="num">{{ aiData?.latest_task?.model_version ?? '—' }}</span>
+            </span>
+            <span class="exec-item">
+              生成时间：<span class="num">{{ formatDateTime(aiCurrentVersion?.created_at ?? null) }}</span>
+            </span>
+            <span class="exec-item">
+              医生审核：<span class="num">{{ aiCurrentVersion ? DOCTOR_STATUS_LABELS[aiCurrentVersion.doctor_status] : '—' }}</span>
+            </span>
+            <span class="exec-item">
+              解释：<span class="num">{{ aiExplanations.length }} 条</span>
+            </span>
+            <span class="exec-item">
+              引用：<span class="num">{{ aiCitationCount }} 条</span>
+            </span>
+            <span v-if="aiData?.latest_task?.is_demo" class="demo-mark">演示模型</span>
+          </div>
+
+          <div class="system-grid ai-grid">
+            <div
+              v-for="s in orderedSystems"
+              :key="s.system"
+              class="hssm-card system-card ai-card"
+            >
+              <div class="card-top">
+                <span class="sys-name">{{ s.system_name }}</span>
+                <span class="badge-wrap">
+                  <span class="badge-source">规则</span>
+                  <StatusBadge :state="badgeState(s)" :label="badgeLabel(s)" />
+                </span>
+              </div>
+              <div
+                v-for="exp in explanationsBySystem.get(s.system) ?? []"
+                :key="exp.id"
+                class="ai-exp"
+              >
+                <div class="ai-exp-head">
+                  <el-tag size="small" type="info">
+                    {{ AI_DIMENSION_LABELS[exp.dimension] }}
+                  </el-tag>
+                  <el-tag
+                    size="small"
+                    :type="exp.evidence_status === 'supported' ? 'success' : 'info'"
+                  >
+                    {{ EVIDENCE_STATUS_LABELS[exp.evidence_status] }}
+                  </el-tag>
+                </div>
+                <p class="ai-exp-content">{{ exp.content }}</p>
+                <el-collapse v-if="exp.citations.length" class="ai-cite-collapse">
+                  <el-collapse-item :title="`引用 ${exp.citations.length} 条（生成时快照）`">
+                    <div v-for="cite in exp.citations" :key="cite.id" class="citation-card">
+                      <div class="cite-head">
+                        <span class="cite-title">{{ cite.title }}</span>
+                        <span v-if="cite.is_demo" class="demo-mark">演示</span>
+                      </div>
+                      <span class="cite-meta">
+                        {{ cite.source_type }} · 版本 {{ cite.version }} · 第 {{ cite.page }} 页 · {{ cite.section }} · 证据等级 {{ cite.evidence_level }}
+                      </span>
+                      <blockquote class="cite-quote">{{ cite.quote }}</blockquote>
+                    </div>
+                  </el-collapse-item>
+                </el-collapse>
+              </div>
+              <p v-if="!explanationsBySystem.get(s.system)?.length" class="ai-exp-empty">
+                该系统无 AI 解释（未参与本次分析）
+              </p>
+            </div>
+          </div>
+        </template>
+      </div>
 
       <p class="page-note">
-        点击系统卡片查看追溯链：输入值 → 标准化值 → 命中规则 → 规则版本。
-        未评估 ≠ 稳态；无命中规则的系统不产生结论。当前规则集为演示夹具
-        （D04 正式医学规则交付前），结论不构成医学依据。
+        <template v-if="viewMode === 'rule'">
+          点击系统卡片查看追溯链：输入值 → 标准化值 → 命中规则 → 规则版本。
+          未评估 ≠ 稳态；无命中规则的系统不产生结论。当前规则集为演示夹具
+          （D04 正式医学规则交付前），结论不构成医学依据。
+        </template>
+        <template v-else>
+          AI 解读视图：状态徽标均由规则引擎产生，AI 仅基于知识库检索生成解释与引用
+          （当前为演示态），不产生状态判定；引用为生成时的快照。
+        </template>
         <a class="a-link" @click="goRiskAnalysis">查看疾病风险 →</a>
         <a class="a-link" @click="goAiAnalysis">基于本结果启动 AI 解读 →</a>
         <a class="a-link" @click="goInterventions">查看干预建议 →</a>
@@ -822,5 +1050,150 @@ onMounted(async () => {
   display: block;
   font-size: 11px;
   color: var(--hssm-text-muted);
+}
+
+/* ---------------- AI 解读视图（方向 A） ---------------- */
+
+.exec-spacer {
+  flex: 1 1 auto;
+}
+
+.view-toggle :deep(.el-radio-button__inner) {
+  font-size: 12px;
+}
+
+.demo-tag {
+  margin-left: 8px;
+}
+
+.ai-view {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ai-status-card {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.ai-status-line {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--hssm-text-secondary);
+}
+
+.ai-grid {
+  grid-template-columns: repeat(2, minmax(300px, 1fr));
+}
+
+@media (max-width: 900px) {
+  .ai-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ai-card {
+  cursor: default;
+}
+
+.ai-card:hover {
+  border-color: var(--hssm-border);
+}
+
+.badge-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.badge-source {
+  font-size: 10px;
+  color: var(--hssm-text-muted);
+}
+
+.ai-exp {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ai-exp-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ai-exp-content {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--hssm-text-secondary);
+  word-break: break-all;
+}
+
+.ai-exp-empty {
+  margin: 0;
+  font-size: 12px;
+  color: var(--hssm-text-muted);
+}
+
+.ai-cite-collapse {
+  border-top: none;
+}
+
+.ai-cite-collapse :deep(.el-collapse-item__header) {
+  font-size: 11px;
+  color: var(--hssm-text-muted);
+  height: 30px;
+  line-height: 30px;
+}
+
+.ai-cite-collapse :deep(.el-collapse-item__content) {
+  padding-bottom: 8px;
+}
+
+.citation-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--hssm-border);
+  border-radius: 8px;
+  margin-bottom: 8px;
+  background: var(--hssm-bg, #fafbfc);
+}
+
+.cite-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cite-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--hssm-text-primary);
+}
+
+.cite-meta {
+  font-size: 11px;
+  color: var(--hssm-text-muted);
+}
+
+.cite-quote {
+  margin: 2px 0 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--hssm-border);
+  border-radius: 0 6px 6px 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--hssm-text-secondary);
+  background: #fff;
 }
 </style>
