@@ -781,8 +781,16 @@ onMounted(async () => {
   background: var(--hssm-state-subhealth-tint);
 }
 
-/* 操作按钮默认隐藏，鼠标经过该行时显示（触屏设备常显；键盘聚焦兜底显示） */
+/* 悬停交互：行高亮 + 操作按钮显示（触屏设备常显；键盘聚焦兜底显示） */
 @media (hover: hover) {
+  .ind-row {
+    transition: background-color 0.15s ease;
+  }
+
+  .ind-row:hover {
+    background: var(--hssm-primary-tint);
+  }
+
   .ind-row .c-op .a-link {
     opacity: 0;
     visibility: hidden;
