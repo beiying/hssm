@@ -49,6 +49,30 @@ def validate_upload(filename: str, mime: str, size: int) -> None:
         )
 
 
+def _validate_pdf_pages(content: bytes, filename: str) -> None:
+    """PDF 页数上限（OCR_MAX_PAGES）：超出 422 提示拆分。
+
+    页数读取失败（损坏文件）不在上传侧拦截——留待解析阶段转 failed 走重试。
+    """
+    if _ext_of(filename) != ".pdf":
+        return
+    from app.ocr.pdf_reader import count_pdf_pages
+
+    try:
+        pages = count_pdf_pages(content)
+    except Exception:
+        return
+    max_pages = get_settings().ocr_max_pages
+    if pages > max_pages:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={
+                "code": "validation_error",
+                "message": f"页数超限：{pages} 页 > 上限 {max_pages} 页，请拆分后分次上传",
+            },
+        )
+
+
 def create_file(
     db: Session,
     user: User,
@@ -61,6 +85,7 @@ def create_file(
     filename = upload.filename or "unnamed"
     mime = (upload.content_type or "").lower()
     validate_upload(filename, mime, size)
+    _validate_pdf_pages(content, filename)
 
     ext = _ext_of(filename)
     storage_key = f"cases/{case.id}/{uuid.uuid4().hex}{ext}"

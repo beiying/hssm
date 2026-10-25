@@ -1,24 +1,25 @@
-"""OCR 引擎层。当前仅 Mock 演示实现——合成低置信结果，is_demo 恒真。
+"""Mock 演示 OCR 引擎：合成低置信结果，is_demo 恒真（永久保留）。
 
-正式引擎（云 OCR API / PaddleOCR）待 D01（报告模板范围与验收口径）交付后接入；
+实现 OcrProvider 契约（app/ocr/provider.py）：接收文件字节，忽略内容，
+按固定 7 行样本输出——供测试与演示失败路径使用；
+正式引擎为 app/ocr/rapidocr_provider.py（OCR_PROVIDER 配置切换）。
 本层输出仅为原始报告数据的结构化文本，不产生任何医学判断。
 """
 from typing import Any
 
-
-class OcrParseError(Exception):
-    """解析失败（演示实现：文件名包含 'fail' 或 'bad' 时触发）。"""
+from app.ocr.provider import OcrParseError  # noqa: F401  （向后兼容重导出）
 
 
 class MockOcrEngine:
     name = "mock"
 
-    def parse(self, filename: str, mime: str) -> dict[str, Any]:
+    def parse(self, file_bytes: bytes, mime: str, filename: str) -> dict[str, Any]:
         lowered = filename.lower()
         if "fail" in lowered or "bad" in lowered:
             raise OcrParseError("解析失败：文件格式待确认（演示失败路径）")
         return {
             "engine": self.name,
+            "engine_version": "mock-1",
             "is_demo": True,
             "disclaimer": "演示数据：Mock 引擎合成，非真实 OCR 结果；正式引擎待 D01 交付后接入",
             "items": [

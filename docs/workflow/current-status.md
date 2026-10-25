@@ -1,12 +1,29 @@
 # HSSM 当前开发状态（每轮必须更新）
 
-- 最近更新时间：2026-10-25（OCR 真实引擎任务卡已起草待执行：RapidOCR/RapidTable/pypdfium2/openpyxl，功能先行验收后补；向导流程已关闭；G11 待起草）
-- 当前仓库状态：G10 关闭状态文档更新随本轮提交；G10 实现见 aef70c7
+- 最近更新时间：2026-10-25（**OCR 真实引擎工程完成待用户复核**：RapidOCR/RapidTable/pypdfium2/openpyxl 三通道落地，功能先行验收后补；向导流程已关闭；G11 待起草）
+- 当前仓库状态：OCR-real-engine 实现+文档随本轮提交；G10 实现见 aef70c7
 - 当前能力关卡：G10（**已关闭**）；下一关卡 G11（云端部署/审计/安全/E2E，未起草）
-- 当前任务卡：docs/tasks/OCR-real-engine.md（已起草：五项前置 2026-10-25 用户拍板，待执行）；上一张 G10 已关闭
-- 工程完成度：G1～G10 关闭；G11 未起草
-- 医学批准状态：尚未提供正式规则与验收凭证（D01～D12 待核实；D04 影响 G4 演示规则转正、D05 影响 G5/G6 知识与引用转正、D06 影响 G7 演示风险规则转正、D07/D08 影响 G8 干预与商品映射转正、**D09 影响 G10 报告模板与免责声明转正**，当前规则/知识/LLM 全部演示态）
-- 当前分支／提交：main／G10 关闭随本轮提交
+- 当前任务卡：docs/tasks/OCR-real-engine.md（**工程完成待用户复核**）；上一张 G10 已关闭
+- 工程完成度：G1～G10 关闭 + OCR-real-engine 工程完成；G11 未起草
+- 医学批准状态：尚未提供正式规则与验收凭证（D01～D12 待核实；**D01 影响 OCR 识别结果转正（定向版面规则+Golden Set 跑分，引擎已接演示态）**、D04 影响 G4 演示规则转正、D05 影响 G5/G6 知识与引用转正、D06 影响 G7 演示风险规则转正、D07/D08 影响 G8 干预与商品映射转正、D09 影响 G10 报告模板与免责声明转正，当前规则/知识/LLM/OCR 全部演示态）
+- 当前分支／提交：main／OCR-real-engine 实现随本轮提交
+
+## 2026-10-25 OCR 真实引擎执行记录（非能力关卡，G2/G3 引擎升级；工程完成待用户复核）
+
+- **实现（TDD：60 项新用例先 RED 后 GREEN——管道纯函数 45 + Provider 集成 12 + API 层 3）**：
+  - `app/ocr/` 新包：`provider.py`（`OcrProvider` Protocol + `parse(file_bytes, mime, filename)` 契约 + 工厂 `OCR_PROVIDER=mock|rapidocr`，OcrParseError 移入；沿 G5/G6 Provider 先例）+ `pipeline.py` 纯函数（检测框 y 聚类成行/行内 x 排序/行置信度=最小值；四字段切分**双策略**——空格 token 版 + CJK 紧凑剥壳版[真实识别整行无空格，从右向左剥：最后一个参考范围→幂单位 10^9/L 整段（`~`→`^` 归一，OCR 误读幂符号）→数值→指标名；全角 `－` 范围线]；表格 HTML→矩阵；结构校验[列数 2~12/填充率 ≥0.3/单元格与 OCR 文本一致性 ≥0.8 防幻觉]；表头关键词映射+列位置回退；表格行置信度=行内覆盖 OCR 框最小分）+ `field_check.py`（公共层字段校验：数值/单位在字典单位表/参考范围/指标名精确→别名→编辑距离 ≤1，任一不过 needs_review；parse_value/parse_reference 单一实现改此处、indicator_service 重导出）+ `noise.py`（PHI 关键字行整行丢弃不入库不入日志；跨页页眉页脚过滤——**仅页码类文本数字归一**，指标行数值不同不受误杀）+ `excel_reader.py`（openpyxl 直读+表头推断+整数值去尾零，conf=1.0）+ `pdf_reader.py`（pypdfium2；文本层 ≥10 字符直接抽行短路，否则 300dpi 渲染；**刻意排除 AGPL 的 PyMuPDF**）+ `rapidocr_provider.py`（统一流水线+运行时降级：Excel/PDF/图像三通道分流→图像页 RapidTable 尝试→结构校验→矩阵/行聚类兜底；模型懒加载常驻；协作式逐页超时；`paths` 每页路径留痕）
+  - `app/services/ocr_engine.py` Mock 实现新契约（file_bytes 入参；7 行样本与演示失败路径语义不变，永久保留）；`ocr_task_service`：create/run 走工厂、run 从对象存储读 file_bytes、成功后 `task.engine=result.engine`（rapidocr/onnx、rapidocr/pdf-text-layer、rapidocr/excel-direct 等路径标识 ≤50 字符）；`indicator_service.create_rows_from_result` 接公共层 needs_review（字段校验任一不过/置信度 <`OCR_REVIEW_CONF_THRESHOLD=0.85`/同名跨页重复——保留全部行人工裁决）；`report_file_service` PDF 页数 >`OCR_MAX_PAGES=30` 上传 422（页数读取失败放行留待解析 failed）
+  - config 4 项（ocr_provider 默认 mock/ocr_review_conf_threshold/ocr_timeout_seconds=120/ocr_max_pages=30）；pyproject 新增 4 依赖（rapidocr-onnxruntime 1.4.4 **模型内置 wheel 零下载**、rapid-table 3.0.2 SLANet-plus 首跑 ModelScope 自动下载 7.4MB、pypdfium2 5.14、openpyxl 3.1.5）；**零迁移零新表零新 API**
+  - 前端仅文案 6 处（P15 信息条 tag+页脚/P06 状态条 title+disclaimer 兜底/上传对话框 title+页脚）改「OCR 引擎（演示态·验收待 D01）」口径
+  - 模型版本**实测选定 PP-OCRv4**（任务卡拍板"优先 v5、以实际版本支持为准"——rapidocr-onnxruntime 发行线无 v5，按预案回退 v4；表格模型 SLANet-plus）
+- **验证（真实运行）**：
+  - `uv run pytest` **317/317**（G1~G10 既有 257 项零改动全过 + 新增 60 项；首轮 10 项 WeasyPrint libgobject 失败为 macOS DYLD 环境问题带变量重跑全过、1 项 G10 token 轮换断言同秒签发 flaky 重跑过——两者均与本轮改动无关，security.py 自 aef70c7 未动）
+  - `npm run build` 通过（vue-tsc 严格 0 错误）
+  - dev 库真实文件端到端（.env 切 `OCR_PROVIDER=rapidocr`，uvicorn+dramatiq 重启加载）：三类合成文件上传解析全通——①xlsx 直读（白细胞计数 6.2/血红蛋白 135/尿酸 480 四字段正确，conf=1.0，engine=rapidocr/excel-direct，PHI 行与分组行不产出）②文本层 PDF 短路（WBC/HGB/UA 三行，engine=rapidocr/pdf-text-layer，不触发模型）③表格图 PNG 全链路（RapidTable 表格路径 paths=['table']，四行含行置信度 0.94~0.996 入库；识别噪声诚实兜底：血红蛋白单位误识为 7/6→needs_review 人工处置、UA 单位 umol/L（ASCII u≠μ）→换算留空 needs_review——**不猜测**）；确认门禁 409（2 条未处置）实测；PHI（姓名/张三）不在行、不在 result 快照、不在页面 DOM（三重检查）
+  - Chrome headless 截图 2 张（docs/design/exports/ocr-engine-p15-upload.png、ocr-engine-p06-review.png）+ DOM 级核对（状态徽标 el-tag--warning 待校验×3、演示 tag、引擎路径、指标行、置信度列全在 DOM；**已知工具限制**：--virtual-time-budget 冻结 el-tag 入场动画首帧致像素截图徽标不可见——G3 PDF iframe 先例，真实浏览器待用户复核）
+- **排查与修复**：①RapidTable 3.0.2 的 ocr_results 入参格式与类型注解不符（实测为每图一项 `(boxes 数组, texts 元组, scores 元组)`）——读源码定位 format_ocr_results 后修正；②PIL 默认字体不支持中文（测试夹具改用系统 Hiragino Sans GB，识别置信度 0.99+）；③真实识别整行无空格且 `^`→`~` 误读、全角 `－`——切分算法补紧凑剥壳策略+幂符号归一；④跨页去噪数字归一误杀同名指标行（WBC 6.2/7.1 被当页眉）——改为仅页码类文本归一；⑤文本层阈值 30 误判短文本页为扫描页（降为 10）；⑥WeasyPrint DYLD 与 token flaky 见上（均非本轮问题）
+- **遗留**：D01 交付前全链路 is_demo 演示态、不宣称准确率（转正=另起草定向版面规则+Golden Set 跑分卡，引擎与管道结构不动）；OCR'd PDF（自带文本层的扫描件）走文本短路路径属合理行为；dev 库 customer 8/case 10 含三任务（19/20/21）可供复核；G11 部署时 Docker 镜像无需额外系统库（纯 pip 依赖）
+- **诚实性与边界**：引擎零医学判断（只产结构化文本）；三条红线全守——is_demo 不摘（结果行/页面 tag/README 三重）、无准确率数字（grep 复核零命中）、人工校验门禁保留（waiting_review+409 实测）；PHI 不产出不入库不入日志；零外部 HTTP 调用路径（模型下载仅首跑 RapidTable）；换引擎=新 Provider 类+一行配置+重跑验收
 
 ## 2026-10-25 OCR 真实引擎任务卡起草（非能力关卡，G2/G3 引擎升级）
 

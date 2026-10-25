@@ -244,7 +244,7 @@ function formatTime(value: string): string {
                 <span
                   v-if="f.ocr_task.is_demo && f.ocr_task.status === 'waiting_review'"
                   class="demo-mark"
-                  title="Mock 引擎合成结果，非真实 OCR"
+                  title="OCR 引擎（演示态·验收待 D01）"
                 >
                   演示
                 </span>
@@ -269,7 +269,7 @@ function formatTime(value: string): string {
         </div>
         <p class="foot-note">
           文件与 OCR 任务一一对应、全程可追溯（上传 / 查看记录审计日志）·
-          当前解析结果为 Mock 演示数据（is_demo），正式 OCR 引擎待 D01 交付后接入
+          OCR 引擎为演示态（is_demo，验收待 D01，不宣称识别准确率），结果须人工校验
         </p>
       </div>
     </div>

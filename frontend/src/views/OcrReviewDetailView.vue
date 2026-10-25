@@ -308,7 +308,7 @@ onMounted(async () => {
 
       <div class="status-bar hssm-card">
         <StatusBadge :state="taskBadge(task.status).state" :label="taskBadge(task.status).label" />
-        <span v-if="task.is_demo" class="demo-tag" title="Mock 引擎合成结果，非真实 OCR">
+        <span v-if="task.is_demo" class="demo-tag" title="OCR 引擎（演示态·验收待 D01），结果须人工校验">
           演示数据
         </span>
         <span class="meta">引擎 {{ task.engine }} · 解析完成 {{ timeLabel(task.finished_at) }}</span>
@@ -338,7 +338,7 @@ onMounted(async () => {
         type="info"
         :closable="false"
         show-icon
-        :title="(task.result?.disclaimer as string) ?? '当前解析结果为演示数据（is_demo）'"
+        :title="(task.result?.disclaimer as string) ?? 'OCR 引擎（演示态·验收待 D01）'"
       />
 
       <el-alert

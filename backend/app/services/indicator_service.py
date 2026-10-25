@@ -12,6 +12,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.models.indicator_dictionary import IndicatorDictionary
 from app.models.ocr_indicator import (
     FLAG_ABNORMAL,
@@ -22,31 +23,15 @@ from app.models.ocr_indicator import (
 )
 from app.models.ocr_task import OcrTask, STATUS_CALCULABLE, STATUS_CONFIRMED, STATUS_WAITING_REVIEW
 from app.models.user import User
+from app.ocr.field_check import (
+    check_item_fields,
+    find_duplicate_names,
+    parse_reference,  # noqa: F401  （单一实现在 app/ocr/field_check，此处重导出）
+    parse_value,
+)
 
 # 低置信阈值（D01 验收口径未交付前的工程默认值）
 LOW_CONFIDENCE_THRESHOLD = 0.75
-
-_REFERENCE_RE = re.compile(
-    r"(-?\d+(?:\.\d+)?)\s*[-–~]\s*(-?\d+(?:\.\d+)?)"
-)
-
-
-def parse_value(raw: str | None) -> float | None:
-    if raw is None:
-        return None
-    try:
-        return float(str(raw).strip())
-    except ValueError:
-        return None
-
-
-def parse_reference(raw: str | None) -> tuple[float, float] | None:
-    if raw is None:
-        return None
-    m = _REFERENCE_RE.search(str(raw))
-    if m is None:
-        return None
-    return float(m.group(1)), float(m.group(2))
 
 
 def _normalize_name(name: str) -> str:
@@ -113,8 +98,18 @@ def _needs_review(row: OcrIndicator) -> bool:
 
 
 def create_rows_from_result(db: Session, task: OcrTask, result: dict[str, Any]) -> None:
-    """解析成功后按引擎输出创建指标行（raw 与引擎快照 ocr_original 并存）。"""
-    for item in result.get("items", []):
+    """解析成功后按引擎输出创建指标行（raw 与引擎快照 ocr_original 并存）。
+
+    公共层 needs_review（与引擎无关，Mock 同样适用）：
+    - 既有 flag 规则（低置信/异常/未映射/数值不可解析）；
+    - 字段校验任一不过（数值/单位/参考范围/指标名，见 app/ocr/field_check）；
+    - 行置信度低于 OCR_REVIEW_CONF_THRESHOLD（默认 0.85）；
+    - 同名指标重复（如跨页）：保留全部行交人工裁决，不自动取舍。
+    """
+    items = list(result.get("items", []))
+    duplicates = find_duplicate_names(items)
+    threshold = get_settings().ocr_review_conf_threshold
+    for item in items:
         raw_name = str(item.get("raw_name", "")).strip()
         entry = match_dictionary(db, raw_name)
         row = OcrIndicator(
@@ -133,7 +128,12 @@ def create_rows_from_result(db: Session, task: OcrTask, result: dict[str, Any]) 
             },
         )
         refresh_row_state(row, entry)
-        row.needs_review = _needs_review(row)
+        needs = _needs_review(row) or bool(check_item_fields(item, entry))
+        if row.confidence is not None and row.confidence < threshold:
+            needs = True
+        if re.sub(r"\s+", "", raw_name).lower() in duplicates:
+            needs = True  # 同名重复：保留行，人工裁决
+        row.needs_review = needs
         db.add(row)
     db.commit()
 

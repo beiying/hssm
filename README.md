@@ -121,7 +121,7 @@ uv run python -m app.cli check-db    # 数据库连通检查
 - `analysis_cases`：分析案例（`status=created`，G3 起扩展状态流转）
 - `audit_logs`：审计（login / login_failure / view_sensitive_data / customer_created / case_created / file_uploaded / file_viewed）
 - `report_files`：报告文件元数据（内容存对象存储——当前本地目录 `backend/var/storage`，G2）
-- `ocr_tasks`：OCR 任务（pending/parsing/waiting_review/confirmed/calculable/failed；Mock 引擎结果 `is_demo=true`，正式引擎待 D01）
+- `ocr_tasks`：OCR 任务（pending/parsing/waiting_review/confirmed/calculable/failed；引擎经 `OCR_PROVIDER` 配置切换——mock 演示引擎 或 rapidocr 本地真实识别；结果 `is_demo=true` 演示态，验收口径待 D01）
 - `indicator_dictionary`：标准指标字典（22 条 is_demo 夹具 + 别名 + 单位换算规则，待 D02 转正，G3）
 - `ocr_indicators`：OCR 指标行（raw_* 现行值与 normalized_* 并存；`ocr_original` 引擎输出快照不可变；修正/复核留痕，G3）
 - `state_rules`：State 规则（条件 JSONB + priority/exclusive_group/action/version；20 条 is_demo 夹具，待 D04 转正，G4）
@@ -149,12 +149,13 @@ uv run python -m app.cli check-db    # 数据库连通检查
 
 ## 已知问题与限制
 
+- OCR（OCR-real-engine 卡）：`OCR_PROVIDER=rapidocr` 后为本地真实识别（RapidOCR/PP-OCRv4 文字识别 + RapidTable/SLANet-plus 表格还原，CPU 推理零外发）；**全链路仍为 is_demo 演示态**——验收口径（D01 Golden Set）未交付前不宣称任何识别准确率，人工校验门禁不跳过；PDF 用 pypdfium2（Apache 许可，刻意不用 AGPL 的 PyMuPDF），有文本层直接抽取不走图像识别；Excel 直读不经图像识别；模型资产：RapidOCR 模型内置于 wheel（无需下载），RapidTable 的 SLANet-plus 首次运行自动从 ModelScope 下载约 7.4MB 至 site-packages（离线环境可预先手动放置，见 rapid-table 文档）；字段校验不通过（数值/单位/参考范围/指标名）或行置信度 <0.85 一律 needs_review 人工处置；同名指标跨页重复保留全部行交人工裁决；命中姓名/身份证等 PHI 关键字的行不产出、不入库、不入日志；默认 `OCR_PROVIDER=mock`（测试与无模型环境），dev 在 backend/.env 切 rapidocr
 - JWT 无刷新机制，12 小时过期后需重新登录
 - 数据可见范围为「本人创建」；机构内共享可见范围未实现（按 PRD 由实施方案后续落地）
 - 前端 TS 类型为手工维护，尚未按 Master Prompt 建议从 OpenAPI 自动生成
 - Element Plus 全量引入导致构建 chunk >500KB（G1 取舍，后续可改按需引入）
 - `fastapi.testclient` 存在 httpx 弃用告警（库层面，不影响结果）
-- G2：OCR 为 Mock 演示引擎（结果 is_demo 标记，正式引擎与验收口径待 D01）；对象存储当前为本地目录实现（切云时新增 StorageBackend 实现并改配置即可）；重试与文件流端点已在 G3 落地
+- G2：对象存储当前为本地目录实现（切云时新增 StorageBackend 实现并改配置即可）；重试与文件流端点已在 G3 落地
 - G3：指标字典与单位换算为 is_demo 夹具（正式字典/参考范围策略待 D02）；「超出参考范围」仅为数据层比较非医学结论；confirmed→calculable 的数据充分度规则为夹具级（D03 未交付）；PDF 原件预览依赖浏览器内置查看器（token URL 已验证，Chrome headless 截图下不渲染属工具限制）
 - G4：State 规则为 20 条 is_demo 演示夹具（阈值数字与系统归属均非医学依据，待 D04 正式规则交付后仅替换规则数据、引擎不动）；医生最终结论目前仅后端 API + 只读并列展示，完整覆盖编辑交互并入 G9；追溯抽屉顶部结论对比表为 el-descriptions 简单呈现（后续可随 G9 优化）
 - G5：知识库 12 篇文档全部为自写 is_demo 合成文本（非真实文献，禁止作为正式医学依据或进入正式报告）；embedding 为本地哈希演示实现（`local_hash`，1024 维、确定性、离线零外发，检索质量为演示级词面近似，实测相关查询 ≥0.19/无关 ≤0.05、阈值 0.1 分离）；正式 embedding API 与知识源白名单/证据等级（demo-a/demo-b 为占位值域）待 D05 交付后接入——Provider 接口已预留，切换仅改配置与数据；知识向量检索暂未建 ANN 索引（演示数据量 48 chunk 全量扫描足够，正式化时加 ivfflat/hnsw）

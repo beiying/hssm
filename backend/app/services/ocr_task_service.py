@@ -14,12 +14,19 @@ from app.models.ocr_task import (
     STATUS_PENDING,
     STATUS_WAITING_REVIEW,
 )
+from app.ocr.provider import OcrParseError, get_ocr_provider
 from app.services import indicator_service
-from app.services.ocr_engine import MockOcrEngine, OcrParseError
+from app.storage import get_storage
+from app.storage.base import StorageError
 
 
 def create_task_for_file(db: Session, file_id: int) -> OcrTask:
-    task = OcrTask(file_id=file_id, status=STATUS_PENDING, engine=MockOcrEngine.name, is_demo=True)
+    task = OcrTask(
+        file_id=file_id,
+        status=STATUS_PENDING,
+        engine=get_ocr_provider().name,
+        is_demo=True,
+    )
     db.add(task)
     db.commit()
     db.refresh(task)
@@ -31,15 +38,22 @@ def get_task(db: Session, task_id: int) -> OcrTask | None:
 
 
 def run_task(db: Session, task: OcrTask) -> OcrTask:
-    """同步执行解析（worker actor 与 inline 模式共用）。"""
+    """同步执行解析（worker actor 与 inline 模式共用）。
+
+    文件字节从对象存储读取后交 Provider（引擎适配全部在 Provider 内部）；
+    解析成功后 engine 列落具体路径标识（如 rapidocr/…），快照语义不变。
+    """
     task.status = STATUS_PARSING
     task.started_at = datetime.now(UTC)
     db.commit()
 
-    engine = MockOcrEngine()
+    provider = get_ocr_provider()
     try:
-        result: dict[str, Any] = engine.parse(task.file.original_filename, task.file.mime)
-    except OcrParseError as exc:
+        file_bytes = get_storage().read(task.file.storage_key)
+        result: dict[str, Any] = provider.parse(
+            file_bytes, task.file.mime, task.file.original_filename
+        )
+    except (OcrParseError, StorageError) as exc:
         task.status = STATUS_FAILED
         task.error = str(exc)
         task.finished_at = datetime.now(UTC)
@@ -49,6 +63,7 @@ def run_task(db: Session, task: OcrTask) -> OcrTask:
 
     task.result = result
     task.is_demo = bool(result.get("is_demo", True))
+    task.engine = str(result.get("engine", provider.name))[:50]
     indicator_service.create_rows_from_result(db, task, result)
     task.status = STATUS_WAITING_REVIEW  # PRD 7.2：解析完成即待校验
     task.finished_at = datetime.now(UTC)

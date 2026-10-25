@@ -243,7 +243,7 @@ onBeforeUnmount(stopPoll)
         <span>检测日期：{{ currentCase.case_date }}</span>
         <span>已上传：{{ counts.total }} 份</span>
         <span :class="{ warn: counts.waiting > 0 }">待校验：{{ counts.waiting }} · 解析中：{{ counts.pending }}</span>
-        <el-tag v-if="hasDemoEngine" size="small" type="warning" effect="plain">OCR 演示引擎 is_demo</el-tag>
+        <el-tag v-if="hasDemoEngine" size="small" type="warning" effect="plain">OCR 引擎（演示态·验收待 D01）</el-tag>
       </div>
 
       <!-- 拖拽上传区 -->
@@ -311,7 +311,7 @@ onBeforeUnmount(stopPoll)
     </template>
 
     <footer class="page-footer">
-      上传必须挂到分析案例 · 解析由 OCR 引擎异步处理（当前为演示 Mock 引擎 is_demo）·
+      上传必须挂到分析案例 · 解析由 OCR 引擎异步处理（演示态 is_demo，验收待 D01，不宣称识别准确率）·
       状态变为「待校验」后点击「进入 OCR 校验」逐行核对并确认。
     </footer>
   </div>

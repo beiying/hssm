@@ -23,6 +23,15 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     # OCR 任务执行模式：queue=Dramatiq+Redis 异步；inline=进程内同步（测试/无 worker 环境）
     ocr_worker_mode: str = "queue"
+    # OCR 引擎（OCR-real-engine 卡）：mock=演示引擎；rapidocr=本地真实识别
+    # （RapidOCR/RapidTable，零外发；D01 验收前全链路 is_demo 演示态）
+    ocr_provider: str = "mock"
+    # 行置信度低于该值 → needs_review 人工校验（D01 验收口径交付前可调）
+    ocr_review_conf_threshold: float = 0.85
+    # 单文件解析超时（秒）：超时 → failed → 既有重试链路
+    ocr_timeout_seconds: int = 120
+    # PDF 页数上限：上传时超出 → 422 提示拆分
+    ocr_max_pages: int = 30
     max_upload_mb: int = 20
     # 嵌入提供方（G5）：local_hash=本地确定性演示嵌入（离线零外发）；正式 API 待 D05/部署
     embedding_provider: str = "local_hash"

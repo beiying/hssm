@@ -52,11 +52,11 @@
 7. 诚实性：页面/文档无准确率字样（文案断言）；演示态标注三重；零外发（代码无外部 HTTP 调用路径，模型下载除外且仅首跑）
 
 ## 完成定义
-[ ] 读过现有源码且复用 G2 状态机/存储、G3 字典与解析、G5/G6 Provider 先例（不重复造轮子）
-[ ] OcrProvider 契约 + Mock 实现新契约 + RapidOCR Provider（内含适配与降级管道纯函数）
-[ ] TDD：纯函数单测（聚类/切分/结构校验/字段校验/置信度/去噪/PHI/多页合并）+ 合成文件集成测（xlsx/两层 PDF/表格图/无表格图）先 RED 后 GREEN
-[ ] dev 库真实文件端到端（curl 上传三类文件 → 解析 → 人工校验页可见）+ P06/P15 文案更新 + 截图核对
-[ ] `OCR_PROVIDER=mock` 回归全过 + 全量 pytest 回归 + `npm run build`
-[ ] 医学边界复核（引擎零医学判断、PHI 不入库、is_demo 不摘、门禁保留、无准确率宣称）
-[ ] `docs/workflow/current-status.md`、`authenticity-register.md`、README（依赖与模型下载说明）已更新
-[ ] 本轮停止；转正卡（D01 定向规则+Golden Set 验收）待业务方输入后另行起草
+[x] 读过现有源码且复用 G2 状态机/存储、G3 字典与解析、G5/G6 Provider 先例（不重复造轮子）
+[x] OcrProvider 契约 + Mock 实现新契约 + RapidOCR Provider（内含适配与降级管道纯函数）
+[x] TDD：纯函数单测（聚类/切分/结构校验/字段校验/置信度/去噪/PHI/多页合并）+ 合成文件集成测（xlsx/两层 PDF/表格图/无表格图）先 RED 后 GREEN——60 项新增
+[x] dev 库真实文件端到端（curl 上传三类文件 → 解析 → 人工校验页可见）+ P06/P15 文案更新 + 截图核对（2026-10-25，像素+DOM 双通道；el-tag 入场动画首帧冻结为 headless 工具限制，真实浏览器待复核）
+[x] `OCR_PROVIDER=mock` 回归全过 + 全量 pytest 回归（317/317）+ `npm run build`
+[x] 医学边界复核（引擎零医学判断、PHI 不入库、is_demo 不摘、门禁保留、无准确率宣称——grep+API+DB 三重实测）
+[x] `docs/workflow/current-status.md`、`authenticity-register.md`、README（依赖与模型下载说明）已更新
+[x] 本轮停止；转正卡（D01 定向规则+Golden Set 验收）待业务方输入后另行起草
