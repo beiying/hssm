@@ -152,7 +152,7 @@ uv run python -m app.cli check-db    # 数据库连通检查
 
 ## 已知问题与限制
 
-- OCR（OCR-real-engine 卡）：`OCR_PROVIDER=rapidocr` 后为本地真实识别（RapidOCR/PP-OCRv4 文字识别 + RapidTable/SLANet-plus 表格还原，CPU 推理零外发）；**全链路仍为 is_demo 演示态**——验收口径（D01 Golden Set）未交付前不宣称任何识别准确率，人工校验门禁不跳过；PDF 用 pypdfium2（Apache 许可，刻意不用 AGPL 的 PyMuPDF），有文本层直接抽取不走图像识别；Excel 直读不经图像识别；模型资产：RapidOCR 模型内置于 wheel（无需下载），RapidTable 的 SLANet-plus 首次运行自动从 ModelScope 下载约 7.4MB 至 site-packages（离线环境可预先手动放置，见 rapid-table 文档）；字段校验不通过（数值/单位/参考范围/指标名）或行置信度 <0.85 一律 needs_review 人工处置；同名指标跨页重复保留全部行交人工裁决；命中姓名/身份证等 PHI 关键字的行不产出、不入库、不入日志；默认 `OCR_PROVIDER=mock`（测试与无模型环境），dev 在 backend/.env 切 rapidocr
+- OCR（OCR-real-engine 卡）：`OCR_PROVIDER=rapidocr` 后为本地真实识别（RapidOCR/PP-OCRv4 文字识别 + RapidTable/SLANet-plus 表格还原，CPU 推理零外发）；**全链路仍为 is_demo 演示态**——验收口径（D01 Golden Set）未交付前不宣称任何识别准确率，人工校验门禁不跳过；PDF 用 pypdfium2（Apache 许可，刻意不用 AGPL 的 PyMuPDF），有文本层直接抽取不走图像识别；Excel 直读不经图像识别；**混排报告（结构化指标表 + 非结构化文字描述）**：列对齐分区（无模板先验——全页片段 x 中心聚成列簇，相邻行共享 ≥2 列簇为表格区网格行）把表格区送四字段切分、叙述区原文留痕至 `task.result.text_blocks`，P06 校验页「文字描述」折叠区只读展示（不结构化、不参与计算与任何判断；表格还原成功页的表格外检测框行同样留痕；含数字的描述句若误切为候选行会经字段校验进 needs_review 人工兜底）；模型资产：RapidOCR 模型内置于 wheel（无需下载），RapidTable 的 SLANet-plus 首次运行自动从 ModelScope 下载约 7.4MB 至 site-packages（离线环境可预先手动放置，见 rapid-table 文档）；字段校验不通过（数值/单位/参考范围/指标名）或行置信度 <0.85 一律 needs_review 人工处置；同名指标跨页重复保留全部行交人工裁决；命中姓名/身份证等 PHI 关键字的行不产出、不入库、不入留痕与日志；默认 `OCR_PROVIDER=mock`（测试与无模型环境），dev 在 backend/.env 切 rapidocr
 - JWT 无刷新机制，12 小时过期后需重新登录
 - 数据可见范围为「本人创建」；机构内共享可见范围未实现（按 PRD 由实施方案后续落地）
 - 前端 TS 类型为手工维护，尚未按 Master Prompt 建议从 OpenAPI 自动生成

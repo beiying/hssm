@@ -40,8 +40,13 @@ class TestMockContract:
 
 
 class TestExcelDirect:
-    def test_xlsx_direct_read(self, rapidocr_mode):
+    def test_xlsx_direct_read(self, rapidocr_mode, monkeypatch):
         """用例1：xlsx 直读——四字段正确、不经图像识别、PHI/分组行跳过。"""
+        # 防御性断言：任何图像识别尝试都会爆炸（不依赖测试顺序的引擎单例状态）
+        def _no_ocr(image):
+            raise AssertionError("Excel 直读不应触发图像识别")
+
+        monkeypatch.setattr(rapidocr_provider, "_ocr_image", _no_ocr)
         provider = get_ocr_provider()
         result = provider.parse(
             ocr_fixtures.make_xlsx(),
@@ -61,8 +66,6 @@ class TestExcelDirect:
         assert all("血常规" != i["raw_name"] for i in result["items"])
         # 直读无识别不确定性
         assert all(i["confidence"] == 1.0 for i in result["items"])
-        # 不经图像识别：OCR 模型懒加载对象未被创建过（本测试进程内）
-        assert rapidocr_provider._OCR_ENGINE is None
 
 
 class TestPdfChannels:

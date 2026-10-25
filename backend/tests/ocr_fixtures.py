@@ -79,6 +79,41 @@ def draw_plain_lines_image() -> bytes:
     return buf.getvalue()
 
 
+def draw_mixed_image() -> bytes:
+    """混合版式 PNG：上半区四列表格（含 PHI 行），下半区叙述性文字段落。
+
+    表格区无外框线 → RapidTable 结构校验不过 → 走降级分区路径：
+    指标行（多片段列对齐/单片段可切分）产出条目，叙述段原文留痕。
+    """
+    from PIL import Image, ImageDraw, ImageFont
+
+    font = ImageFont.truetype(find_cjk_font(), 30)
+    small = ImageFont.truetype(find_cjk_font(), 26)
+    width, height = 1000, 640
+    img = Image.new("RGB", (width, height), "white")
+    d = ImageDraw.Draw(img)
+    # 表格区（列对齐：x = 30/330/530/710）
+    rows = [
+        (30, ["项目", "结果", "单位", "参考范围"]),
+        (30, ["姓名", "张三", "", ""]),  # PHI 行：须被过滤
+        (30, ["白细胞计数", "6.2", "10^9/L", "3.5 - 9.5"]),
+        (30, ["尿酸", "480", "μmol/L", "208 - 428"]),
+    ]
+    y = 30
+    for _, cells in rows:
+        for cell, x in zip(cells, (30, 330, 530, 710)):
+            if cell:
+                d.text((x, y), cell, fill="black", font=font)
+        y += 56
+    # 叙述区（自由文本，不对齐）
+    d.text((40, 300), "双肾形态大小正常，皮髓质分界清晰，", fill="black", font=small)
+    d.text((40, 350), "集合系统未见分离，未见结石及积水征象。", fill="black", font=small)
+    d.text((40, 410), "检验结论：上述各项未见明显异常。", fill="black", font=small)
+    buf = BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
 def make_text_pdf(page_lines: list[list[str]]) -> bytes:
     """手写最小文本层 PDF（多页）：每页 Helvetica + Tj 文本行。
 

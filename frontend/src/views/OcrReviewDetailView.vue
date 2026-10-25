@@ -101,6 +101,8 @@ const dictGroups = computed(() => {
 const isImage = computed(() => (file.value?.mime ?? '').startsWith('image/'))
 const isPdf = computed(() => file.value?.mime === 'application/pdf')
 const editable = computed(() => task.value?.status === 'waiting_review')
+/** 非结构化叙述原文留痕（引擎 text_blocks）：只读对照，不参与计算 */
+const textBlocks = computed(() => task.value?.result?.text_blocks ?? [])
 const pendingRows = computed(() => task.value?.indicators.filter((r) => r.needs_review) ?? [])
 const reviewedCount = computed(
   () => (task.value?.indicators.length ?? 0) - pendingRows.value.length
@@ -580,6 +582,27 @@ onMounted(async () => {
             is_demo 演示夹具（待 D02 交付转正）。
           </p>
         </div>
+
+        <!-- 非结构化文字描述：原文留痕（默认收起，只读对照） -->
+        <div v-if="textBlocks.length" class="hssm-card text-blocks-card">
+          <el-collapse>
+            <el-collapse-item name="text-blocks">
+              <template #title>
+                <span class="tb-title">文字描述（原文留痕，{{ textBlocks.length }} 段）</span>
+                <span class="tb-title-hint">报告中的叙述性文字，未结构化、不参与指标计算</span>
+              </template>
+              <div v-for="(b, i) in textBlocks" :key="i" class="tb-block">
+                <div class="tb-page">第 {{ b.page }} 页</div>
+                <p class="tb-text">{{ b.text }}</p>
+              </div>
+              <p class="tb-note">
+                以上为 OCR 引擎识别的叙述性文字原文（演示态 is_demo），仅供对照原件参考；
+                系统未做任何结构化与解读，不构成医学判断。如需将其中数值纳入分析，
+                请使用「修正」或联系管理员录入指标行。
+              </p>
+            </el-collapse-item>
+          </el-collapse>
+        </div>
       </div>
     </template>
 
@@ -852,6 +875,49 @@ onMounted(async () => {
 .c-sel {
   width: 26px;
   flex-shrink: 0;
+}
+
+/* 文字描述（原文留痕）折叠卡 */
+.text-blocks-card {
+  padding: 6px 20px;
+}
+
+.tb-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--hssm-text-primary, #171c24);
+}
+
+.tb-title-hint {
+  margin-left: 12px;
+  font-size: 12px;
+  color: var(--hssm-text-muted, #758394);
+}
+
+.tb-block {
+  padding: 10px 0;
+  border-top: 1px dashed var(--hssm-border, #e5eaf0);
+}
+
+.tb-page {
+  font-size: 12px;
+  color: var(--hssm-text-muted, #758394);
+  margin-bottom: 4px;
+}
+
+.tb-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--hssm-text-secondary, #4a5568);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.tb-note {
+  margin: 8px 0 4px;
+  font-size: 11px;
+  color: var(--hssm-text-muted, #758394);
 }
 
 .sel-box {

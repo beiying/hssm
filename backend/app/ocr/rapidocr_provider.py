@@ -18,7 +18,7 @@ from typing import Any
 import numpy as np
 
 from app.core.config import get_settings
-from app.ocr import noise, pipeline
+from app.ocr import noise, pipeline, zoning
 from app.ocr.excel_reader import read_xlsx_items
 from app.ocr.pdf_reader import read_pdf_pages
 from app.ocr.provider import OcrParseError
@@ -84,8 +84,8 @@ def _lines_from_boxes(boxes, texts, scores) -> list[dict]:
     return pipeline.cluster_lines(boxes, texts, scores)
 
 
-def _try_table(image, boxes, texts, scores) -> list[dict] | None:
-    """RapidTable 表格还原 + 结构校验；通过返回矩阵条目，否则 None（降级）。"""
+def _try_table(image, boxes, texts, scores) -> tuple[list[dict], list] | None:
+    """RapidTable 表格还原 + 结构校验；通过返回（矩阵条目, 单元格矩形），否则 None。"""
     try:
         table_out = _get_table_engine()(
             np.asarray(image),
@@ -103,22 +103,37 @@ def _try_table(image, boxes, texts, scores) -> list[dict] | None:
         confs = pipeline.cell_row_confidences(
             cell_rects, logic_points, len(matrix), boxes, scores
         )
-        return pipeline.table_matrix_to_items(matrix, confs)
+        return pipeline.table_matrix_to_items(matrix, confs), cell_rects
     except Exception:
         return None  # 表格还原失败/不可用 → 降级，不猜测
 
 
-def _items_from_lines(lines: list[dict]) -> list[dict]:
-    """降级路径：PHI 过滤 → 四字段模式匹配切分（置信度=行内最小值）。"""
-    items = []
-    for ln in lines:
-        if noise.is_phi_line(ln["text"]):
-            continue  # PHI 行不产出、不入库、不入日志
-        item = pipeline.split_four_fields(ln["text"])
-        if item is not None:
-            item["confidence"] = ln["confidence"]
-            items.append(item)
-    return items
+def _process_image_page(image) -> tuple[list[dict], str, list[str]]:
+    """图像页 →（条目, 路径, 叙述留痕行）。
+
+    - 表格还原成功：矩阵条目 + 表格外（检测框中心不落任何单元格）叙述行留痕；
+    - 降级路径：列对齐分区——网格行/可切分单片段行产出条目，叙述行原文留痕
+      （PHI 行不产出不入留痕）。
+    """
+    boxes, texts, scores = _ocr_image(image)
+    if not texts:
+        return [], "ocr-empty", []
+    lines = [
+        ln
+        for ln in _lines_from_boxes(boxes, texts, scores)
+        if not noise.is_phi_line(ln["text"])
+    ]
+    table_result = _try_table(image, boxes, texts, scores)
+    if table_result is not None:
+        items, cell_rects = table_result
+        blocks = [
+            ln["text"]
+            for ln in lines
+            if all(not zoning.in_any_rect(c, cell_rects) for c in ln["centers"])
+        ]
+        return items, "table", blocks
+    items, blocks = zoning.partition_lines(lines)
+    return items, "lines", blocks
 
 
 class RapidOcrProvider:
@@ -152,22 +167,23 @@ class RapidOcrProvider:
 
             image = Image.open(BytesIO(file_bytes))
             image.load()
-            boxes, texts, scores = _ocr_image(image)
-            lines = _lines_from_boxes(boxes, texts, scores)
-            table_items = _try_table(image, boxes, texts, scores) if texts else None
-            if table_items is not None:
-                return self._result(table_items, "rapidocr/onnx", ["table"])
-            return self._result(_items_from_lines(lines), "rapidocr/onnx", ["lines"])
+            items, path, blocks = _process_image_page(image)
+            return self._result(
+                items,
+                "rapidocr/onnx",
+                [path],
+                text_blocks=[{"page": 1, "text": "\n".join(blocks)}] if blocks else None,
+            )
         raise OcrParseError(f"不支持的文件类型：{mime or '未知'}（PDF/JPG/PNG/XLSX）")
 
     def _parse_pdf(self, file_bytes: bytes, deadline: float) -> dict[str, Any]:
-        """PDF：文本层页短路；图像页先聚类留行，统一跨页去噪后再定条目。"""
+        """PDF：文本层页短路；图像页先聚类留行，统一跨页去噪后再分区定形。"""
         settings = get_settings()
         pages = read_pdf_pages(file_bytes, settings.ocr_max_pages)
 
-        # 第一阶段：每页产出「行集合」；图像页缓存表格还原结果
+        # 第一阶段：每页产出「行集合」；图像页缓存表格还原结果（条目+单元格矩形）
         page_lines: list[list[dict] | None] = []  # 文本页转伪行（text/confidence=1.0）
-        page_tables: list[list[dict] | None] = []  # 图像页表格条目（或 None）
+        page_tables: list[tuple[list[dict], list] | None] = []
         kinds: list[str] = []
         for page in pages:
             if page.kind == "text":
@@ -180,7 +196,9 @@ class RapidOcrProvider:
                 boxes, texts, scores = _ocr_image(page.image)
                 lines = _lines_from_boxes(boxes, texts, scores)
                 page_lines.append(lines)
-                page_tables.append(_try_table(image=page.image, boxes=boxes, texts=texts, scores=scores) if texts else None)
+                page_tables.append(
+                    _try_table(page.image, boxes, texts, scores) if texts else None
+                )
                 kinds.append("image")
             _check_deadline(deadline)
 
@@ -200,40 +218,67 @@ class RapidOcrProvider:
             noise_pages.append({"lines": texts_of_lines, "edge_lines": edge})
         kept_pages = noise.filter_cross_page_repeats(noise_pages)
 
-        # 第三阶段：条目定形——图像页表格结果优先，降级/文本页用去噪后行切分
+        # 第三阶段：条目定形与叙述留痕——图像页表格结果优先（表格外行留痕），
+        # 降级路径列对齐分区；文本页切分失败行留痕
         items: list[dict] = []
         paths: list[str] = []
-        for lines, table_items, kept, kind in zip(
+        page_blocks: list[list[str]] = []
+        for lines, table_result, kept, kind in zip(
             page_lines, page_tables, kept_pages, kinds, strict=True
         ):
-            if kind == "image" and table_items is not None:
+            kept_lines = [ln for ln in (lines or []) if ln["text"] in set(kept["lines"])]
+            if kind == "image" and table_result is not None:
+                table_items, cell_rects = table_result
                 items.extend(table_items)
                 paths.append("table")
+                page_blocks.append(
+                    [
+                        ln["text"]
+                        for ln in kept_lines
+                        if not noise.is_phi_line(ln["text"])
+                        and all(not zoning.in_any_rect(c, cell_rects) for c in ln["centers"])
+                    ]
+                )
                 continue
-            kept_lines = [
-                ln for ln in (lines or []) if ln["text"] in set(kept["lines"])
-            ]
             if kind == "text":
                 paths.append("pdf-text")
+                blocks: list[str] = []
                 for ln in kept_lines:
                     if noise.is_phi_line(ln["text"]):
-                        continue
+                        continue  # PHI 不产出、不入留痕
                     item = pipeline.split_four_fields(ln["text"])
                     if item is not None:
                         item["confidence"] = 1.0  # 文本层直抽：无识别不确定性
                         items.append(item)
+                    else:
+                        blocks.append(ln["text"])  # 切分失败 → 叙述原文留痕
+                page_blocks.append(blocks)
             else:
                 paths.append("lines")
-                items.extend(_items_from_lines(kept_lines))
+                clean = [ln for ln in kept_lines if not noise.is_phi_line(ln["text"])]
+                page_items, blocks = zoning.partition_lines(clean)
+                items.extend(page_items)
+                page_blocks.append(blocks)
 
+        text_blocks = [
+            {"page": i + 1, "text": "\n".join(blocks)}
+            for i, blocks in enumerate(page_blocks)
+            if blocks
+        ]
         if paths and all(p == "pdf-text" for p in paths):
             engine = "rapidocr/pdf-text-layer"  # 全部页短路：未触发 OCR 模型
         else:
             engine = "rapidocr/onnx"
-        return self._result(items, engine, paths)
+        return self._result(items, engine, paths, text_blocks=text_blocks or None)
 
-    def _result(self, items: list[dict], engine: str, paths: list[str]) -> dict[str, Any]:
-        return {
+    def _result(
+        self,
+        items: list[dict],
+        engine: str,
+        paths: list[str],
+        text_blocks: list[dict] | None = None,
+    ) -> dict[str, Any]:
+        result: dict[str, Any] = {
             "engine": engine,
             "engine_version": _engine_version(),
             "is_demo": True,  # D01 验收口径未交付：全链路演示态，不宣称准确率
@@ -244,3 +289,7 @@ class RapidOcrProvider:
             "paths": paths,  # 每页处理路径留痕（excel/pdf-text/table/lines）
             "items": items,
         }
+        if text_blocks:
+            # 非结构化叙述原文留痕（页级）：仅展示对照用，不参与指标计算与任何判断
+            result["text_blocks"] = text_blocks
+        return result

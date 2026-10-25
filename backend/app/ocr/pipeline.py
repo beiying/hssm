@@ -92,6 +92,9 @@ def cluster_lines(
                 "text": " ".join(f["text"] for f in row),
                 "confidence": min(f["score"] for f in row),
                 "y": sum(f["yc"] for f in row) / len(row),
+                # 分区用的几何信息：片段 x 中心与框中心（app/ocr/zoning）
+                "xs": [f["xc"] for f in row],
+                "centers": [(f["xc"], f["yc"]) for f in row],
             }
         )
     return lines

@@ -134,7 +134,13 @@ export interface OcrTaskDetail {
   status: OcrStatus
   engine: string
   is_demo: boolean
-  result: { engine?: string; is_demo?: boolean; disclaimer?: string } & Record<string, unknown> | null
+  result: {
+    engine?: string
+    is_demo?: boolean
+    disclaimer?: string
+    /** 非结构化叙述原文留痕（页级）：仅展示对照，不参与计算 */
+    text_blocks?: Array<{ page: number; text: string }>
+  } & Record<string, unknown> | null
   error: string | null
   started_at: string | null
   finished_at: string | null
