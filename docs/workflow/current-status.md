@@ -14,6 +14,7 @@
 - **实现**：`indicator_service.delete_rows`（仅 waiting_review 可删 409 其他状态、row_ids 全量校验属主后原子删除任一不属即 404、删除即合法处置不再拦确认门禁）+ API `DELETE /ocr/tasks/{id}/indicators/{row_id}` 与 `POST .../indicators/batch-delete`（schema 校验非空去重）+ 审计 `ocr_indicator_deleted`（单行挂行含 raw_name/value 摘要、批量挂任务含 count/row_ids/names）；**零迁移**——引擎原始输出全量保留在 `task.result`，删行不破坏引擎层留痕；confirm 空行提示与门禁文案微调（「确认、修正或删除」）。前端 P06：行操作加「删除」（确认对话框）、行首复选框+表头全选+「删除所选(n)」按钮（仅待校验态显示，重解析清空选择）+ 页脚说明更新；`api/ocr.ts` 两个新函数。
 - **顺带修复两处**：① conftest 固定 `OCR_PROVIDER=mock` 测试基线（此前 backend/.env 切 rapidocr 会泄漏进测试，无效 PDF 夹具走真引擎报 PdfiumError）；② **rapidocr 模式损坏 PDF/Excel 的底层异常（pypdfium2 PdfiumError 等）未转 OcrParseError 会 500**——provider 分流处统一转解析失败走重试链路，补 API 级回归测试锁定。
 - **验证**：新增 TDD 8 项（单行删/删除即处置门禁通过/确认后 409/跨任务 404/越权 404/批量原子性/空 ids 422/删光后 confirm 409+retry 重建）全过；dev 库真实链路实测（task 24：单行删 200→批量删 200→确认 calculable→已确认态删 409）；npm build 通过；全量回归见本轮提交记录。
+- **交互微调（e02d15f）**：P06 指标校验列表行操作（修正/确认/删除）改为默认隐藏、鼠标经过该行时显示（`@media (hover: hover)` 触屏设备常显、`:focus-within` 键盘聚焦兜底），降低操作列视觉噪音。
 - **遗留**：删除为硬删（审计+task.result 双留痕）；G9 医生标注行受状态门禁天然保护（仅 calculable 后可标注而彼时已禁删）。
 
 ## 2026-10-25 OCR 真实引擎执行记录（非能力关卡，G2/G3 引擎升级；工程完成待用户复核）
