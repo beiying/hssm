@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onActivated, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { deleteOcrTask, listMyOcrTasks } from '@/api/ocr'
@@ -119,7 +119,11 @@ async function handleDeleteTask(task: OcrTaskListItem): Promise<void> {
   }
 }
 
-onMounted(() => {
+// KeepAlive 缓存本页：筛选状态（客户/案例/状态）在从校验详情返回时原样保留；
+// 数据每次激活时刷新（状态流转/删除即时可见）
+defineOptions({ name: 'OcrReviewListView' })
+
+onActivated(() => {
   setContext('客户数据上传 / OCR 校验')
   void load()
 })

@@ -9,7 +9,12 @@ import AppSidebar from '@/components/AppSidebar.vue'
     <div class="app-main">
       <AppHeader />
       <main class="app-content">
-        <router-view />
+        <!-- OCR 校验列表页缓存：从校验详情返回时保留筛选条件（数据在激活时刷新） -->
+        <router-view v-slot="{ Component }">
+          <KeepAlive include="OcrReviewListView">
+            <component :is="Component" />
+          </KeepAlive>
+        </router-view>
       </main>
     </div>
   </div>
