@@ -21,7 +21,8 @@ DIMENSION_LABELS = {
 class LLMProvider(Protocol):
     """案例上下文 → 结构化解释输出。
 
-    实现约定：同输入同输出（可复现）；输出 schema 仅含
+    实现约定：本地实现必须同输入同输出（可复现）；在线实现以温度 0 尽力
+    复现，输出必须经 schema 白名单与引用接地校验。输出 schema 仅含
     explanations[{system, dimension, content, evidence_status, citations}]
     与 customer_draft——新增字段属边界变更，需同步扩测试白名单。
     """
@@ -33,12 +34,38 @@ class LLMProvider(Protocol):
     def generate(self, context: dict) -> dict: ...
 
 
+def citation_snapshot(item: dict) -> dict:
+    """检索素材 chunk → 引用快照（字段与 knowledge_citations 表一一对应）。
+
+    引用元数据只能由服务端从检索结果构造（引用接地）——LLM 仅返回片段
+    编号，无法编造标题/原文/证据等级。
+    """
+    return {
+        "source_id": item["document_id"],  # 来源稳定标识；D05 后映射正式来源编号
+        "document_id": item["document_id"],
+        "chunk_id": item["chunk_id"],
+        "title": item["title"],
+        "source_type": item["source_type"],
+        "version": item["version"],
+        "page": item["page"],
+        "section": item["section"],
+        "quote": item["content"],
+        "evidence_level": item["evidence_level"],
+        "is_demo": item["is_demo"],
+    }
+
+
 def get_llm_provider(name: str | None = None) -> LLMProvider:
     from app.ai.local_demo import LocalDemoLLM
 
     provider_name = name or get_settings().ai_provider
     if provider_name == "local_demo":
         return LocalDemoLLM()
+    if provider_name == "deepseek":
+        from app.ai.deepseek_provider import DeepSeekProvider
+
+        return DeepSeekProvider()
     raise ValueError(
-        f"未知 LLM 提供方：{provider_name}（正式 API 接入需先完成密钥/费用/文本外发评估）"
+        f"未知 LLM 提供方：{provider_name}（可用：local_demo/deepseek；"
+        "新增在线 Provider 需先完成密钥/费用/文本外发评估）"
     )

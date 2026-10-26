@@ -5,7 +5,7 @@
 文案不含医学阈值、确定性断言、风险或禁忌判断；无合格依据固定输出
 「证据不足」。正式 Provider 接入前，本实现为生产唯一可用实现。
 """
-from app.ai.provider import DIMENSIONS
+from app.ai.provider import DIMENSIONS, citation_snapshot as _citation_snapshot
 
 # 四级状态中文标签（与前端 STATE_LEVEL_LABELS 保持一致）
 STATE_LABELS = {
@@ -37,23 +37,6 @@ _CITATION_FIELDS = (
     "source_id", "document_id", "chunk_id", "title", "source_type",
     "version", "page", "section", "quote", "evidence_level", "is_demo",
 )
-
-
-def _citation_snapshot(item: dict) -> dict:
-    """检索素材 chunk → 引用快照（字段与 knowledge_citations 表一一对应）。"""
-    return {
-        "source_id": item["document_id"],  # 来源稳定标识；D05 后映射正式来源编号
-        "document_id": item["document_id"],
-        "chunk_id": item["chunk_id"],
-        "title": item["title"],
-        "source_type": item["source_type"],
-        "version": item["version"],
-        "page": item["page"],
-        "section": item["section"],
-        "quote": item["content"],
-        "evidence_level": item["evidence_level"],
-        "is_demo": item["is_demo"],
-    }
 
 
 def _indicator_text(info: dict) -> str:

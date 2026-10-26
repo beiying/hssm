@@ -413,3 +413,37 @@ def test_ai_endpoints_access_control(client, alice_token, bob_token):
     assert (
         client.post(f"/api/v1/ai-analysis/tasks/{task_id}/cancel").status_code == 401
     )
+
+
+# ---------------------------------------------------------------- is_demo 诚实口径（DeepSeek 接入）
+
+
+def test_real_provider_with_demo_knowledge_stays_demo(client, alice_token, monkeypatch):
+    """真实 Provider（is_demo=False）+ 演示知识引用 → 任务/版本仍演示态。
+
+    任务 is_demo = Provider 演示 OR 引用知识演示；知识库 D05 转正前，
+    接入真实 LLM 不改变演示标注（引用快照仍来自演示合成 chunk）。
+    """
+    from app.ai.local_demo import LocalDemoLLM
+
+    class _RealStub:
+        name = "deepseek"
+        model_version = "deepseek-chat"
+        is_demo = False
+
+        def generate(self, context):
+            return LocalDemoLLM().generate(context)  # 引用快照 is_demo=True
+
+    monkeypatch.setattr(
+        "app.ai.service.get_llm_provider", lambda *a, **k: _RealStub()
+    )
+    _, case_id = _prepared_case(client, alice_token, name="真实Provider客户")
+    body = _start(client, alice_token, case_id)
+
+    task = body["latest_task"]
+    assert task["status"] == "succeeded"
+    assert task["model_version"] == "deepseek-chat"
+    assert task["is_demo"] is True  # 演示知识把整体拉回演示态
+    assert body["current_version"]["is_demo"] is True
+    vascular = _system_explanations(body, "vascular")
+    assert vascular and vascular[0]["citations"][0]["is_demo"] is True

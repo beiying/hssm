@@ -38,8 +38,15 @@ class Settings(BaseSettings):
     # AI 分析任务执行模式（G6）：queue=Dramatiq+Redis 异步；inline=进程内同步（测试）
     ai_worker_mode: str = "queue"
     # LLM 提供方（G6）：local_demo=本地确定性演示实现（离线零外发）；
-    # 正式 API 接入需先完成密钥/费用/文本外发评估，届时仅扩工厂分支
+    # deepseek=真实在线 LLM（OpenAI 兼容）——密钥仅存 backend/.env，不入库不入日志
     ai_provider: str = "local_demo"
+    # DeepSeek（OpenAI 兼容 /chat/completions）；正式使用前须完成 D11 法域与外发评估
+    deepseek_api_key: str = ""
+    deepseek_base_url: str = "https://api.deepseek.com"
+    deepseek_model: str = "deepseek-chat"
+    # 在线 LLM 单次请求超时（秒）与输出校验失败重试次数（0=不重试）
+    ai_llm_timeout_seconds: int = 120
+    ai_llm_max_retries: int = 1
 
     @property
     def cors_origin_list(self) -> list[str]:

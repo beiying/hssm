@@ -38,6 +38,7 @@ os.environ.setdefault("ACCESS_TOKEN_EXPIRE_MINUTES", "60")
 os.environ["OCR_WORKER_MODE"] = "inline"  # 测试不依赖 Redis/worker 进程
 os.environ["OCR_PROVIDER"] = "mock"  # 测试基线固定 mock（与 backend/.env 的引擎选择解耦；rapidocr 用例内 monkeypatch 覆盖）
 os.environ["AI_WORKER_MODE"] = "inline"  # G6：AI 任务同样 inline 执行
+os.environ["AI_PROVIDER"] = "local_demo"  # 测试基线固定演示 Provider（与 backend/.env 的 deepseek 解耦；deepseek 用例 mock httpx）
 os.environ["STORAGE_LOCAL_ROOT"] = tempfile.mkdtemp(prefix="hssm-test-storage-")
 
 import pytest

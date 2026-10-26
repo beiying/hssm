@@ -1,12 +1,24 @@
 # HSSM 当前开发状态（每轮必须更新）
 
-- 最近更新时间：2026-10-26（**OCR 真实引擎工程完成待用户复核** + OCR 校验系列增强随做随记；向导流程已关闭；G11 待起草；系统总览 AI 参与判定登记 D13 待业务讨论（已追加结论责任链角色问题），**方向 A（P07 双视图）已落地待用户复核·提交 9a5a2f1**）
+- 最近更新时间：2026-10-26（**OCR 真实引擎工程完成待用户复核** + OCR 校验系列增强随做随记；向导流程已关闭；G11 待起草；系统总览 AI 参与判定登记 D13 待业务讨论，方向 A（P07 双视图）已落地·9a5a2f1；**DeepSeek 真实 LLM 已接入 dev·待用户复核**）
 - 当前仓库状态：OCR-real-engine 实现+校验系列增强随本轮提交；G10 实现见 aef70c7
 - 当前能力关卡：G10（**已关闭**）；下一关卡 G11（云端部署/审计/安全/E2E，未起草）
 - 当前任务卡：docs/tasks/OCR-real-engine.md（**工程完成待用户复核**）；上一张 G10 已关闭
 - 工程完成度：G1～G10 关闭 + OCR-real-engine 工程完成；G11 未起草
 - 医学批准状态：尚未提供正式规则与验收凭证（D01～D12 待核实；**D01 影响 OCR 识别结果转正（定向版面规则+Golden Set 跑分，引擎已接演示态）**、D04 影响 G4 演示规则转正、D05 影响 G5/G6 知识与引用转正、D06 影响 G7 演示风险规则转正、D07/D08 影响 G8 干预与商品映射转正、D09 影响 G10 报告模板与免责声明转正，当前规则/知识/LLM/OCR 全部演示态）
 - 当前分支／提交：main／OCR-real-engine 实现随本轮提交
+
+## 2026-10-26 DeepSeek LLM Provider 接入（G6 真实 LLM；用户提供密钥拍板；待用户复核）
+
+- **前置评估记录**：用户提供 DeepSeek 密钥=接入决定；文本外发内容=系统名/状态/指标标准名与数值/规则码/知识片段（**无姓名等 PHI**，含标准化指标值属健康数据外发）；正式使用前待 D11 法域确认。密钥仅存 backend/.env（gitignored），不入库不入日志不入示例文件。
+- **实现（TDD：12 项 Provider 先 RED 后 GREEN + 1 项 is_demo OR 集成测试；零迁移零新表零新 API）**：
+  - `app/ai/deepseek_provider.py`：OpenAI 兼容 /chat/completions、温度 0、JSON 模式（`response_format=json_object`）、超时/重试可配（`AI_LLM_TIMEOUT_SECONDS=120`/`AI_LLM_MAX_RETRIES=1`）；**引用接地**——LLM 只返回片段编号，引用快照由服务端从检索结果构造（`citation_snapshot` 自 local_demo 提升至 provider 共享），无法编造引用元数据；**无检索依据的系统性输出固定「证据不足」文案不经 LLM**；禁词后置校验（确诊/概率/治愈/疗效保证/必然）违规带纠正提示重试仍败→任务 failed；输出完整性校验（每系统×三维恰好一条、未知/重复系统拒绝）。
+  - 工厂 `AI_PROVIDER=deepseek` 分支（provider.py）；config 新增 5 项；`local_demo` 改用共享 citation_snapshot（零行为变化，既有测试全过）。
+  - **is_demo 诚实口径（OR 规则）**：`_persist_result` 中 任务 is_demo = Provider 演示 OR 引用知识演示——真实 LLM + 演示知识 → 任务/版本仍演示态（D05 知识转正前不改变演示标注），集成测试锁定。
+  - conftest 钉 `AI_PROVIDER=local_demo` 测试基线（沿 OCR_PROVIDER 先例，.env 真实选择不泄漏进测试）；`.env` 写入 AI_PROVIDER=deepseek+密钥；根目录 `.env.example` 补占位。
+- **验证（真实运行）**：目标测试 26 项全过（deepseek 12 + G6 API 14 含新增）；全量回归 **358 项实际全绿**（首轮 348 过+10 失败全为已知 macOS WeasyPrint libgobject DYLD 问题，带 `DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib` 重跑报告文件 14/14 全过，沿 G10 先例）；**真实 API 冒烟**单次调用通过（模型输出纪律优秀：仅转述规则结论/须医生审核/演示资料不构成医学依据）；**dev 库端到端**（uvicorn+dramatiq 重启加载新代码）：case 3 task 5 succeeded（model=deepseek-chat、9 解释 8 引用全接地、is_demo=True OR 规则实测生效、禁词零命中）；P07 AI 视图 DOM 核对（deepseek-chat 徽标/9 解释/6 引用折叠）+ 截图 `exports/p07-ai-view-deepseek.png`；零前端改动（P07/P08 演示标注由字段驱动自动跟随）。
+- **排查**：①首轮 poll 脚本 shell `echo` 转义破坏 JSON（改管道直读，非代码问题）；②误建 backend/.env.example（项目惯例在根目录，已合并删除）。
+- **遗留**：知识库仍演示态（D05 转正前 is_demo 恒 True）；外发含标准化指标值待 D11 法域确认；**dev 默认已切真实 LLM**（切回 `AI_PROVIDER=local_demo`），每次分析=1 次真实 API 调用（成本极低但非零）；API token 用量未入日志（G11 部署时可加观测）；正式 embedding API 仍为 local_hash（维度冲突+阈值重标定+夹具入库模式改造，建议与 D05 同批）。
 
 ## 2026-10-26 D13 追加第 5 问：结论责任链角色要求（用户提出「用户不一定是医生」）
 
