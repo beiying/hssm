@@ -1,6 +1,41 @@
 # HSSM 当前开发状态（每轮必须更新）
 
-- 最近更新时间：2026-10-26（**OCR 真实引擎工程完成待用户复核** + OCR 校验系列增强随做随记；向导流程已关闭；G11 待起草；系统总览 AI 参与判定登记 D13 待业务讨论，方向 A（P07 双视图）已落地·9a5a2f1；**DeepSeek 真实 LLM 已接入 dev·待用户复核**）
+- 最近更新时间：2026-10-28（**建档向导姓名联想（用户需求随做随记）** + 客户列表状态/创建时间筛选补齐（用户反馈随做随记）+ OCR 真实引擎工程完成待用户复核 + OCR 校验系列增强随做随记；向导流程已关闭；G11 待起草；系统总览 AI 参与判定登记 D13 待业务讨论，方向 A（P07 双视图）已落地·9a5a2f1；DeepSeek 真实 LLM 已接入 dev·edf221b；**10-28 RDS 域名再解析到坏 IP 致后端假死，直连 172.16.3.179 重启恢复（零代码改动，沿先例）**）
+
+## 2026-10-28 客户列表筛选补齐（用户反馈「状态和创建时间无法筛选」，随做随记）
+
+- **根因**：`CustomersView.vue` 筛选条两控件自 G1 起即 `disabled` 占位（title「待后端支持 G2+」），功能从未实现——非回归，G1～G10 关闭后补齐。
+- **实现（纯前端，零后端零迁移零新 API，仅 `views/CustomersView.vue`；沿 OCR 校验列表纯前端筛选先例）**：
+  - 状态 select：选项「已创建（有案例）/无案例」，基于 `case_count`（实时子查询）。依据：`AnalysisCase.status` 恒为 `created` 无流转，「案例状态」列真实值仅「已创建」徽标/「—」两种，筛选与列口径一致，不伪造更细状态。
+  - 创建时间 `el-date-picker` daterange（`value-format=YYYY-MM-DD`）：按 `created_at` 日期闭区间过滤，与列显示同用 `slice(0,10)` 口径。
+  - 筛选在 `loadCustomers` 内应用于后端全量返回（本页本就是全量+前端分页结构），与搜索词 AND；筛选变化重置页码；计数「共 N 条 · 筛选中」与空态文案（未找到匹配客户/试试放宽筛选）跟随筛选态。
+  - **触发用 `watch([statusFilter, dateRange])` 而非 `@change`**：实测 EP 2.14 daterange **日历面板点选提交只更新 v-model 不触发 change 事件**（首轮验证抓到：模型双输入框已显示但列表不刷新）；watch 对面板点选/手动输入/清除图标统一生效。
+- **验证（真实运行）**：`npm run build` 通过（vue-tsc 严格 0 错误）；dev 库 8 客户（全有案例，10-18～10-25 创建）headless 种子页交互验证 7 步全过——基线 8 → 无案例 0+空态「未找到匹配客户」→ 有案例 8 → 日期 10-24~10-25 **得 5**（ids 4~8 全中）→ 组合日期+无案例 0（AND）→ 组合+有案例 5；截图 `exports/customers-filters.png` 视觉核对通过（两控件选中值/计数/5 行日期全对；右缘贴边为种子页 body margin 伪影非产品问题）。临时种子页已删除。
+- **宽度修正（用户反馈「筛选时间宽度太长」，随做随记）**：daterange 控件定宽 240px（占位文案同步改短「开始日期/结束日期」）。**排查链两层根因**：① EP 规则 `.el-input__wrapper{flex-grow:1}`——daterange 根元素自带该类，在 `.filter-bar`（flex 容器）内伸长吃掉剩余空间（350px 基础宽被拉到实测 458px），仅设 `width`/覆盖 `--el-date-editor-width` 变量均被拉伸覆盖；② **scoped data-v 不落 el-date-picker 根元素**（class 经 $attrs 传入但 scope id 不落；el-select 根会落、其 `.filter` 宽度正常）——`.date-filter{...}` 直接选择器全部不命中（computed flexGrow/var 仍 EP 默认值实证）。修法：`.filter-bar :deep(.date-filter){ flex:0 0 240px; --el-date-editor-width:240px }`（:deep 从带 data-v 的祖先匹配后代，特异度 (0,2,0) 稳压 `.el-input__wrapper` 的 (0,1,0)）。**验证**：computed width=240px/flexGrow=0；选日期后双输入框各 84px、日期值 `scrollWidth` 检测**无截断**；功能回归（筛选仍得 5 条·筛选中）；截图已覆盖更新 `exports/customers-filters.png`；种子页已删除。
+- **遗留**：真实浏览器点击链路待用户复核（沿 headless 先例）；「案例状态」更细粒度（如解析中/已计算/已发布）需案例 status 流转机制支撑，未在本次范围——当前如实仅两态。
+
+## 2026-10-28 建档向导姓名联想（用户需求随做随记）
+
+- **需求**：客户信息页（P14 建档向导）新建客户输入姓名时联想已有客户（显示姓名+性别+年龄+手机号，姓名必有），快捷输入/防重复建档。
+- **实现（纯前端，零后端零迁移，仅 `views/CustomerIntakeView.vue`）**：
+  - 姓名框改 `el-autocomplete`：从页面挂载时已加载的客户全量列表按姓名包含匹配（**零新增请求**），联想项=姓名（必有）+性别+年龄+手机号（缺失项「—」或省略）；空输入不出联想；沿日期控件先例 `:deep()` 钉宽度。
+  - **选中联想项**：表单快捷带入该客户性别/出生日期/手机号，并在姓名框下出警示条——「老客户无需重复建档→**去继续分析**」（复用既有 `pickExisting`：单案例客户带 caseId 直跳上传页）；确为**同名新客户**（dev 库两个「刘煜」即真实场景）可直接提交建档；姓名改为不同名时警示自动消失（watch），「再建一位」重置一并清理。
+- **验证（真实运行）**：`npm run build` 通过（vue-tsc 严格 0 错误）；dev 库 headless 交互验证——输入「刘」出 2 条联想（两条同名按性别/年龄/手机号区分）→ 点选第 1 条（表单带入 刘煜/男/1990-04-01/18521567723 + 警示条文案正确）→ 点「去继续分析」实际跳转 `/report-upload?customerId=6&caseId=8`（单案例带 caseId ✓）→ 改名后警示消失 → 清空输入无联想；截图 `exports/intake-name-suggest.png` 视觉核对通过（联想下拉两项排版清晰无截断）。临时种子页已删除。
+- **边界说明**：手机号在联想列表按本页既有口径显示全号（右侧「已有客户」卡同口径；客户列表页仍脱敏——两页原型口径本就不同）；联想为前端过滤（数据隔离下本人客户量级小），客户量数百条以上时再考虑走 `search` API。
+- **遗留**：真实浏览器输入体验（中文输入法 composition、键盘上下键选择）待用户复核。
+
+### 联想项间距与悬停高亮（用户反馈随做随记，随本轮提交）
+
+- 联想项加 `margin 4px 6px + padding 7px 12px`（相邻纵向 margin 折叠，实际可见间隙 4px），悬停/键盘导航 `highlighted` 态高亮品牌浅底（`--hssm-primary-tint`）+ 姓名变主色，圆角 8px + 150ms 过渡。
+- **样式落地要点（排查两步）**：联想 popper 传送至 body，scoped 选择器不可达 → 经 `popper-class="intake-suggest-pop"` + 非 scoped 全局样式块定向；实测 **popper-class 落在外层 `.el-popper.el-autocomplete__popper` 包裹层而非 `.el-autocomplete-suggestion` 本身**，双类选择器不命中 → 改后代选择器 `.intake-suggest-pop .el-autocomplete-suggestion li`（hover 态 (0,3,1) 特异度稳压 EP 的 (0,2,1)，不依赖注入顺序）。
+- **验证**：build 通过；dev 库实测 li 计算值 margin/padding/h=34 全对、项间隙实测 4px、hover/highlighted 规则入表可命中（`:hover` 伪类无法 headless 合成触发，真实悬停效果待用户复核）；截图 `exports/intake-name-suggest.png` 已更新。
+
+## 2026-10-28 网页打不开排查（RDS 双 A 记录问题再现·新形态：后端假死）
+
+- **症状**：前端 5173 正常 200，uvicorn 进程在监听但 /health 超时无响应 → 页面 API 全挂。
+- **根因**：RDS 域名（pgm-bp13928zyj015s2s.pg.rds.aliyuncs.com）间歇解析到坏 IP（本轮 28.0.0.23，此前轮次 28.0.0.130——同一登记问题的不同坏记录）；uvicorn 对坏 IP 的同步 DB 连接挂起，耗尽线程池/阻塞事件循环，**进程假死但不崩溃**。
+- **修复（零代码）**：沿 G3/G4/G6/G7 先例，以 `DATABASE_URL` 直连好 IP 172.16.3.179 重启 uvicorn+dramatiq；验证 /health ok、经 vite 代理登录 200、案例列表 10 条正常。
+- **注意**：该 override 仅作用于当前运行实例，`backend/.env` 仍是域名 URL——后续自行重启服务若 DNS 又轮换到坏 IP 会复发；彻底解决归 G11 部署（或把 .env 主机名改为 IP，用户拍板）。另：当日机器高负载（20+）来自其他应用（DevEco/Lark 等），与本服务无关。
 - 当前仓库状态：OCR-real-engine 实现+校验系列增强随本轮提交；G10 实现见 aef70c7
 - 当前能力关卡：G10（**已关闭**）；下一关卡 G11（云端部署/审计/安全/E2E，未起草）
 - 当前任务卡：docs/tasks/OCR-real-engine.md（**工程完成待用户复核**）；上一张 G10 已关闭

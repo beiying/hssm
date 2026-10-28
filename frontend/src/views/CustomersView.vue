@@ -21,10 +21,22 @@ interface Row {
 const rows = ref<Row[]>([])
 const loading = ref(false)
 const keyword = ref('')
+// 状态筛选：案例 status 恒为 created（无流转），「案例状态」列真实值仅有
+// 「已创建」徽标（有案例）/「—」两种 → 按案例有无筛选，不伪造更细状态
+const statusFilter = ref<'has_case' | 'no_case' | null>(null)
+// 创建时间筛选：闭区间 [开始日, 结束日]，口径与列显示一致（created_at 前 10 位）
+const dateRange = ref<[string, string] | null>(null)
 
 const pageSize = 10
 const currentPage = ref(1)
 const selectedId = ref<number | null>(null)
+
+const hasActiveFilter = computed(
+  () =>
+    Boolean(keyword.value.trim()) ||
+    statusFilter.value !== null ||
+    dateRange.value !== null
+)
 
 const pagedRows = computed(() => {
   const start = (currentPage.value - 1) * pageSize
@@ -50,11 +62,31 @@ const rules: FormRules = {
   phone: [{ max: 30, message: '联系方式不超过 30 字', trigger: 'blur' }],
 }
 
+function applyFilters(items: Customer[]): Customer[] {
+  return items.filter((c) => {
+    if (statusFilter.value === 'has_case' && c.case_count === 0) return false
+    if (statusFilter.value === 'no_case' && c.case_count > 0) return false
+    if (dateRange.value) {
+      const [start, end] = dateRange.value
+      const day = c.created_at.slice(0, 10)
+      if (day < start || day > end) return false
+    }
+    return true
+  })
+}
+
+// 筛选变化即重置页码并重载：用 watch 而非 @change——el-date-picker
+// 面板点选提交只更新 v-model 不触发 change 事件（实测 EP 2.14）
+watch([statusFilter, dateRange], () => {
+  currentPage.value = 1
+  void loadCustomers()
+})
+
 async function loadCustomers(): Promise<void> {
   loading.value = true
   try {
     const result = await listCustomers(keyword.value.trim() || undefined)
-    const items = result.items
+    const items = applyFilters(result.items)
     const latest = await loadLatestCases(
       items.slice((currentPage.value - 1) * pageSize, currentPage.value * pageSize)
     )
@@ -188,18 +220,25 @@ onMounted(() => {
         @clear="() => { currentPage = 1; loadCustomers() }"
       />
       <el-select
+        v-model="statusFilter"
         class="filter"
-        disabled
         placeholder="状态：全部"
-        title="状态筛选待后端支持（G2+）"
+        clearable
+      >
+        <el-option label="已创建（有案例）" value="has_case" />
+        <el-option label="无案例" value="no_case" />
+      </el-select>
+      <el-date-picker
+        v-model="dateRange"
+        class="date-filter"
+        type="daterange"
+        value-format="YYYY-MM-DD"
+        range-separator="至"
+        start-placeholder="开始日期"
+        end-placeholder="结束日期"
+        clearable
       />
-      <el-select
-        class="filter"
-        disabled
-        placeholder="创建时间"
-        title="时间筛选待后端支持（G2+）"
-      />
-      <span class="count">共 {{ rows.length }} 条</span>
+      <span class="count">共 {{ rows.length }} 条{{ hasActiveFilter ? ' · 筛选中' : '' }}</span>
     </div>
 
     <div v-loading="loading" class="hssm-card table-card">
@@ -239,8 +278,8 @@ onMounted(() => {
 
       <EmptyState
         v-if="rows.length === 0 && !loading"
-        :title="keyword ? '未找到匹配客户' : '暂无客户'"
-        :desc="keyword ? '试试其他关键词，或清空搜索' : '点击右上角「新建客户」创建第一位客户'"
+        :title="hasActiveFilter ? '未找到匹配客户' : '暂无客户'"
+        :desc="hasActiveFilter ? '试试放宽筛选条件，或清空搜索' : '点击右上角「新建客户」创建第一位客户'"
       />
     </div>
 
@@ -312,7 +351,16 @@ onMounted(() => {
 }
 
 .filter {
-  width: 120px;
+  width: 160px;
+}
+
+/* daterange 宽度须用 :deep()：EP 该组件根元素不携带 scoped data-v 属性
+   （class 经 $attrs 传入但 scope id 不落，直接选择器不命中）；且根元素带
+   el-input__wrapper 类（EP 规则 flex-grow:1），flex 容器内会伸长吃掉剩余
+   空间，仅设 width/var 均被拉伸覆盖（实测 458px）——钉死 flex 以 basis 定宽 */
+.filter-bar :deep(.date-filter) {
+  flex: 0 0 240px;
+  --el-date-editor-width: 240px;
 }
 
 .count {

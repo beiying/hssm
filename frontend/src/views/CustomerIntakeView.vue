@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { createCase, listCases } from '@/api/cases'
@@ -35,7 +35,71 @@ const caseForm = ref({ name: '', case_date: '', notes: '' })
 const customers = ref<Customer[]>([])
 const searchKeyword = ref('')
 
+/** 姓名输入联想：从已加载客户列表按姓名包含匹配（零新增请求）。
+ * 选中后表单快捷带入该客户信息，并警示已有客户（防重复建档）。 */
+const matchedExisting = ref<Customer | null>(null)
+
+interface NameSuggestion {
+  value: string
+  customer: Customer
+}
+
 const genderLabel = (v: string | null) => (v === 'male' ? '男' : v === 'female' ? '女' : '—')
+
+function ageLabel(birthDate: string | null): string {
+  if (!birthDate) return '—'
+  const birth = new Date(birthDate)
+  if (Number.isNaN(birth.getTime())) return '—'
+  const now = new Date()
+  let age = now.getFullYear() - birth.getFullYear()
+  const beforeBirthday =
+    now.getMonth() < birth.getMonth() ||
+    (now.getMonth() === birth.getMonth() && now.getDate() < birth.getDate())
+  if (beforeBirthday) age -= 1
+  return age >= 0 && age < 150 ? `${age} 岁` : '—'
+}
+
+function suggestionSub(c: Customer): string {
+  const parts = [genderLabel(c.gender), ageLabel(c.birth_date)]
+  if (c.phone) parts.push(c.phone)
+  return parts.join(' · ')
+}
+
+function queryNameSuggestions(qs: string, cb: (results: NameSuggestion[]) => void): void {
+  const kw = qs.trim()
+  if (!kw) {
+    cb([])
+    return
+  }
+  cb(
+    customers.value
+      .filter((c) => c.name.includes(kw))
+      .slice(0, 8)
+      .map((c) => ({ value: c.name, customer: c }))
+  )
+}
+
+function onPickSuggestion(item: NameSuggestion): void {
+  const c = item.customer
+  matchedExisting.value = c
+  customerForm.value.gender = c.gender === 'male' || c.gender === 'female' ? c.gender : ''
+  customerForm.value.birth_date = c.birth_date ?? ''
+  customerForm.value.phone = c.phone ?? ''
+}
+
+function goContinueExisting(): void {
+  if (matchedExisting.value !== null) void pickExisting(matchedExisting.value)
+}
+
+// 姓名改得与匹配客户不同名时，警示随之失效（同名新客户属合法场景）
+watch(
+  () => customerForm.value.name,
+  (v) => {
+    if (matchedExisting.value !== null && v.trim() !== matchedExisting.value.name) {
+      matchedExisting.value = null
+    }
+  }
+)
 
 const matchedCustomers = computed(() => {
   const kw = searchKeyword.value.trim()
@@ -101,6 +165,7 @@ function resetAll(): void {
   createdCase.value = null
   customerForm.value = { name: '', gender: '', birth_date: '', phone: '', notes: '' }
   caseForm.value = { name: '', case_date: '', notes: '' }
+  matchedExisting.value = null
 }
 
 function goUpload(customerId: number, caseId?: number): void {
@@ -184,7 +249,30 @@ onMounted(async () => {
           <div class="card-title">新建客户</div>
           <el-form label-width="90px" label-position="left" class="intake-form">
             <el-form-item label="姓名" required>
-              <el-input v-model="customerForm.name" maxlength="100" placeholder="客户真实姓名" />
+              <div class="name-col">
+                <el-autocomplete
+                  v-model="customerForm.name"
+                  :fetch-suggestions="queryNameSuggestions"
+                  placeholder="客户真实姓名（输入可联想已有客户）"
+                  maxlength="100"
+                  popper-class="intake-suggest-pop"
+                  @select="onPickSuggestion"
+                >
+                  <template #default="{ item }">
+                    <div class="sug-row">
+                      <span class="sug-name">{{ item.customer.name }}</span>
+                      <span class="sug-sub">{{ suggestionSub(item.customer) }}</span>
+                    </div>
+                  </template>
+                </el-autocomplete>
+                <el-alert v-if="matchedExisting" type="warning" :closable="false" class="match-alert">
+                  已匹配到已有客户「{{ matchedExisting.name }}」：老客户无需重复建档，如需继续其分析
+                  <el-button link type="primary" class="alert-link" @click="goContinueExisting">
+                    去继续分析 →
+                  </el-button>
+                  ；确为另一位同名新客户时，可直接提交建档。
+                </el-alert>
+              </div>
             </el-form-item>
             <el-form-item label="性别">
               <el-radio-group v-model="customerForm.gender">
@@ -303,5 +391,38 @@ onMounted(async () => {
 .match-sub { color: var(--hssm-text-secondary, #758394); font-size: 12px; }
 .match-go { margin-left: auto; color: var(--hssm-primary, #0db5a7); font-size: 12px; white-space: nowrap; }
 .existing-hint { color: var(--hssm-text-muted, #9aa6b2); font-size: 11px; margin: 10px 0 0; }
+.name-col { width: 100%; }
+/* el-autocomplete 根元素与 el-date-picker 同理不携带 scoped data-v，宽度经 :deep 钉住 */
+.name-col :deep(.el-autocomplete) { width: 100%; }
+.sug-row { display: flex; align-items: center; gap: 10px; line-height: 20px; }
+.sug-name { font-weight: 600; }
+.sug-sub { color: var(--hssm-text-secondary, #758394); font-size: 12px; }
+.match-alert { margin-top: 8px; }
+.alert-link { padding: 0 2px; }
 .page-footer { margin-top: 16px; color: var(--hssm-text-secondary, #9aa6b2); font-size: 12px; border-top: 1px solid var(--hssm-border, #e5eaf0); padding-top: 8px; }
+</style>
+
+<style>
+/* 联想下拉 popper 传送至 body，scoped 选择器不可达——经 popper-class 定向全局样式。
+   注意 popper-class 落在外层 .el-popper.el-autocomplete__popper 包裹层（非
+   .el-autocomplete-suggestion 本身，实测），故用后代选择器；li:hover 三类一元素
+   (0,3,1) 稳压 EP 的 (0,2,1)；highlighted 为键盘上下键导航态，与悬停同高亮。 */
+.intake-suggest-pop .el-autocomplete-suggestion li {
+  /* 相邻 li 纵向 margin 折叠，4px 即实际可见间隙 */
+  margin: 4px 6px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  line-height: 20px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.intake-suggest-pop .el-autocomplete-suggestion li:hover,
+.intake-suggest-pop .el-autocomplete-suggestion li.highlighted {
+  background-color: var(--hssm-primary-tint, rgba(13, 181, 167, 0.08));
+}
+
+.intake-suggest-pop .el-autocomplete-suggestion li:hover .sug-name,
+.intake-suggest-pop .el-autocomplete-suggestion li.highlighted .sug-name {
+  color: var(--hssm-primary, #0db5a7);
+}
 </style>
