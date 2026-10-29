@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Cpu, Refresh, Timer } from '@element-plus/icons-vue'
+import { Cpu, Document, Refresh, Timer } from '@element-plus/icons-vue'
 import {
   calculateCaseInterventions,
   doctorReviewIntervention,
@@ -353,6 +353,9 @@ onMounted(async () => {
           <el-icon v-if="!calculating" class="btn-icon"><Refresh /></el-icon>
           {{ calculated ? '重新计算干预' : '计算干预' }}
         </el-button>
+        <el-button v-if="hasCases" size="large" @click="goReportPreview">
+          <el-icon class="btn-icon"><Document /></el-icon>查看报告
+        </el-button>
       </template>
     </PageHeader>
 
@@ -617,7 +620,6 @@ onMounted(async () => {
         恒定五类输出（无第六类）· 「无合适干预 / 存在禁忌 / 白名单未交付」为合法空态，不为页面不为空强行推荐 ·
         干预结论仅由规则引擎产生（LLM 不参与），剂量与周期规则待 D07 交付 ·
         商品/服务映射 {{ result?.product_services_count ?? 0 }} 条（D08 未交付空态，不改变医学优先级）·
-        <a class="a-link" @click="goReportPreview">查看报告 →</a>
         全链路 is_demo 标注，须医生复核后使用。
       </p>
     </template>

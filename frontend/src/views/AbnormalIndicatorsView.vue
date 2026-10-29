@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { ArrowRight, Document } from '@element-plus/icons-vue'
 import { getCaseIndicators, markIndicator } from '@/api/indicators'
 import { listCases } from '@/api/cases'
 import { listCustomers } from '@/api/customers'
@@ -260,6 +261,16 @@ onMounted(async () => {
             :label="`${c.name} · ${customerById.get(c.customer_id)?.name ?? ''} · ${c.case_date}`"
           />
         </el-select>
+        <el-button
+          v-if="hasRows && !result?.state_calculated"
+          size="large"
+          @click="goStateOverview"
+        >
+          <el-icon class="btn-icon"><ArrowRight /></el-icon>前往系统总览
+        </el-button>
+        <el-button v-if="hasCases" size="large" @click="goReportPreview">
+          <el-icon class="btn-icon"><Document /></el-icon>查看报告
+        </el-button>
       </template>
     </PageHeader>
 
@@ -439,13 +450,7 @@ onMounted(async () => {
       <p class="page-note">
         「系统判定」为数据层几何比较（异常＝超出报告参考范围；临界＝区间内且距边界
         ≤{{ Math.round((result?.borderline_rule.ratio ?? 0.1) * 100) }}% 区间宽度），非医学结论；
-        医生标注与系统判定分存留痕，不改变算法结果；State 联动只读引用最近一次状态计算留痕
-        <template v-if="!result?.state_calculated">
-          （本案例尚未计算系统状态，
-          <a class="a-link" @click="goStateOverview">前往系统总览 →</a>）
-        <a class="a-link" @click="goReportPreview">查看报告 →</a>
-        </template>
-        。
+        医生标注与系统判定分存留痕，不改变算法结果；State 联动只读引用最近一次状态计算留痕<template v-if="!result?.state_calculated">（本案例尚未计算系统状态）</template>。
       </p>
     </template>
 
@@ -509,6 +514,10 @@ onMounted(async () => {
   flex-direction: column;
   gap: 16px;
   min-height: 320px;
+}
+
+.btn-icon {
+  margin-right: 6px;
 }
 
 .case-select {

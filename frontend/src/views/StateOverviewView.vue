@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Refresh } from '@element-plus/icons-vue'
+import { ArrowRight, Document, Refresh } from '@element-plus/icons-vue'
 import { getCaseAiAnalysis } from '@/api/aiAnalysis'
 import { calculateCaseState, getCaseState, setDoctorFinal } from '@/api/state'
 import { listCases } from '@/api/cases'
@@ -329,28 +329,6 @@ function goRiskAnalysis(): void {
   void router.push('/risk')
 }
 
-function goInterventions(): void {
-  if (selectedCaseId.value !== null) {
-    void router.push({
-      path: '/interventions',
-      query: { caseId: String(selectedCaseId.value) },
-    })
-    return
-  }
-  void router.push('/interventions')
-}
-
-function goAbnormalIndicators(): void {
-  if (selectedCaseId.value !== null) {
-    void router.push({
-      path: '/abnormal-indicators',
-      query: { caseId: String(selectedCaseId.value) },
-    })
-    return
-  }
-  void router.push('/abnormal-indicators')
-}
-
 watch(selectedCaseId, () => {
   void loadState()
   if (viewMode.value === 'ai') void loadAiAnalysis()
@@ -399,6 +377,12 @@ onMounted(async () => {
         >
           <el-icon v-if="!calculating" class="btn-icon"><Refresh /></el-icon>
           {{ calculated ? '重新计算' : '计算状态' }}
+        </el-button>
+        <el-button v-if="hasCases" size="large" @click="goRiskAnalysis">
+          <el-icon class="btn-icon"><ArrowRight /></el-icon>查看疾病风险
+        </el-button>
+        <el-button v-if="hasCases" size="large" @click="goReportPreview">
+          <el-icon class="btn-icon"><Document /></el-icon>查看报告
         </el-button>
       </template>
     </PageHeader>
@@ -651,11 +635,6 @@ onMounted(async () => {
           AI 解读视图：状态徽标均由规则引擎产生，AI 仅基于知识库检索生成解释与引用
           （当前为演示态），不产生状态判定；引用为生成时的快照。
         </template>
-        <a class="a-link" @click="goRiskAnalysis">查看疾病风险 →</a>
-        <a class="a-link" @click="goAiAnalysis">基于本结果启动 AI 解读 →</a>
-        <a class="a-link" @click="goInterventions">查看干预建议 →</a>
-        <a class="a-link" @click="goAbnormalIndicators">查看异常指标标记 →</a>
-        <a class="a-link" @click="goReportPreview">查看报告 →</a>
       </p>
     </template>
 

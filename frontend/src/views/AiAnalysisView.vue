@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { MagicStick } from '@element-plus/icons-vue'
+import { ArrowRight, Document, MagicStick } from '@element-plus/icons-vue'
 import {
   cancelAiAnalysisTask,
   doctorReviewAiAnalysis,
@@ -376,15 +376,15 @@ function goStateOverview(): void {
   void router.push('/state-overview')
 }
 
-function goRiskAnalysis(): void {
+function goInterventions(): void {
   if (selectedCaseId.value !== null) {
     void router.push({
-      path: '/risk',
+      path: '/interventions',
       query: { caseId: String(selectedCaseId.value) },
     })
     return
   }
-  void router.push('/risk')
+  void router.push('/interventions')
 }
 </script>
 
@@ -419,6 +419,12 @@ function goRiskAnalysis(): void {
         >
           <el-icon v-if="!starting" class="btn-icon"><MagicStick /></el-icon>
           {{ analysis?.analyzed ? '重新分析' : '启动 AI 分析' }}
+        </el-button>
+        <el-button v-if="hasCases" size="large" @click="goInterventions">
+          <el-icon class="btn-icon"><ArrowRight /></el-icon>干预建议
+        </el-button>
+        <el-button v-if="hasCases" size="large" @click="goReportPreview">
+          <el-icon class="btn-icon"><Document /></el-icon>查看报告
         </el-button>
       </template>
     </PageHeader>
@@ -694,8 +700,6 @@ function goRiskAnalysis(): void {
       演示链路：本地确定性 Provider（离线零外发）· 演示知识库（is_demo）·
       引用为生成时点快照。LLM 输出不含 State/风险等级/疾病概率/禁忌等结论字段，
       这些仅由规则引擎产生（系统总览 / 疾病风险）。
-      <a class="a-link" @click="goRiskAnalysis">查看疾病风险 →</a>
-        <a class="a-link" @click="goReportPreview">查看报告 →</a>
     </p>
 
     <!-- 医生审核对话框 -->

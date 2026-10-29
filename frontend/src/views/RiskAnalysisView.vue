@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Refresh } from '@element-plus/icons-vue'
+import { ArrowRight, Document, Refresh } from '@element-plus/icons-vue'
 import { calculateCaseRisk, doctorReviewRisk, getCaseRisk } from '@/api/risk'
 import { getCaseState } from '@/api/state'
 import { listCases } from '@/api/cases'
@@ -257,17 +257,6 @@ function goAiAnalysis(): void {
   void router.push('/ai-analysis')
 }
 
-function goInterventions(): void {
-  if (selectedCaseId.value !== null) {
-    void router.push({
-      path: '/interventions',
-      query: { caseId: String(selectedCaseId.value) },
-    })
-    return
-  }
-  void router.push('/interventions')
-}
-
 watch(selectedCaseId, () => {
   void loadRisk()
 })
@@ -326,6 +315,12 @@ onMounted(async () => {
         >
           <el-icon v-if="!calculating" class="btn-icon"><Refresh /></el-icon>
           {{ riskCalculated ? '重新计算风险' : '计算风险' }}
+        </el-button>
+        <el-button v-if="hasCases" size="large" @click="goAiAnalysis">
+          <el-icon class="btn-icon"><ArrowRight /></el-icon>AI 解读
+        </el-button>
+        <el-button v-if="hasCases" size="large" @click="goReportPreview">
+          <el-icon class="btn-icon"><Document /></el-icon>查看报告
         </el-button>
       </template>
     </PageHeader>
@@ -456,9 +451,6 @@ onMounted(async () => {
         仅输出白名单内 3 类风险（血脂异常 / 尿酸升高 / 糖代谢，当前为演示夹具）·
         不做疾病终态预测，不输出发生概率与时间窗 · 证据不足 / 数据不足时输出拒答态而非编造 ·
         规则、知识、结果全链路 is_demo 标注，须医生复核后使用。
-        <a class="a-link" @click="goAiAnalysis">基于本案例启动 AI 解读 →</a>
-        <a class="a-link" @click="goInterventions">查看干预建议 →</a>
-        <a class="a-link" @click="goReportPreview">查看报告 →</a>
       </p>
     </template>
 
