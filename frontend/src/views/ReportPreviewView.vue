@@ -362,7 +362,7 @@ onMounted(async () => {
             <template v-else-if="isPublished && viewVersionNo === null">
               <el-button v-if="activeToken" @click="copyLink">复制客户 H5 链接</el-button>
               <el-button v-if="activeToken" @click="downloadPdf">下载 PDF</el-button>
-              <el-button :loading="linking" @click="handleRegenerateLink">
+              <el-button type="primary" :loading="linking" @click="handleRegenerateLink">
                 {{ activeToken ? '重新生成链接' : '生成客户链接' }}
               </el-button>
             </template>
