@@ -785,12 +785,13 @@ function goInterventions(): void {
 
 .analysis-layout {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr) 360px;
+  grid-template-columns: 420px minmax(0, 1fr) 540px;
   gap: 16px;
   align-items: start;
 }
 
-@media (max-width: 1280px) {
+/* 1280~1600 视口三栏放不下（侧栏 420+540 后中栏过窄），降为单栏堆叠 */
+@media (max-width: 1599px) {
   .analysis-layout {
     grid-template-columns: 1fr;
   }
