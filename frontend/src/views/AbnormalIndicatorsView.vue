@@ -331,13 +331,15 @@ onMounted(async () => {
           已人工标注：<span class="num">{{ summary?.doctor_marked }}</span>
         </span>
         <span v-if="result?.borderline_rule.is_demo" class="demo-mark">临界参数演示</span>
-        <a
+        <el-button
           v-if="(result?.pending_review_task_count ?? 0) > 0"
-          class="a-link pending-link"
+          size="small"
+          type="primary"
+          plain
           @click="goOcrReview"
         >
-          {{ result?.pending_review_task_count }} 个任务待校验，前往处置 →
-        </a>
+          {{ result?.pending_review_task_count }} 个任务待校验，前往处置
+        </el-button>
       </div>
 
       <div class="filter-bar">
@@ -561,10 +563,6 @@ onMounted(async () => {
   font-size: 10px;
   padding: 2px 8px;
   border-radius: 4px;
-}
-
-.pending-link {
-  font-size: 12px;
 }
 
 .filter-bar {

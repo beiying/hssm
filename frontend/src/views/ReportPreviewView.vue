@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { CircleCheck, CircleClose } from '@element-plus/icons-vue'
+import { ArrowRight, CircleCheck, CircleClose } from '@element-plus/icons-vue'
 import {
   generateReport,
   getCaseReport,
@@ -287,7 +287,16 @@ onMounted(async () => {
               <CircleClose v-else />
             </el-icon>
             <span class="gate-message">{{ g.message }}</span>
-            <span v-if="!g.passed" class="gate-go">前往处理 →</span>
+            <el-button
+              v-if="!g.passed"
+              class="gate-go"
+              size="small"
+              type="primary"
+              plain
+              @click.stop="goTarget(g.target)"
+            >
+              <el-icon class="btn-icon"><ArrowRight /></el-icon>前往处理
+            </el-button>
           </div>
         </div>
         <el-tag :type="publishable ? 'success' : 'warning'" effect="plain">
@@ -404,8 +413,12 @@ onMounted(async () => {
 .card-title { font-size: 15px; font-weight: 600; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
 .gate-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 8px; margin-bottom: 12px; }
 .gate-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--hssm-border, #e5eaf0); border-radius: 8px; font-size: 13px; cursor: default; }
+
+.btn-icon {
+  margin-right: 6px;
+}
 .gate-item:not(.passed) { cursor: pointer; background: var(--hssm-bg-light, #f5f7fa); }
-.gate-go { color: var(--hssm-primary, #0db5a7); margin-left: auto; font-size: 12px; white-space: nowrap; }
+.gate-go { margin-left: auto; }
 .version-list { display: flex; gap: 8px; flex-wrap: wrap; }
 .version-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--hssm-border, #e5eaf0); border-radius: 8px; background: #fff; font-size: 13px; cursor: pointer; }
 .version-chip.active { border-color: var(--hssm-primary, #0db5a7); background: rgba(13, 181, 167, 0.06); }
