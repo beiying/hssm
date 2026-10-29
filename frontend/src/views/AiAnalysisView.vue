@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { ArrowRight, Document, MagicStick } from '@element-plus/icons-vue'
+import { ArrowRight, Document, MagicStick, Monitor } from '@element-plus/icons-vue'
 import {
   cancelAiAnalysisTask,
   doctorReviewAiAnalysis,
@@ -465,7 +465,9 @@ function goInterventions(): void {
           <div class="col-meta">
             规则版本：<span class="num">{{ stateResult?.latest_execution?.rule_set_version ?? '—' }}</span>
           </div>
-          <el-button size="small" class="trace-btn" @click="goStateOverview">系统总览</el-button>
+          <el-button size="small" type="primary" plain class="trace-btn" @click="goStateOverview">
+            <el-icon class="btn-icon"><Monitor /></el-icon>系统总览
+          </el-button>
         </template>
       </aside>
 
@@ -1058,6 +1060,7 @@ function goInterventions(): void {
 }
 
 .trace-btn {
+  width: 100%;
   margin-top: 12px;
 }
 
