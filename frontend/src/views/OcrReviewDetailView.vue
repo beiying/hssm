@@ -494,7 +494,7 @@ onMounted(async () => {
           </div>
         </div>
 
-        <!-- 指标表（P06 联动）+ 其下的文字描述留痕（纵向堆叠） -->
+        <!-- 指标表（P06 联动）+ 文字描述留痕：窄屏纵向堆叠 / 超宽屏（≥2465px）左右并排等高 -->
         <div class="table-col">
         <div class="hssm-card table-card">
           <div class="card-title-row">
@@ -732,12 +732,32 @@ onMounted(async () => {
   align-items: stretch;
 }
 
-/* 指标表 + 文字描述同列容器（纵向堆叠布局） */
+/* 指标表 + 文字描述同列容器：窄屏纵向堆叠；宽屏左右并排（见媒体查询） */
 .table-col {
   display: flex;
   flex-direction: column;
   gap: 16px;
   min-width: 0;
+}
+
+/* 超宽屏并排：断点按 2560 实测横向口径反推（可用宽 = 视口−298）——并排免指标表
+   横向滚动需视口 ≥ 298+1250(表卡最小，列内容 1216+卡内边距)+16(间距)+900 = 2464px，取 2465；
+   再窄（如 1920）保持竖排。align-items: stretch——两卡恒等高，
+   以较高者（文字描述展开后）为准，指标校验卡高度随之对齐。 */
+@media (min-width: 2465px) {
+  .table-col {
+    flex-direction: row;
+    align-items: stretch;
+  }
+
+  .text-blocks-card {
+    width: 900px;
+    flex-shrink: 0;
+    /* 展开不撑高页面：卡高封顶 640px，超出内部滚动（行高被表卡与封顶值
+       共同界定，长文字不再把并排行/视口拉长） */
+    max-height: 640px;
+    overflow-y: auto;
+  }
 }
 
 .card-title {
@@ -1015,14 +1035,17 @@ onMounted(async () => {
   font-weight: 500;
 }
 
-.c-name { width: 170px; }
+/* 文字型列（指标名/标准映射）弹性伸展填满表卡宽，避免定宽列排完后
+   右侧堆空白（列宽总和约 1118px，宽屏表卡更宽时原样式右侧留大块空区）；
+   原定宽降级为 min-width 下限，窄屏列宽与横向滚动行为不变 */
+.c-name { flex: 1; min-width: 170px; }
 .c-val { width: 110px; }
-.c-ref { width: 110px; }
+.c-ref { width: 200px; }
 .c-conf { width: 64px; }
-.c-map { width: 150px; }
+.c-map { flex: 1; min-width: 150px; }
 .c-norm { width: 130px; }
 .c-flag { width: 190px; }
-.c-op { width: 90px; }
+.c-op { width: 120px; }
 
 .foot-note {
   margin: 10px 0 0;
