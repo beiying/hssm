@@ -465,7 +465,7 @@ function goInterventions(): void {
           <div class="col-meta">
             规则版本：<span class="num">{{ stateResult?.latest_execution?.rule_set_version ?? '—' }}</span>
           </div>
-          <a class="a-link" @click="goStateOverview">查看完整追溯 → 系统总览</a>
+          <el-button size="small" class="trace-btn" @click="goStateOverview">系统总览</el-button>
         </template>
       </aside>
 
@@ -1057,16 +1057,8 @@ function goInterventions(): void {
   font-family: 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace;
 }
 
-.a-link {
-  display: inline-block;
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--hssm-primary, #0db5a7);
-  cursor: pointer;
-}
-
-.a-link:hover {
-  text-decoration: underline;
+.trace-btn {
+  margin-top: 12px;
 }
 
 .page-note {

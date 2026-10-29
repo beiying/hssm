@@ -10,6 +10,7 @@
 - **实现（纯前端，零后端零迁移零新 API）**：5 文件——`AbnormalIndicatorsView`（前往系统总览[条件 `hasRows && !state_calculated`] + 查看报告，页脚留纯文字「（本案例尚未计算系统状态）」）、`StateOverviewView`（查看疾病风险 + 查看报告；删 goInterventions/goAbnormalIndicators，原 5 条页脚链接缩为 2 按钮）、`RiskAnalysisView`（AI 解读 + 查看报告；删 goInterventions）、`AiAnalysisView`（**新增**干预建议[补链条正向] + 查看报告；goRiskAnalysis→goInterventions）、`InterventionsView`（查看报告）。
 - **验证（真实运行）**：`npm run build` 通过（vue-tsc 严格 0 错误，未使用函数若无删除会被捕获）；dev 库 headless 种子页截图 8 张（`exports/nav-*.png`，900px 视口 6 张 + 2400px 加高页脚 3 张[风险/AI/干预]与 2200px 2 张[指标/总览]，AI 页遇 CDN 解析失败以唯一文件名重拍解决，沿先例）——异常指标 case 2（14 行·未计算）双按钮 ✓、case 3（已计算）仅查看报告 ✓（**G10 修复实证**）、系统总览「重新计算+查看疾病风险+查看报告」✓、风险「重新计算风险+AI 解读+查看报告」✓、AI「重新分析+干预建议+查看报告」✓、干预「重新计算干预+查看报告」✓，均无重叠溢出；5 页页脚纯合规文字无残留链接（指标/总览/风险/AI/干预全部目检）。种子页已删除。
 - **遗留**：真实浏览器点击链路待用户复核（沿 headless 先例）；系统总览页 AI 解读/干预建议/异常指标三个低频入口按 A1 取舍删除（走侧栏，不带 caseId），如实际使用不便可再评估 A2 工作流导航条。
+- **追加（同日用户反馈）**：AI 解读页左侧「状态上下文」面板底部「查看完整追溯 → 系统总览」`a-link` 改为 `size=small`「系统总览」按钮（`.trace-btn` 上边距 12px，同面板未计算分支按钮先例）；本文件无引用的 `.a-link` 样式删除。验证：build 通过；dev 库 case 3 截图 `exports/nav-ai-statectx.png` 目检通过（按钮在规则版本行下、无残留链接、间距正常）；种子页已删除。
 
 ## 2026-10-28 客户列表筛选补齐（用户反馈「状态和创建时间无法筛选」，随做随记）
 
