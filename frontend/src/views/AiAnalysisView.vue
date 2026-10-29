@@ -465,7 +465,7 @@ function goInterventions(): void {
           <div class="col-meta">
             规则版本：<span class="num">{{ stateResult?.latest_execution?.rule_set_version ?? '—' }}</span>
           </div>
-          <el-button size="small" type="primary" plain class="trace-btn" @click="goStateOverview">
+          <el-button type="primary" plain class="trace-btn" @click="goStateOverview">
             <el-icon class="btn-icon"><Monitor /></el-icon>系统总览
           </el-button>
         </template>
