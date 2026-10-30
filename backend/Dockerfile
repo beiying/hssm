@@ -13,14 +13,20 @@ RUN npm run build
 
 # ---- 后端运行镜像 ----
 FROM python:3.12-slim AS runtime
+# 国内构建加速：apt 换腾讯云源（基础镜像为 Debian，源文件 debian.sources；
+# mirrors.tencent.com 公网可达，对其他环境无害）
+RUN sed -i 's|deb.debian.org|mirrors.tencent.com|g; s|security.debian.org|mirrors.tencent.com|g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true
 # WeasyPrint(PDF) 系统库 pango/harfbuzz/fontconfig + 中文字体（PDF 中文渲染，
-# macOS 开发机由系统字体覆盖、容器内必须显式安装，否则 PDF 中文为空白方块）
+# macOS 开发机由系统字体覆盖、容器内必须显式安装，否则 PDF 中文为空白方块）；
+# OpenCV 系统库（rapidocr 依赖非 headless cv2，slim 镜像缺 X/GL 库）
 RUN apt-get update && apt-get install -y --no-install-recommends \
         libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b libfontconfig1 \
         fonts-noto-cjk \
+        libxcb1 libglib2.0-0 libgl1 libsm6 libxext6 libxrender1 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+# uv 经清华 pypi 安装（ghcr.io 国内不可达，pip 安装等效）
+RUN pip install --no-cache-dir -i https://pypi.tuna.tsinghua.edu.cn/simple uv
 
 WORKDIR /app
 RUN useradd --create-home --shell /bin/false hssm
@@ -38,10 +44,12 @@ COPY --from=frontend /build/dist ./dist
 # 存储目录预先建好属主（named volume 首次挂载继承，避免容器内写权限问题）
 RUN mkdir -p /app/var/storage && chown -R hssm:hssm /app/var
 
-# RapidTable(SLANet-plus ~7.4MB) 构建期下载烧入镜像层（以运行用户身份预热到其
-# 家目录），运行时零模型外网依赖；构建机需可访问 ModelScope
-USER hssm
+# RapidTable(SLANet-plus ~7.4MB) 构建期下载烧入镜像层——模型落包内 models 目录
+# （site-packages/rapid_table/models，root 属主运行期只读），故须 root 身份预热；
+# 运行时零模型外网依赖；构建机需可访问 ModelScope
 RUN .venv/bin/python -c "from rapid_table import RapidTable; RapidTable()"
+
+USER hssm
 
 ENV STATIC_DIST_DIR=/app/dist \
     PYTHONUNBUFFERED=1 \

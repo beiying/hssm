@@ -1,16 +1,33 @@
 # G11 内测/演示环境（IP 直连，无域名/HTTPS——正式环境另卡处理）。
-# 三容器：api（uvicorn，托管前端 SPA + REST）+ worker（dramatiq，OCR/AI 异步任务）
-#         + redis（仅容器网络，不映射宿主端口）。
-# 数据库为阿里云 RDS（不入 compose，经 .env.prod 的 DATABASE_URL 内网直连）。
+# 四容器：api（uvicorn，托管前端 SPA + REST）+ worker（dramatiq，OCR/AI 异步任务）
+#         + redis（仅容器网络，不映射宿主端口）
+#         + db（pgvector/pg16，内测自包含库，不映射宿主端口、不连外部 RDS）。
+# 注意：compose 变量替换（${HSSM_DB_PASSWORD}）需 --env-file .env.prod；
+#       api/worker 容器环境经 env_file 注入同一文件。
 #
 # 使用（详见 docs/deploy/staging-deploy.md）：
 #   cp env.prod.example .env.prod && vim .env.prod
-#   docker compose build
-#   docker compose run --rm api .venv/bin/alembic upgrade head
-#   docker compose up -d
+#   docker compose --env-file .env.prod build
+#   docker compose --env-file .env.prod run --rm api .venv/bin/alembic upgrade head
+#   docker compose --env-file .env.prod up -d
 name: hssm-staging
 
 services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: hssm
+      POSTGRES_PASSWORD: ${HSSM_DB_PASSWORD:?请在 .env.prod 提供 HSSM_DB_PASSWORD}
+      POSTGRES_DB: hssm_dev
+    volumes:
+      - hssm_pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hssm -d hssm_dev"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   api:
     image: hssm-backend:staging
     build:
@@ -25,6 +42,8 @@ services:
     restart: unless-stopped
     depends_on:
       redis:
+        condition: service_healthy
+      db:
         condition: service_healthy
     healthcheck:
       test: ["CMD", ".venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
@@ -46,6 +65,8 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+      db:
+        condition: service_healthy
 
   redis:
     image: redis:7-alpine
@@ -58,3 +79,4 @@ services:
 
 volumes:
   hssm_storage:
+  hssm_pgdata:

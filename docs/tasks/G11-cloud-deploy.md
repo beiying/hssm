@@ -11,11 +11,11 @@
 - **技术方案（2026-10-30 与用户确认部署定性后起草）**：
   1. **访问形态：单端口同源直出**——uvicorn 0.0.0.0:8000 同时服务 API 与前端构建产物（`frontend/dist`）；浏览器与后端同源，无跨域、无 nginx/Caddy。前端 axios 相对路径天然命中，**前端代码零改动**。
   2. **backend Dockerfile**：`python:3.12-slim` + apt 系统库 **libpango/libpangoft2/libharfbuzz**（WeasyPrint PDF 渲染，G10 遗留明确登记）+ `uv sync` 安装依赖（含 rapidocr-onnxruntime/rapid-table）；**构建期预热 RapidTable 模型**（SLANet-plus ~7.4MB 下载烧入镜像层，运行时零模型外网依赖）；非 root 用户运行。
-  3. **deploy/docker-compose.yml**（与开发用根 docker-compose.yml 分离）：`api`（uvicorn，ports 8000:8000）+ `worker`（同镜像，command=dramatiq app.workers，**与 api 共享同一 storage 卷**——OCR worker 读上传原件、报告 worker 写 PDF）+ `redis:7-alpine`（仅容器网络，**不映射宿主端口**）；db=RDS 不入 compose；env_file 指向服务器上手工维护的 `.env.prod`。
+  3. **deploy/docker-compose.yml**（与开发用根 docker-compose.yml 分离，四容器）：`api`（uvicorn，ports 8000:8000）+ `worker`（同镜像，command=dramatiq app.workers，**与 api 共享同一 storage 卷**——OCR worker 读上传原件、报告 worker 写 PDF）+ `redis:7-alpine`（仅容器网络，**不映射宿主端口**）+ `db`（pgvector/pg16，仅容器网络，见第 6 条）；所有 compose 命令带 `--env-file .env.prod`（变量替换与容器 env 同源）。
   4. **后端小改（唯一代码改动）**：SPA 静态托管——`STATIC_DIST_DIR` 环境变量设置时挂载 dist（`StaticFiles(html=True)` + 未命中路径回 `index.html` 的子类，挂载在 API 路由之后，不遮蔽 `/api/v1` 与 `/public/*`）；**未设置时零行为变化**（本地 dev/测试不受影响）。TDD 补 2~3 项测试（深链回退/不遮 API）。
   5. **配置模板** `deploy/env.prod.example` 入仓，真实 `.env.prod` 仅存服务器：`env=prod`（触发密钥防呆）、`SECRET_KEY=openssl rand -hex 32`、`DATABASE_URL=RDS 内网直连`（见决策表）、`REDIS_URL=redis://redis:6379/0`（容器服务名）、`CORS_ORIGINS=http://<IP>:8000`、`STORAGE_BACKEND=local`、`OCR_PROVIDER=rapidocr`、`AI_PROVIDER`/`DEEPSEEK_API_KEY` 按 .env 现状迁移。
-  6. **数据库（沿用 RDS 实例，直接用现有 `hssm_dev` 库——用户拍板）**：RDS 白名单加 ECS 内网 IP；`alembic upgrade head` 作为固定发布步骤（dev 库已在 0010，幂等 no-op，校验两端迁移链一致）；**本机开发与内测服务器共用同一库同一数据**——现成案例（case 3/case 10 等）开箱即可演示，双向写入共享，内测定性下接受并如实登记。
-  7. **发布流程（1 人内测，不做 CI/CD）**：服务器 `git clone` → 手写 `.env.prod` → `docker compose build` → `docker compose run --rm api alembic upgrade head` → `up -d`；更新 = `git pull` → build → 迁移 → `up -d`。全流程固化为 `docs/deploy/staging-deploy.md`（含回退：compose down + 上一镜像 tag）。
+  6. **数据库（内测自包含 Docker 库——2026-10-31 用户拍板，替代沿用 RDS）**：compose `db` 服务（`pgvector/pgvector:pg16`，named volume `hssm_pgdata`，不映射宿主端口）；部署零外部依赖（不连 RDS、无需 VPN/公网地址/白名单）。**数据经一次性搬运（方案 A）**：本机（经 OpenVPN 连 RDS）`pg_dump -n hssm` 导出 dev 库 hssm schema（31 表，RDS PG 16.12）→ 服务器 `pg_restore --no-owner --no-privileges` 导入（前置 `CREATE EXTENSION vector`——vector 列类型依赖）；表结构与 dev 同构（`hssm_dev` 库 + `DB_SCHEMA=hssm`）；搬运后两端数据各自演化（隔离）。`alembic upgrade head` 保留为发布核验步骤（搬数据后 no-op、空库则全量）。
+  7. **发布流程（1 人内测，不做 CI/CD）**：服务器 `git clone`/rsync → 手写 `.env.prod` → `docker compose --env-file .env.prod build` → 起 db + `CREATE EXTENSION vector` +（首次）数据搬运 → `run --rm api alembic upgrade head` → `up -d`；更新 = `git pull` → build → 迁移 → `up -d`。全流程固化为 `docs/deploy/staging-deploy.md`（含回退章节）。
   8. **安全最低集（内测口径）**：安全组仅开 8000 + 22（SSH 限源 IP）；Redis/RDS 不对公网；密钥不入 Git 不入日志（沿 G6 先例）；**明文 HTTP 传输风险登记为已知遗留**（内测可接受；正式环境必须 HTTPS，JWT/密码不得明文过公网）。
 - 允许修改的范围：backend 新增 `Dockerfile` + `main.py`（或 `app/core/static.py`）静态托管小改 + config 增 `static_dist_dir` 一项 + 测试 2~3 项；新增 `deploy/docker-compose.yml`、`deploy/env.prod.example`、`docs/deploy/staging-deploy.md`；`.gitignore` 核对（`.env.prod` 不入仓）；README 部署段、current-status；**前端零改动、零迁移、零新 API、零规则/引擎改动**。
 - 明确不做／禁止改动：
@@ -35,12 +35,12 @@
 | 事项 | 决定 |
 |---|---|
 | 部署定性 | **内测/演示环境**——不对客正式上线，全链路 is_demo 维持，医学 blockers 不解锁 |
-| 数据库 | **沿用现有阿里云 RDS 实例，直接用现有 `hssm_dev` 库**（2026-10-30 用户拍板：现成案例数据开箱即演示；本机开发与服务器共用数据，内测定性下接受） |
-| RDS 连接地址 | **内网直连**（白名单加 ECS 内网 IP）；优先内网 IP（172.16.3.179 历次稳定，规避域名双 A 记录坏 IP 复发——10-28 第四次发作），RDS 换实例时需手改 .env（内测可接受） |
+| 数据库 | **内测自包含 Docker 库**（2026-10-31 用户拍板，替代「沿用 RDS hssm_dev」）：pgvector/pg16 容器 + 一次性 `pg_dump` 搬运演示数据（方案 A，保住开箱即演示）；RDS 完全不动不暴露；两端数据隔离 |
+| ~~RDS 连接地址~~ | （随上条作废）曾评估 OpenVPN 接入/外网地址两路，均需额外依赖，被 Docker 库方案替代 |
 | 对象存储 | **保持现有 local 后端**（`var/storage` 挂 docker 卷，api/worker 共享；备份留正式卡） |
 | 域名/HTTPS | **暂不上**——`http://<IP>:8000` 明文访问；明文传输风险登记遗留，正式环境必须 HTTPS |
 | LLM Provider | 服务器 `.env.prod` 按 dev 现状迁移（当前 deepseek 真实调用；D11 法域评估未完成，内测沿用现状口径） |
-| ECS 采购 | 用户提供：阿里云 ECS ≥4C8G（与 RDS 同地域同 VPC）、Docker 环境（卡内含初始化步骤） |
+| ECS 采购 | 实际为**腾讯云 ECS**（用户 2026-10-30 提供：124.223.60.249，Ubuntu 24.04 / 4C / 3.6G，与既有 Langfuse 全家桶共存，已加 4G swap；跨云与 RDS 内网不通——促成本卡数据库改 Docker 自包含方案）；安全组放行 8000 需用户在腾讯云控制台操作 |
 
 ## 可复现验收用例
 
@@ -58,7 +58,7 @@
 [x] backend Dockerfile（libpango + fonts-noto-cjk 中文字体 + 依赖 + RapidTable 模型预热）与 deploy/docker-compose.yml（api/worker/redis，hssm_storage 卷共享，redis 不暴露宿主端口）落地（2026-10-30；开发机无 Docker，语法目检通过，构建验证待 ECS 实机）
 [x] SPA 静态托管小改（TDD：7 项先 RED 后 GREEN——首页/深链×3/静态资产/API 不遮蔽/未设零行为变化；**排查一处**：StaticFiles 未命中是 raise HTTPException(404) 非返回 404 响应，回退改为 except 捕获）
 [x] deploy/env.prod.example + docs/deploy/staging-deploy.md（前置/初始化/构建启动/验收 8 项/更新/回退/常见问题/遗留边界）完成
-[ ] ECS 实机部署：RDS 白名单加 ECS 内网 IP → compose up → 迁移链核验（dev 库已在 0010，`alembic upgrade head` 幂等）→ 验收用例 1~5 逐项实测通过（截图/命令输出留档）——**待用户提供 ECS**
+[x] 实机部署（2026-10-31，腾讯云 ECS 124.223.60.249）：数据库改 Docker 自包含库（方案 A 搬数据——SSH 反向隧道 + host 网络容器 `pg_dump -n hssm` 217K → `CREATE EXTENSION vector` → pg_restore 31 表 → alembic no-op 核验）→ 四容器全 healthy → **验收 8 项服务器内全过**：health 200 / SPA 深链 200 / 登录+11 案例搬运输证 / OCR 上传 `rapidocr/excel-direct` 四字段+待校验门禁 / 干预重算 / AI 处置→发布门禁 409 如实拦截→发布→H5 公开 200 / **PDF 200·512KB·%PDF-1.7（中文字体实证）** / 无 token 401——**外部访问待用户放行安全组 TCP 8000**
 [x] 本地全量回归：pytest **365/365 全绿**（含新增 7 项）+ `npm run build` 通过；另以真实构建产物冒烟（uvicorn 挂 frontend/dist + dev 库实测）：首页/深链 /risk、/report-preview 200 html、真实 JS 资产 200、/api/v1/health 200 JSON、无 token 401——6/6 过
 [x] 安全与医学边界复核：密钥模板全占位（.env.* 被 gitignore 覆盖）、明文 HTTP 遗留登记（部署手册第 9 节）、零医学口径改动（本卡仅静态托管与部署件）、is_demo 体系未触碰
 [x] `docs/workflow/current-status.md`、README 部署段已更新；遗留问题（HTTPS/OSS/备份/监控/LLM 观测→正式生产卡）登记

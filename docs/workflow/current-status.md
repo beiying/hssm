@@ -1,6 +1,14 @@
 # HSSM 当前开发状态（每轮必须更新）
 
-- 最近更新时间：2026-10-30（**G11 仓库侧部署工程完成（实机部署待用户提供 ECS）**；同日：G11 任务卡起草并经用户拍板开工；验证截图证据补齐入库 27 张 + frontend/exports 纳入 gitignore；跨页案例选择保持 a831788 + 报告预览/审核发布拆分 c7f74e6；10-29：分析页跨页入口上移页头按钮系列；10-28：建档向导姓名联想 + 客户列表筛选补齐 + OCR 真实引擎工程）
+- 最近更新时间：2026-10-31（**G11 实机部署完成：腾讯云 ECS 四容器全链路验收通过，Docker 自包含库+数据搬运落地；仅剩安全组 8000 放行后即可浏览器访问**；10-30：G11 仓库侧工程 + 任务卡起草开工；验证截图证据补齐入库 27 张；跨页案例选择保持 a831788 + 报告预览/审核发布拆分 c7f74e6；10-29：分析页跨页入口上移页头按钮系列；10-28：建档向导姓名联想 + 客户列表筛选补齐 + OCR 真实引擎工程）
+
+## 2026-10-31 G11 实机部署（腾讯云 ECS 全链路验收通过，待安全组放行 8000）
+
+- **服务器**：用户提供的腾讯云 ECS（124.223.60.249，Ubuntu 24.04 / 4C / 3.6G，与既有 Langfuse 全家桶 6 容器共存）；与阿里云 RDS 跨云内网不通 → 经两轮方案演变（OpenVPN 接入 / RDS 外网地址均被否）**用户拍板数据库改 Docker 自包含库**（compose `db` 服务 pgvector/pg16 + 方案 A 一次性搬数据，RDS 完全不动不暴露）；内存吃紧加 4G swap。
+- **数据搬运（方案 A 落地）**：本机无 pg_dump 且 brew 卡 ghcr（portable-ruby 下载不动，用户质疑后核实停用）→ **SSH 反向隧道方案**（本机 `ssh -R 15432→RDS`，隧道只听服务器回环，故用一次性 host 网络容器跑 pg_dump）→ `pg_dump -n hssm`（217K，RDS PG16.12 的 dj_studio 库 hssm schema 31 表——本机 .env 揭示 HSSM dev 数据与另一项目共用库）→ 前置 `CREATE EXTENSION vector` → `pg_restore --no-owner --no-privileges` → 31 表就位、`alembic upgrade head` no-op 核验（两端迁移链一致 0010）。隧道与两端临时文件已清理。
+- **构建期排障（Dockerfile 三处修正，本地仓库已同步）**：①BuildKit 不走 daemon.json 镜像加速（0B 卡死）→ 手动 pull 基础镜像复用；②ghcr.io 拉 uv 镜像不通 → 改 pip 清华源安装；③apt 换腾讯云源（首版误写 Ubuntu 路径，基础镜像实为 Debian）；④OpenCV 缺 libxcb 等 7 个 X/GL 库（macOS 系统库掩盖）+ RapidTable 模型落包目录须 root 预热。镜像 `hssm-backend:staging` 1.44GB。服务器 beiying 已入 docker 组（expect 嵌套引号吞 sudo 的排障副产品）。
+- **验收（服务器内 8 项全过，真实运行）**：health 200；SPA 首页/深链/静态资产 200；登录（demo_doctor）+ **11 案例搬运输证**；OCR 上传合成 xlsx → worker queue 链路 `rapidocr/excel-direct` 四字段正确 conf=1.0 → **waiting_review 人工门禁保留**；干预引擎重算；**AI 硬门禁如实拦截 409**（搬来数据 AI 未处置）→ 医生 adopt 后发布 v4 → H5 公开链接无登录态 200 → **PDF 200/512KB/%PDF-1.7（libpango+fonts-noto-cjk 中文字体实证）**；无 token 401；四容器 healthy。
+- **遗留**：**外部浏览器访问待用户在腾讯云安全组放行 TCP 8000**（服务器内 127.0.0.1 已全通）；SSH 弱密码建议更换；明文 HTTP/无备份/资源共存等边界登记于部署手册第 9 节；正式生产卡（HTTPS/域名/OSS/备份监控）另卡。
 
 ## 2026-10-30 G11 内测部署执行（仓库侧工程完成，实机部署待 ECS）
 
@@ -121,9 +129,9 @@
 - **修复（零代码）**：沿 G3/G4/G6/G7 先例，以 `DATABASE_URL` 直连好 IP 172.16.3.179 重启 uvicorn+dramatiq；验证 /health ok、经 vite 代理登录 200、案例列表 10 条正常。
 - **注意**：该 override 仅作用于当前运行实例，`backend/.env` 仍是域名 URL——后续自行重启服务若 DNS 又轮换到坏 IP 会复发；彻底解决归 G11 部署（或把 .env 主机名改为 IP，用户拍板）。另：当日机器高负载（20+）来自其他应用（DevEco/Lark 等），与本服务无关。
 - 当前仓库状态：OCR-real-engine 实现+校验系列增强随本轮提交；G10 实现见 aef70c7
-- 当前能力关卡：G10（**已关闭**）；G11 进行中（**仓库侧部署工程完成，实机部署待用户提供 ECS**；正式生产部署/HTTPS/OSS/备份监控留后续卡）
-- 当前任务卡：docs/tasks/G11-cloud-deploy.md（用户拍板开工，仓库侧完成待实机）；docs/tasks/OCR-real-engine.md 工程完成待用户复核；上一张 G10 已关闭
-- 工程完成度：G1～G10 关闭 + OCR-real-engine 工程完成 + G11 仓库侧部署工程完成（实机部署待 ECS）
+- 当前能力关卡：G10（**已关闭**）；G11 **实机部署完成、验收通过（服务器内 8 项全过）**——仅剩用户放行安全组 TCP 8000 后即可浏览器访问；正式生产部署/HTTPS/OSS/备份监控留后续卡
+- 当前任务卡：docs/tasks/G11-cloud-deploy.md（实机部署完成，改动待用户审核提交）；docs/tasks/OCR-real-engine.md 工程完成待用户复核；上一张 G10 已关闭
+- 工程完成度：G1～G10 关闭 + OCR-real-engine 工程完成 + G11 内测部署实机完成（Docker 自包含库 + 数据搬运 + 全链路验收）
 - 医学批准状态：尚未提供正式规则与验收凭证（D01～D12 待核实；**D01 影响 OCR 识别结果转正（定向版面规则+Golden Set 跑分，引擎已接演示态）**、D04 影响 G4 演示规则转正、D05 影响 G5/G6 知识与引用转正、D06 影响 G7 演示风险规则转正、D07/D08 影响 G8 干预与商品映射转正、D09 影响 G10 报告模板与免责声明转正，当前规则/知识/LLM/OCR 全部演示态）
 - 当前分支／提交：main／OCR-real-engine 实现随本轮提交
 

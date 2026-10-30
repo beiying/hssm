@@ -1,36 +1,40 @@
 # HSSM 内测/演示环境部署手册（G11，ECS + Docker Compose，IP 直连）
 
 > 适用：**内测/演示环境**——全链路 is_demo 演示态，不对客正式上线；医学 blockers（D01～D12）不因部署解锁。
-> 形态：单台阿里云 ECS，浏览器访问 `http://<ECS公网IP>:8000`（uvicorn 同端口托管前端 SPA 与 API）；**无域名/HTTPS**（明文传输，内测可接受，正式环境必须 HTTPS）；数据库沿用阿里云 RDS **hssm_dev 库**（与本地开发共用数据）。
+> 形态：单台云服务器，浏览器访问 `http://<公网IP>:8000`（uvicorn 同端口托管前端 SPA 与 API）；**无域名/HTTPS**（明文传输，内测可接受，正式环境必须 HTTPS）。
+> 数据库：**内测自包含 Docker 库**（compose 的 `db` 服务，pgvector/pg16，不连外部 RDS、不映射宿主端口）——部署零外部依赖；演示数据经一次性 `pg_dump` 从 dev 库（RDS 的 hssm schema）搬运，此后两端数据各自演化（隔离，互不干扰）。
 > 任务卡：`docs/tasks/G11-cloud-deploy.md`；架构决策与边界见卡内「技术方案」「明确不做」。
 
 ## 0. 前置条件
 
 | 项 | 要求 | 说明 |
 |---|---|---|
-| ECS | ≥4C8G，与 RDS 同地域同 VPC | OCR CPU 推理（模型常驻 ~500MB）+ PDF 渲染 |
-| 操作系统 | Ubuntu 22.04/24.04 或 Alibaba Cloud Linux | 以下命令以 Ubuntu 为例 |
-| 安全组 | 仅放行 8000（演示访问）+ 22（SSH，限源 IP） | 严禁放行 6379/5432 |
-| RDS 白名单 | 添加 ECS **内网 IP** | 与白名单现有本机出口 IP 并存 |
-| 出网 | ECS 可访问 pypi/npmmirror/ModelScope/deepseek | 构建期依赖与模型下载、运行期 LLM 调用 |
+| 服务器 | ≥4C8G（实测 4C/3.6G + 4G swap 可跑，见第 9 节） | OCR CPU 推理（模型常驻 ~500MB）+ PDF 渲染；与其他业务共存时须评估内存 |
+| 操作系统 | Ubuntu 22.04/24.04 | 以下命令以 Ubuntu 为例 |
+| 安全组 | 仅放行 8000（演示访问）+ 22（SSH，限源 IP） | 严禁放行 6379/5432（容器库与 redis 均不出容器网络） |
+| 出网 | 可访问 pypi/npmmirror/ModelScope/deepseek | 构建期依赖与模型下载、运行期 LLM 调用（github 不通无碍：代码走 scp/rsync） |
+| 一次性搬数据 | 一台能连 RDS 的机器（如本机经 OpenVPN）+ `pg_dump`(PG16) + `psql` | 仅初次部署需要；不搬则空库现场造数据（见第 4 节注） |
 
 ## 1. 服务器初始化（一次性）
 
 ```bash
-# Docker Engine + Compose 插件（Ubuntu 官方源）
+# Docker Engine + Compose 插件
 curl -fsSL https://get.docker.com | bash -s -- --mirror Aliyun
-sudo usermod -aG docker $USER && newgrp docker
-docker compose version   # 确认插件可用
+sudo usermod -aG docker $USER && newgrp docker   # 免 sudo（新会话生效）
+docker compose version
+# 与其他业务共存的低配机器建议加 swap（构建期内存峰值兜底）
+sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 ```
 
 ## 2. 获取代码
 
 ```bash
-# 方式一：git clone（推荐）
-git clone git@github.com:beiying/hssm.git ~/hssm
+# 方式一：git clone
+git clone <仓库地址> ~/hssm
 
-# 方式二：本机打包上传（无远端权限/临时部署）
-# 本机：git archive -o hssm.tar HEAD && rsync -av hssm.tar user@<ECS_IP>:~/
+# 方式二：打包上传（服务器访问不了 github 时）
+# 本机：git archive -o hssm.tar HEAD && rsync -av hssm.tar user@<IP>:~/
 # 服务器：mkdir ~/hssm && tar xf hssm.tar -C ~/hssm
 ```
 
@@ -39,72 +43,98 @@ git clone git@github.com:beiying/hssm.git ~/hssm
 ```bash
 cd ~/hssm/deploy
 cp env.prod.example .env.prod
-vim .env.prod    # 必填：SECRET_KEY（openssl rand -hex 32）、DATABASE_URL 账号密码、DEEPSEEK_API_KEY、CORS_ORIGINS 的 ECS 公网 IP
+vim .env.prod    # 必填：SECRET_KEY（openssl rand -hex 32）、HSSM_DB_PASSWORD（openssl rand -hex 16）
+                 #       DEEPSEEK_API_KEY、CORS_ORIGINS 的服务器公网 IP
 chmod 600 .env.prod
 ```
 
-- `DATABASE_URL` 主机用 RDS **内网 IP**（如 172.16.3.179，历次验证稳定；域名有双 A 记录坏 IP 前科，不用域名）。RDS 换实例时需手改此值（内测可接受）。
+- `DATABASE_URL` 指向 compose 的 `db` 服务（`hssm:<HSSM_DB_PASSWORD>@db:5432/hssm_dev`，两处密码一致）；表在 `hssm` schema（`DB_SCHEMA=hssm`，与 dev 库同构）。
 - `.env.prod` 被 `.gitignore`（`.env.*`）忽略，不会提交；密钥不入日志（沿 G6 先例）。
+- **所有 compose 命令带 `--env-file .env.prod`**（compose 变量替换读它，api/worker 容器环境也注入它）。
 
-## 4. 构建与启动
+## 4. 构建、起库与数据搬运
 
 ```bash
 cd ~/hssm/deploy
-docker compose build          # 首次较久：npm ci + uv sync + RapidTable 模型下载(~7.4MB) 烧入镜像
-docker compose run --rm api .venv/bin/alembic upgrade head   # 迁移（dev 库已在 0010，幂等 no-op，兼作两端迁移链一致性核验）
-docker compose up -d
-docker compose ps             # api/worker/redis 三容器 running，api healthy
+docker compose --env-file .env.prod build          # 首次较久：npm ci + uv sync + RapidTable 模型下载(~7.4MB) 烧入镜像
+docker compose --env-file .env.prod up -d db        # 起数据库（pgvector 镜像自带扩展，但需显式启用）
+docker compose --env-file .env.prod exec -T db psql -U hssm -d hssm_dev -c "CREATE EXTENSION IF NOT EXISTS vector"
 ```
 
-- 镜像 `hssm-backend:staging` 同时供 api/worker 使用（command 区分）。
-- 上传原件与发布 PDF 落 named volume `hssm_storage`（`docker volume inspect hssm-staging_hssm_storage` 查看宿主路径）；未纳入备份（演示数据可重建，正式卡补）。
+**一次性搬数据（从 dev 库）**——在能连 RDS 的机器上：
 
-## 5. 验收（部署后逐项过一遍）
+```bash
+# 导出 RDS 上 hssm schema（连接串即 backend/.env 的 DATABASE_URL，主机用内网 IP 172.16.3.179）
+pg_dump "$(grep '^DATABASE_URL=' backend/.env | cut -d= -f2- | sed -E 's/@[^:]+:/@172.16.3.179:/; s/postgresql\+psycopg/postgresql/')" -n hssm -Fc -f hssm-dev.dump
+rsync -av hssm-dev.dump <user>@<IP>:~/
+
+# 服务器上导入（--no-owner/--no-privileges：属主角色不随库走）
+cd ~/hssm/deploy && docker compose --env-file .env.prod exec -T db pg_restore -U hssm -d hssm_dev --no-owner --no-privileges < ~/hssm-dev.dump
+```
+
+**不搬数据的空库**：跳过上面两步，建登录用户后现场建档走全链路（顺带当部署验收）：
+`docker compose --env-file .env.prod run --rm api .venv/bin/python -m app.cli create-user --username demo_doctor --display-name 演示医生 --password '<密码>'`
+
+**迁移核验**（搬数据后为 no-op；空库则全量 0001→0010）：
+
+```bash
+docker compose --env-file .env.prod run --rm api .venv/bin/alembic upgrade head
+```
+
+## 5. 启动与验收（部署后逐项过一遍）
+
+```bash
+docker compose --env-file .env.prod up -d
+docker compose --env-file .env.prod ps    # api/worker/redis/db 四容器 running，api healthy
+```
 
 | # | 验收项 | 命令/操作 | 预期 |
 |---|---|---|---|
 | 1 | 健康检查 | `curl http://127.0.0.1:8000/api/v1/health` | 200 JSON |
 | 2 | SPA 首页/深链 | 浏览器开 `http://<IP>:8000/`；直接输入/刷新 `/risk`、`/report-preview` | 登录页/应用界面，不 404 |
-| 3 | 登录与数据 | 登录既有账号（dev 库共用，如 alice） | 工作台与案例数据可见 |
-| 4 | OCR 链路 | 上传合成 xlsx/表格图 → 待校验 → 校验确认 | worker 容器日志见解析、行入库 |
+| 3 | 登录与数据 | 登录既有账号（搬数据后如 alice/demo_doctor） | 工作台与案例数据可见 |
+| 4 | OCR 链路 | 上传合成 xlsx/表格图 → 待校验 → 校验确认 | worker 日志见解析、行入库 |
 | 5 | 分析链路 | 系统总览→风险→干预；AI 解读 | 门禁链 409 引导与本地一致；deepseek 徽标 |
-| 6 | 报告链路 | 生成草稿→审核发布→公开 H5 链接→下载 PDF | H5 无登录态可开；PDF 中文正常（fonts-noto-cjk + libpango 生效实证） |
+| 6 | 报告链路 | 生成草稿→审核发布→公开 H5 链接→下载 PDF | H5 无登录态可开；PDF 中文正常（fonts-noto-cjk + libpango 实证） |
 | 7 | 演示标注 | 检查页面 is_demo 标注 | 三重标注可见（上云不摘演示态） |
-| 8 | 安全最低集 | 无 token `curl /api/v1/customers`；`curl <IP>:6379`；`git status`（服务器仓库内） | 401；不可达；`.env.prod` 不在待提交清单 |
+| 8 | 安全最低集 | 无 token `curl /api/v1/customers`；外部探测 `<IP>:6379`、`<IP>:5432`；`git status` | 401；不可达；`.env.prod` 不在待提交清单 |
 
-排查：`docker compose logs -f api` / `logs -f worker`。常见问题见第 8 节。
+排查：`docker compose --env-file .env.prod logs -f api` / `logs -f worker`。常见问题见第 8 节。
 
 ## 6. 更新流程
 
 ```bash
 cd ~/hssm && git pull        # 或重新 rsync 覆盖
 cd deploy
-docker compose build
-docker compose run --rm api .venv/bin/alembic upgrade head
-docker compose up -d          # 重建变更容器（旧容器自动替换）
+docker compose --env-file .env.prod build
+docker compose --env-file .env.prod run --rm api .venv/bin/alembic upgrade head
+docker compose --env-file .env.prod up -d
 ```
 
-注意：本地 dev 与服务器共用 hssm_dev 库——**本机已把迁移跑到最新时，服务器侧迁移为 no-op**；反之亦然。两端迁移链始终一致（同仓同 migrations）。
+内测库独立于 dev 库——迁移在本环境执行即可（两端各自演化，注意双端都跑迁移保持链一致）。
 
 ## 7. 回退
 
 ```bash
 cd ~/hssm && git checkout <上一可用提交>
-cd deploy && docker compose build && docker compose up -d
+cd deploy && docker compose --env-file .env.prod build && docker compose --env-file .env.prod up -d
 # 数据库不回滚（迁移向后兼容由 Alembic downgrade 手工处理，内测环境优先重建数据）
 ```
 
 ## 8. 常见问题
 
-- **构建期 RapidTable 模型下载失败**：ModelScope 不可达——重试 `docker compose build`（层缓存续传）；或在有网机器构建后 `docker save/load`。
+- **构建期 RapidTable 模型下载失败**：ModelScope 不可达——重试 build（层缓存续传）；或先 `docker pull` 基础镜像（python:3.12-slim/node:20-alpine 经加速器）再 build（BuildKit 直连 Docker Hub 不走加速器，本机已有镜像则复用）。
 - **api 起不来、日志报 SECRET_KEY**：`ENV=prod` 触发防呆校验，`.env.prod` 需独立随机密钥。
-- **PDF 中文空白**：镜像已装 `fonts-noto-cjk`；若自行改 Dockerfile 勿删。
-- **连接 RDS 超时**：查 RDS 白名单是否含 ECS 内网 IP；`DATABASE_URL` 是否误用域名（双 A 记录坏 IP 前科）。
-- **worker 解析任务一直 pending**：`docker compose logs worker`；确认 REDIS_URL 用服务名 `redis` 而非 localhost。
+- **PDF 中文空白**：镜像已装 `fonts-noto-cjk`；自行改 Dockerfile 勿删。
+- **db 连接失败**：`docker compose ps db` 是否 healthy；`.env.prod` 的 `DATABASE_URL` 密码与 `HSSM_DB_PASSWORD` 是否一致；是否漏带 `--env-file .env.prod`。
+- **worker 解析任务一直 pending**：`logs worker`；确认 REDIS_URL 用服务名 `redis` 而非 localhost。
+- **pg_restore 报 vector 类型不存在**：先执行第 4 节的 `CREATE EXTENSION vector` 再导入。
+- **与其他业务共存的机器内存吃紧**：确保 swap 存在；OCR 解析大文件时 worker 内存峰值 ~1G（4G swap 兜底实测可跑）。
 
 ## 9. 已知边界与遗留（内测定性接受）
 
 - **明文 HTTP**：登录密码与 JWT 明文过公网，内测可接受；正式环境必须 HTTPS + 域名 + Caddy（另卡）。
-- **共用 hssm_dev 库**：本机开发与服务器写入互通（演示开箱有数据；也会互相看见对方的操作）。
-- **存储无备份**：`hssm_storage` 卷未纳入备份（演示数据可重建）；RDS 自带自动备份。
+- **数据快照隔离**：内测库与 dev 库在搬运后各自演化，不再同步（演示数据漂移属预期）。
+- **容器库与存储卷均无备份**：`hssm_pgdata`/`hssm_storage` 未纳入备份（演示数据可重建/重搬）；正式环境回归托管库 + 备份体系。
+- **资源共存**：实测与其他业务（Langfuse 等）共存于 4C/3.6G 机器 + 4G swap，OCR 大文件解析会变慢（CPU/内存争抢），演示可用、性能不承诺。
 - **is_demo 全链路演示态**：页面/字段/README 三重标注保持；不构成医学依据、不对客正式上线。
