@@ -47,6 +47,9 @@ class Settings(BaseSettings):
     # 在线 LLM 单次请求超时（秒）与输出校验失败重试次数（0=不重试）
     ai_llm_timeout_seconds: int = 120
     ai_llm_max_retries: int = 1
+    # G11：SPA 静态托管——指向前端构建产物目录（frontend/dist）时启用同源部署；
+    # 空（默认）= 不挂载，本地 dev/测试零行为变化
+    static_dist_dir: str = ""
 
     @property
     def cors_origin_list(self) -> list[str]:

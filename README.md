@@ -53,6 +53,15 @@ uv run python -m app.cli check-db    # 数据库连通检查
 
 有 Docker 的环境可改用本地库：`docker compose up -d`，并将 `backend/.env` 的 `DATABASE_URL` 指向 `postgresql+psycopg://hssm:hssm-dev@localhost:5432/hssm_dev`，执行 `DB_SCHEMA=public uv run alembic upgrade head`。
 
+## 云端内测部署（G11）
+
+内测/演示环境（ECS + Docker Compose，IP 直连 `http://<IP>:8000`，无域名/HTTPS；全链路 is_demo 演示态）：**完整手册见 [`docs/deploy/staging-deploy.md`](docs/deploy/staging-deploy.md)**，配置模板 [`deploy/env.prod.example`](deploy/env.prod.example)。要点：
+
+- 三容器：`api`（uvicorn，同端口托管前端 SPA——`STATIC_DIST_DIR` 指向镜像内 `dist`，SPA 深链回退见 `app/core/static.py`）+ `worker`（dramatiq）+ `redis`（仅容器网络）。
+- 数据库沿用阿里云 RDS `hssm_dev` 库（内网直连，与本机开发共用数据）；本地对象存储落 named volume。
+- 镜像含 WeasyPrint 系统库（libpango）与中文字体（fonts-noto-cjk，PDF 中文必需）；RapidTable 模型构建期烧入（运行时零模型外网依赖）。
+- 已知边界：明文 HTTP（内测接受，正式环境必须 HTTPS）；存储卷无备份——遗留清单见部署手册第 9 节。
+
 ## 验证命令（实测记录）
 
 | 命令 | 结果（2026-10-21，G7） |
@@ -167,7 +176,7 @@ uv run python -m app.cli check-db    # 数据库连通检查
 - 环境注意：开发库 RDS 域名当前解析出双 A 记录，其中 28.0.0.130 的 PostgreSQL 握手不通（172.16.3.179 正常）；如遇连接失败可将 `DATABASE_URL` 主机临时替换为可用 IP
 - 生产部署（Caddy、HTTPS、审计加固、密钥管理）属 G11，未开始
 
-- G10：WeasyPrint 渲染依赖系统库 pango/cairo——本机已 brew install pango；启动后端需 `export DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib`（macOS Homebrew 环境通用做法），Linux/Docker 镜像需安装 libpango（G11 部署时落 Dockerfile）；客户 H5 链接 token 仅在发布/轮换响应中返回（不落库、不进 GET 列表），刷新页面后需点「重新生成链接」获取新链接（旧链接立即失效）
+- G10：WeasyPrint 渲染依赖系统库 pango/cairo——本机已 brew install pango；启动后端需 `export DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib`（macOS Homebrew 环境通用做法），Linux/Docker 镜像已在 `backend/Dockerfile` 安装 libpango 与中文字体（G11 落地）；客户 H5 链接 token 仅在发布/轮换响应中返回（不落库、不进 GET 列表），刷新页面后需点「重新生成链接」获取新链接（旧链接立即失效）
 
 ## 安全说明
 

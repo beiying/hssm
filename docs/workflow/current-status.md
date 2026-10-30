@@ -1,6 +1,15 @@
 # HSSM 当前开发状态（每轮必须更新）
 
-- 最近更新时间：2026-10-30（**验证截图证据补齐入库 27 张 + frontend/exports 纳入 gitignore（用户指出遗漏，按 docs/design/exports 先例补齐）**；同日：跨页案例选择保持 a831788 + 报告预览/审核发布拆分 c7f74e6；10-29：分析页跨页入口上移页头按钮系列；10-28：建档向导姓名联想 + 客户列表筛选补齐 + OCR 真实引擎工程）
+- 最近更新时间：2026-10-30（**G11 仓库侧部署工程完成（实机部署待用户提供 ECS）**；同日：G11 任务卡起草并经用户拍板开工；验证截图证据补齐入库 27 张 + frontend/exports 纳入 gitignore；跨页案例选择保持 a831788 + 报告预览/审核发布拆分 c7f74e6；10-29：分析页跨页入口上移页头按钮系列；10-28：建档向导姓名联想 + 客户列表筛选补齐 + OCR 真实引擎工程）
+
+## 2026-10-30 G11 内测部署执行（仓库侧工程完成，实机部署待 ECS）
+
+- **卡与拍板**：`docs/tasks/G11-cloud-deploy.md`（起草后用户拍板三项：内测演示定性/沿用 RDS 且**直接用 hssm_dev 库**/对象存储保持 local；暂不上域名 HTTPS，`http://<ECS_IP>:8000` IP 直连；用户确认开工）。
+- **SPA 静态托管（本卡唯一代码改动，TDD 7 项先 RED 后 GREEN）**：`app/core/static.py`（`SPAStaticFiles`：StaticFiles 未命中路径回退 index.html——**排查**：StaticFiles 对未命中是 raise `HTTPException(404)` 而非返回 404 响应，回退须 except 捕获）+ `config.static_dist_dir`（空=不挂载零行为变化）+ `main.py` 路由后条件挂载（不遮 `/api/v1`、`/public`）；测试 `test_static_hosting.py` 7 项（首页/深链×3/真实静态资产/API 不遮蔽/未设零行为）。
+- **部署工程件（新增 4 文件 + README）**：`backend/Dockerfile`（多阶段：node20 构建 dist → python3.12-slim；**libpango + fonts-noto-cjk**（PDF 中文，macOS 由系统字体覆盖、容器必须显式装）；uv sync --frozen；named volume 属主预建；**RapidTable 模型构建期以运行用户预热烧入镜像**，运行时零模型外网）；`deploy/docker-compose.yml`（api/worker/redis 三容器共用镜像 `hssm-backend:staging`、worker command 覆盖 dramatiq、**redis 不映射宿主端口**、`hssm_storage` 卷 api/worker 共享、api healthcheck 打 /api/v1/health；RDS 不入 compose）；`deploy/env.prod.example`（全字段中文注释模板，.env.* 已被 gitignore 覆盖）；`docs/deploy/staging-deploy.md`（前置条件/服务器初始化/获取代码/配置/构建启动/**验收 8 项表**/更新/回退/常见问题/遗留边界 9 节）；README 新增「云端内测部署」段 + G10 已知问题 libpango 句更新。
+- **验证（真实运行）**：pytest **365/365 全绿**（358 既有 + 新增 7；带 WeasyPrint DYLD 变量）+ `npm run build` 通过；**真实 dist 冒烟**（uvicorn 挂 frontend/dist + dev 库直连 IP）：`/` 200 html、深链 `/risk`、`/report-preview` 200 html（SPA 回退真产物实证）、`/assets/index-*.js` 200、`/api/v1/health` 200 JSON、无 token `/api/v1/customers` 401——6/6 过。
+- **限制如实登记**：开发机无 Docker，Dockerfile/compose 语法仅目检，**构建验证待 ECS 实机**（构建失败风险点已在部署手册第 8 节列明：ModelScope 下载/npm registry）；ECS 实机部署整段（RDS 白名单→build→迁移幂等核验→验收 1~5）待用户提供 ECS 后执行。
+- **遗留**：明文 HTTP、共用 hssm_dev 库、存储卷无备份、LLM token 观测、HTTPS/OSS/监控——均登记于部署手册第 9 节与任务卡，归正式生产部署卡。
 
 ## 2026-10-30 验证截图证据入库补齐（用户指出「frontend/exports 图片未提交」）
 
@@ -112,9 +121,9 @@
 - **修复（零代码）**：沿 G3/G4/G6/G7 先例，以 `DATABASE_URL` 直连好 IP 172.16.3.179 重启 uvicorn+dramatiq；验证 /health ok、经 vite 代理登录 200、案例列表 10 条正常。
 - **注意**：该 override 仅作用于当前运行实例，`backend/.env` 仍是域名 URL——后续自行重启服务若 DNS 又轮换到坏 IP 会复发；彻底解决归 G11 部署（或把 .env 主机名改为 IP，用户拍板）。另：当日机器高负载（20+）来自其他应用（DevEco/Lark 等），与本服务无关。
 - 当前仓库状态：OCR-real-engine 实现+校验系列增强随本轮提交；G10 实现见 aef70c7
-- 当前能力关卡：G10（**已关闭**）；下一关卡 G11（云端部署/审计/安全/E2E，未起草）
-- 当前任务卡：docs/tasks/OCR-real-engine.md（**工程完成待用户复核**）；上一张 G10 已关闭
-- 工程完成度：G1～G10 关闭 + OCR-real-engine 工程完成；G11 未起草
+- 当前能力关卡：G10（**已关闭**）；G11 进行中（**仓库侧部署工程完成，实机部署待用户提供 ECS**；正式生产部署/HTTPS/OSS/备份监控留后续卡）
+- 当前任务卡：docs/tasks/G11-cloud-deploy.md（用户拍板开工，仓库侧完成待实机）；docs/tasks/OCR-real-engine.md 工程完成待用户复核；上一张 G10 已关闭
+- 工程完成度：G1～G10 关闭 + OCR-real-engine 工程完成 + G11 仓库侧部署工程完成（实机部署待 ECS）
 - 医学批准状态：尚未提供正式规则与验收凭证（D01～D12 待核实；**D01 影响 OCR 识别结果转正（定向版面规则+Golden Set 跑分，引擎已接演示态）**、D04 影响 G4 演示规则转正、D05 影响 G5/G6 知识与引用转正、D06 影响 G7 演示风险规则转正、D07/D08 影响 G8 干预与商品映射转正、D09 影响 G10 报告模板与免责声明转正，当前规则/知识/LLM/OCR 全部演示态）
 - 当前分支／提交：main／OCR-real-engine 实现随本轮提交
 

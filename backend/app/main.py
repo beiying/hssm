@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
+from app.core.static import mount_spa
 
 
 def create_app() -> FastAPI:
@@ -25,6 +26,10 @@ def create_app() -> FastAPI:
     )
     register_exception_handlers(app)
     app.include_router(api_router)
+    # G11 内测同源部署：STATIC_DIST_DIR 指向前端构建产物时由后端托管 SPA
+    # （挂载在 API 路由之后，不遮蔽 /api/v1 与 /public；未设置零行为变化）
+    if settings.static_dist_dir:
+        mount_spa(app, settings.static_dist_dir)
     return app
 
 

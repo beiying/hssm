@@ -1,0 +1,60 @@
+# G11 内测/演示环境（IP 直连，无域名/HTTPS——正式环境另卡处理）。
+# 三容器：api（uvicorn，托管前端 SPA + REST）+ worker（dramatiq，OCR/AI 异步任务）
+#         + redis（仅容器网络，不映射宿主端口）。
+# 数据库为阿里云 RDS（不入 compose，经 .env.prod 的 DATABASE_URL 内网直连）。
+#
+# 使用（详见 docs/deploy/staging-deploy.md）：
+#   cp env.prod.example .env.prod && vim .env.prod
+#   docker compose build
+#   docker compose run --rm api .venv/bin/alembic upgrade head
+#   docker compose up -d
+name: hssm-staging
+
+services:
+  api:
+    image: hssm-backend:staging
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    env_file: .env.prod
+    ports:
+      - "8000:8000"
+    volumes:
+      # 上传原件与发布 PDF 的本地对象存储（api 写、worker 读写，共享同一卷）
+      - hssm_storage:/app/var/storage
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", ".venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  worker:
+    image: hssm-backend:staging
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    command: [".venv/bin/dramatiq", "app.workers", "--processes", "1", "--threads", "2"]
+    env_file: .env.prod
+    volumes:
+      - hssm_storage:/app/var/storage
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  hssm_storage:
