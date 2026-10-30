@@ -78,6 +78,11 @@ const router = createRouter({
           component: () => import('@/views/ReportPreviewView.vue'),
           meta: { title: '报告预览', context: '标准化报告生成 / 报告预览' },
         },
+        {
+          path: 'report-publish',
+          component: () => import('@/views/ReportPublishView.vue'),
+          meta: { title: '审核发布', context: '标准化报告生成 / 审核发布' },
+        },
       ],
     },
     {
