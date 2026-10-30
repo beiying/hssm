@@ -11,6 +11,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusBadge, { type StateKey } from '@/components/StatusBadge.vue'
 import { usePageContext } from '@/composables/usePageContext'
+import { useCaseContextStore } from '@/stores/caseContext'
 import {
   RISK_LEVEL_LABELS,
   RISK_REJECT_REASON_LABELS,
@@ -29,6 +30,7 @@ import {
 const route = useRoute()
 const router = useRouter()
 const { setContext } = usePageContext()
+const caseContext = useCaseContextStore()
 
 const cases = ref<AnalysisCase[]>([])
 const customerById = ref<Map<number, Customer>>(new Map())
@@ -131,12 +133,8 @@ async function loadCases(): Promise<void> {
   cases.value = caseResult.items
   customerById.value = new Map(customerResult.items.map((c) => [c.id, c]))
   if (cases.value.length === 0) return
-  const fromQuery = Number(route.query.caseId)
-  const matched =
-    Number.isFinite(fromQuery) && cases.value.some((c) => c.id === fromQuery)
-      ? fromQuery
-      : cases.value[0].id
-  selectedCaseId.value = matched
+  // 显式 query.caseId > 上次选择案例（跨页保持）> 列表第一个
+  selectedCaseId.value = caseContext.resolve(cases.value, Number(route.query.caseId))
 }
 
 async function loadRisk(): Promise<void> {
@@ -258,6 +256,7 @@ function goAiAnalysis(): void {
 }
 
 watch(selectedCaseId, () => {
+  caseContext.remember(selectedCaseId.value)
   void loadRisk()
 })
 

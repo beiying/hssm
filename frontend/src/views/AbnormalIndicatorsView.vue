@@ -9,6 +9,7 @@ import { listCustomers } from '@/api/customers'
 import EmptyState from '@/components/EmptyState.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { usePageContext } from '@/composables/usePageContext'
+import { useCaseContextStore } from '@/stores/caseContext'
 import {
   type AnalysisCase,
   type CaseIndicatorsResult,
@@ -21,6 +22,7 @@ import {
 const route = useRoute()
 const router = useRouter()
 const { setContext } = usePageContext()
+const caseContext = useCaseContextStore()
 
 /** State 联动 chip 的系统中文标注（与后端 SYSTEM_LABELS 对齐） */
 const SYSTEM_LABELS: Record<string, string> = {
@@ -137,12 +139,8 @@ async function loadCases(): Promise<void> {
   cases.value = caseResult.items
   customerById.value = new Map(customerResult.items.map((c) => [c.id, c]))
   if (cases.value.length === 0) return
-  const fromQuery = Number(route.query.caseId)
-  const matched =
-    Number.isFinite(fromQuery) && cases.value.some((c) => c.id === fromQuery)
-      ? fromQuery
-      : cases.value[0].id
-  selectedCaseId.value = matched
+  // 显式 query.caseId > 上次选择案例（跨页保持）> 列表第一个
+  selectedCaseId.value = caseContext.resolve(cases.value, Number(route.query.caseId))
 }
 
 async function loadIndicators(): Promise<void> {
@@ -225,6 +223,7 @@ function goStateOverview(): void {
 }
 
 watch(selectedCaseId, () => {
+  caseContext.remember(selectedCaseId.value)
   filter.value = 'all'
   void loadIndicators()
 })

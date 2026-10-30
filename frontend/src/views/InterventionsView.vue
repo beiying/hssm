@@ -16,6 +16,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusBadge, { type StateKey } from '@/components/StatusBadge.vue'
 import { usePageContext } from '@/composables/usePageContext'
+import { useCaseContextStore } from '@/stores/caseContext'
 import {
   INTERVENTION_CATEGORY_LABELS,
   INTERVENTION_DOCTOR_STATUS_LABELS,
@@ -34,6 +35,7 @@ import {
 const route = useRoute()
 const router = useRouter()
 const { setContext } = usePageContext()
+const caseContext = useCaseContextStore()
 
 /** P09 布局：Row1 临床+生活方式 / Row2 营养+复查 / Row3 物理+抗衰空态卡 */
 const ROW1: InterventionCategoryKey[] = ['clinical', 'lifestyle']
@@ -156,12 +158,8 @@ async function loadCases(): Promise<void> {
   cases.value = caseResult.items
   customerById.value = new Map(customerResult.items.map((c) => [c.id, c]))
   if (cases.value.length === 0) return
-  const fromQuery = Number(route.query.caseId)
-  const matched =
-    Number.isFinite(fromQuery) && cases.value.some((c) => c.id === fromQuery)
-      ? fromQuery
-      : cases.value[0].id
-  selectedCaseId.value = matched
+  // 显式 query.caseId > 上次选择案例（跨页保持）> 列表第一个
+  selectedCaseId.value = caseContext.resolve(cases.value, Number(route.query.caseId))
 }
 
 async function loadResult(): Promise<void> {
@@ -286,6 +284,7 @@ function goRisk(): void {
 }
 
 watch(selectedCaseId, () => {
+  caseContext.remember(selectedCaseId.value)
   void loadResult()
 })
 

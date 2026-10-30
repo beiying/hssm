@@ -11,6 +11,7 @@ import {
 import { listCases } from '@/api/cases'
 import { listCustomers } from '@/api/customers'
 import { usePageContext } from '@/composables/usePageContext'
+import { useCaseContextStore } from '@/stores/caseContext'
 import type { AnalysisCase, CaseReportResult, Customer } from '@/types/api'
 
 /**
@@ -22,6 +23,7 @@ export function useCaseReport(pageContextPrefix: string) {
   const route = useRoute()
   const router = useRouter()
   const { setContext } = usePageContext()
+  const caseContext = useCaseContextStore()
 
   const cases = ref<AnalysisCase[]>([])
   const customerById = ref<Map<number, Customer>>(new Map())
@@ -81,12 +83,8 @@ export function useCaseReport(pageContextPrefix: string) {
     cases.value = caseResult.items
     customerById.value = new Map(customerResult.items.map((c) => [c.id, c]))
     if (cases.value.length === 0) return
-    const fromQuery = Number(route.query.caseId)
-    const matched =
-      Number.isFinite(fromQuery) && cases.value.some((c) => c.id === fromQuery)
-        ? fromQuery
-        : cases.value[0].id
-    selectedCaseId.value = matched
+    // 显式 query.caseId > 上次选择案例（跨页保持）> 列表第一个
+    selectedCaseId.value = caseContext.resolve(cases.value, Number(route.query.caseId))
   }
 
   async function loadReport(): Promise<void> {
@@ -188,6 +186,7 @@ export function useCaseReport(pageContextPrefix: string) {
   }
 
   watch(selectedCaseId, () => {
+    caseContext.remember(selectedCaseId.value)
     viewVersionNo.value = null
     activeToken.value = null
     reviewNote.value = ''
