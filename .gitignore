@@ -21,3 +21,6 @@ dist/
 coverage/
 backend/var/
 *.rdb
+
+# 截图临时工作目录（证据截图晋升至 docs/design/exports/ 后提交）
+frontend/exports/
