@@ -64,7 +64,12 @@ class LocalDemoLLM:
     model_version = "local-demo-1"
     is_demo = True
 
-    def generate(self, context: dict) -> dict:
+    def generate(
+        self,
+        context: dict,
+        system_prompt: str | None = None,  # noqa: ARG002  演示实现忽略注入模板
+        user_template: str | None = None,  # noqa: ARG002
+    ) -> dict:
         explanations: list[dict] = []
         assessed_names: list[str] = []
         for info in context.get("systems", []):

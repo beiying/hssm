@@ -1,0 +1,281 @@
+"""Admin-console ③：知识导入（文本/txt/PDF 文本层）+ 软下线 + 转正台账。
+
+验收：导入全链路（全文 content + 分块 + 嵌入 + 可检索）、扫描件如实 422、
+停用后检索排除、转正凭证必填且单向（重复转正 409）、台账 approval_records
+落库、规则/Prompt 转正作用于 active 版本。
+"""
+import sqlalchemy as sa
+
+from app.db.base import SessionLocal
+from app.models.approval_record import ApprovalRecord
+from app.models.knowledge_chunk import KnowledgeChunk
+from app.models.knowledge_document import KnowledgeDocument
+from app.models.state_rule import StateRule
+from tests.conftest import auth_header
+from tests.test_admin_console import _audit_exists
+from tests.ocr_fixtures import make_text_pdf
+
+# 三段式 ASCII 文本（~600 字符，≥2 块）
+TEXT = (
+    "Metabolic health overview. Uric acid management involves diet and "
+    "hydration. Regular monitoring of serum uric acid is recommended for "
+    "adults. Lifestyle adjustment includes reducing purine-rich food.\n\n"
+    "Exercise contributes to metabolic balance. Moderate aerobic activity "
+    "supports cardiovascular and metabolic function over time. Sleep "
+    "quality also influences metabolic markers significantly.\n\n"
+    "Hydration matters. Drinking adequate water daily helps kidney "
+    "function and uric acid excretion. Sugary drinks should be limited."
+)
+
+META = {
+    "title": "代谢管理演示文本",
+    "source_type": "manual",
+    "source_name": "管理台导入",
+    "version": "1",
+    "system": "metabolic",
+    "evidence_level": "demo-a",
+}
+
+
+def _import_text(client, token, text: str = TEXT, **meta_overrides) -> dict:
+    resp = client.post(
+        "/api/v1/admin/knowledge/documents",
+        json={**META, **meta_overrides, "text": text},
+        headers=auth_header(token),
+    )
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+def _delete_doc(doc_id: int) -> None:
+    """测试清理：硬删本测试导入的文档与块。
+
+    会话共享库防污染——导入文档若留存，会改变 doctor 侧文档列表计数与
+    AI 检索结果（test_knowledge_api / test_ai_analysis_api 的精确断言）。
+    仅测试库直接清行；产品路径仍只有软下线、无硬删。
+    """
+    with SessionLocal() as db:
+        db.execute(sa.delete(KnowledgeChunk).where(KnowledgeChunk.document_id == doc_id))
+        db.execute(sa.delete(KnowledgeDocument).where(KnowledgeDocument.id == doc_id))
+        db.commit()
+
+
+def _search(client, token, query: str = "uric acid hydration") -> list[dict]:
+    resp = client.post(
+        "/api/v1/knowledge/search",
+        json={"query": query, "top_k": 10, "system": "metabolic"},
+        headers=auth_header(token),
+    )
+    assert resp.status_code == 200, resp.text
+    return resp.json()["results"]
+
+
+# ---------------------------------------------------------------- 导入
+
+
+def test_import_text_creates_doc_chunks_and_searchable(client, admin_token, alice_token):
+    doc = _import_text(client, admin_token)
+    assert doc["status"] == "active"
+    assert doc["is_demo"] is True
+    assert doc["chunk_count"] >= 2
+
+    with SessionLocal() as db:
+        row = db.get(KnowledgeDocument, doc["id"])
+        assert row.content == TEXT
+        chunks = db.scalars(
+            sa.select(KnowledgeChunk).where(KnowledgeChunk.document_id == doc["id"])
+        ).all()
+        assert all(c.embedding for c in chunks)  # 嵌入已落库
+        assert [c.seq for c in chunks] == list(range(1, len(chunks) + 1))
+
+    results = _search(client, alice_token)
+    assert any(item["document_id"] == doc["id"] for item in results)
+    assert _audit_exists("knowledge_imported", doc["id"])
+    _delete_doc(doc["id"])
+
+
+def test_import_txt_file(client, admin_token):
+    resp = client.post(
+        "/api/v1/admin/knowledge/documents/import-file",
+        files={"file": ("note.txt", TEXT.encode("utf-8"), "text/plain")},
+        data=META,
+        headers=auth_header(admin_token),
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["chunk_count"] >= 2
+    _delete_doc(resp.json()["id"])
+
+
+def test_import_pdf_text_layer(client, admin_token):
+    pdf = make_text_pdf(
+        [
+            [
+                "Metabolic guideline page one line one about uric acid",
+                "second line about hydration and purine rich food",
+            ],
+            ["page two line about exercise and sleep quality"],
+        ]
+    )
+    resp = client.post(
+        "/api/v1/admin/knowledge/documents/import-file",
+        files={"file": ("guide.pdf", pdf, "application/pdf")},
+        data=META,
+        headers=auth_header(admin_token),
+    )
+    assert resp.status_code == 200, resp.text
+    doc_id = resp.json()["id"]
+    with SessionLocal() as db:
+        chunks = db.scalars(
+            sa.select(KnowledgeChunk).where(KnowledgeChunk.document_id == doc_id)
+        ).all()
+    joined = "\n".join(c.content for c in chunks)
+    assert "uric acid" in joined
+    assert {c.page for c in chunks} <= {1, 2}
+    _delete_doc(doc_id)
+
+
+def test_import_scanned_pdf_rejected(client, admin_token):
+    pdf = make_text_pdf([[]])  # 合法 PDF 但无文本层
+    resp = client.post(
+        "/api/v1/admin/knowledge/documents/import-file",
+        files={"file": ("scan.pdf", pdf, "application/pdf")},
+        data=META,
+        headers=auth_header(admin_token),
+    )
+    assert resp.status_code == 422
+    assert "文本层" in resp.json()["message"] or "扫描件" in resp.json()["message"]
+
+
+def test_import_validation(client, admin_token):
+    resp = client.post(
+        "/api/v1/admin/knowledge/documents",
+        json={**META, "title": "", "text": TEXT},
+        headers=auth_header(admin_token),
+    )
+    assert resp.status_code == 422
+    resp = client.post(
+        "/api/v1/admin/knowledge/documents",
+        json={**META, "text": "太短"},
+        headers=auth_header(admin_token),
+    )
+    assert resp.status_code == 422
+
+
+# ---------------------------------------------------------------- 软下线
+
+
+def test_retire_excludes_from_search(client, admin_token, alice_token):
+    doc = _import_text(client, admin_token)
+    assert any(i["document_id"] == doc["id"] for i in _search(client, alice_token))
+    resp = client.post(
+        f"/api/v1/admin/knowledge/documents/{doc['id']}/retire",
+        headers=auth_header(admin_token),
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["status"] == "retired"
+    assert not any(
+        i["document_id"] == doc["id"] for i in _search(client, alice_token)
+    )
+    assert _audit_exists("knowledge_retired", doc["id"])
+    _delete_doc(doc["id"])
+
+
+# ---------------------------------------------------------------- 转正台账
+
+
+def _approval_records(entity_type: str, entity_code: str) -> list:
+    with SessionLocal() as db:
+        return db.scalars(
+            sa.select(ApprovalRecord).where(
+                ApprovalRecord.entity_type == entity_type,
+                ApprovalRecord.entity_code == entity_code,
+            )
+        ).all()
+
+
+def test_approve_knowledge_document(client, admin_token):
+    doc = _import_text(client, admin_token)
+    # 无凭证 → 422
+    resp = client.post(
+        f"/api/v1/admin/knowledge/documents/{doc['id']}/approve",
+        json={"evidence_ref": " "},
+        headers=auth_header(admin_token),
+    )
+    assert resp.status_code == 422
+    # 带凭证 → 转正成功，台账 + 审计 + is_demo 翻转
+    resp = client.post(
+        f"/api/v1/admin/knowledge/documents/{doc['id']}/approve",
+        json={"evidence_ref": "D05-2026-001", "note": "白名单交付"},
+        headers=auth_header(admin_token),
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["is_demo"] is False
+    records = _approval_records("knowledge_document", str(doc["id"]))
+    assert len(records) == 1
+    assert records[0].evidence_ref == "D05-2026-001"
+    assert records[0].created_by is not None
+    assert _audit_exists("knowledge_approved", doc["id"])
+    # 单向不可逆：重复转正 → 409
+    resp = client.post(
+        f"/api/v1/admin/knowledge/documents/{doc['id']}/approve",
+        json={"evidence_ref": "D05-2026-002"},
+        headers=auth_header(admin_token),
+    )
+    assert resp.status_code == 409
+    _delete_doc(doc["id"])
+
+
+def test_approve_rule_acts_on_active_version(client, admin_token):
+    # 自建规则（避免污染夹具规则演示态）：新建→激活→按 code 转正
+    resp = client.post(
+        "/api/v1/admin/rules/state",
+        json={
+            "code": "ADMIN-APPROVE-MET",
+            "system": "metabolic",
+            "name": "转正验证规则",
+            "condition": {"indicator": "UA", "operator": ">=", "threshold": 420},
+            "action": "subhealth",
+            "priority": 10,
+            "exclusive_group": "admin_approve",
+        },
+        headers=auth_header(admin_token),
+    )
+    row_id = resp.json()["id"]
+    client.post(
+        f"/api/v1/admin/rules/state/{row_id}/activate", headers=auth_header(admin_token)
+    )
+    resp = client.post(
+        "/api/v1/admin/rules/state/ADMIN-APPROVE-MET/approve",
+        json={"evidence_ref": "D04-2026-001"},
+        headers=auth_header(admin_token),
+    )
+    assert resp.status_code == 200, resp.text
+    with SessionLocal() as db:
+        active = db.scalars(
+            sa.select(StateRule).where(
+                StateRule.code == "ADMIN-APPROVE-MET", StateRule.status == "active"
+            )
+        ).first()
+        assert active.is_demo is False
+    records = _approval_records("state_rule", "ADMIN-APPROVE-MET")
+    assert len(records) == 1
+    assert records[0].entity_version == active.version
+    assert _audit_exists("rule_approved", active.id)
+    # 会话共享库防污染：该规则条件（UA>=420）会命中后续测试案例，验证完即下线
+    resp = client.post(
+        f"/api/v1/admin/rules/state/{active.id}/retire",
+        headers=auth_header(admin_token),
+    )
+    assert resp.status_code == 200
+
+
+def test_approve_prompt(client, admin_token):
+    resp = client.post(
+        "/api/v1/admin/prompts/ai_explanation_user/approve",
+        json={"evidence_ref": "PROMPT-REVIEW-001"},
+        headers=auth_header(admin_token),
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["is_demo"] is False
+    assert _approval_records("prompt_template", "ai_explanation_user")
+    assert _audit_exists("prompt_approved", resp.json()["id"])

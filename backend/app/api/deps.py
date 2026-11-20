@@ -25,6 +25,16 @@ def get_current_user(
     return user
 
 
+def require_admin(user: User = Depends(get_current_user)) -> User:
+    """Admin-console 门禁：仅 admin 角色（最小管理台，非 RBAC，见 D14 登记）。"""
+    if user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "forbidden", "message": "需要管理员权限"},
+        )
+    return user
+
+
 def get_user_from_request(request: Request, db: Session) -> User:
     """从 Authorization 头解析当前用户（用于无法使用依赖注入的场景，如文件流）。"""
     header = request.headers.get("authorization")

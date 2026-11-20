@@ -83,6 +83,27 @@ const router = createRouter({
           component: () => import('@/views/ReportPublishView.vue'),
           meta: { title: '审核发布', context: '标准化报告生成 / 审核发布' },
         },
+        {
+          // Admin-console（最小管理台，D14 登记）：仅 admin 角色可见可入
+          path: 'admin',
+          component: () => import('@/views/AdminHomeView.vue'),
+          meta: { title: '系统管理', context: '系统管理 / 总览', requiresAdmin: true },
+        },
+        {
+          path: 'admin/rules',
+          component: () => import('@/views/AdminRulesView.vue'),
+          meta: { title: '规则管理', context: '系统管理 / 规则管理', requiresAdmin: true },
+        },
+        {
+          path: 'admin/knowledge',
+          component: () => import('@/views/AdminKnowledgeView.vue'),
+          meta: { title: '知识库管理', context: '系统管理 / 知识库管理', requiresAdmin: true },
+        },
+        {
+          path: 'admin/prompts',
+          component: () => import('@/views/AdminPromptsView.vue'),
+          meta: { title: 'Prompt 管理', context: '系统管理 / Prompt 管理', requiresAdmin: true },
+        },
       ],
     },
     {
@@ -101,6 +122,10 @@ router.beforeEach((to) => {
     return { path: '/login', query: { redirect: to.fullPath } }
   }
   if (to.path === '/login' && auth.token) {
+    return { path: '/' }
+  }
+  // Admin-console 门禁：非 admin 角色访问 /admin/* 重定向工作台（后端另有 403 兜底）
+  if (to.meta.requiresAdmin && auth.user?.role !== 'admin') {
     return { path: '/' }
   }
 })

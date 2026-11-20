@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Integer, String, func
+from sqlalchemy import Boolean, DateTime, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -11,12 +11,15 @@ class KnowledgeDocument(Base):
 
     evidence_level 当前值域为演示占位（demo-a/demo-b）；正式知识源白名单、
     证据等级与冲突规则由 D05 交付后替换数据，表结构不变。
+    content 为文档全文（Admin-console 导入写入；存量夹具文档迁移回填），
+    支持后续换 embedding 时全量重分块。
     """
 
     __tablename__ = "knowledge_documents"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     title: Mapped[str] = mapped_column(String(200))
+    content: Mapped[str | None] = mapped_column(Text, nullable=True)
     source_type: Mapped[str] = mapped_column(String(30), index=True)
     source_name: Mapped[str] = mapped_column(String(200))
     version: Mapped[str] = mapped_column(String(30), index=True)

@@ -1032,3 +1032,129 @@ export interface PublicReportResult {
   disclaimer: string
   is_demo: boolean
 }
+
+// ---------------- Admin-console 管理台（最小管理台，D14 登记：非 RBAC） ----------------
+
+export type AdminRuleFamily = 'state' | 'risk' | 'intervention'
+
+export interface AdminRuleCondition {
+  indicator: string
+  operator: string
+  threshold: number
+}
+
+export interface AdminRuleRow {
+  id: number
+  code: string
+  name: string
+  version: string
+  status: string
+  is_demo: boolean
+  source: string
+  created_by: number | null
+  created_at: string
+  system?: string
+  condition?: AdminRuleCondition
+  action?: string
+  priority?: number
+  exclusive_group?: string | null
+  definition_id?: number
+  contraindication?: Record<string, unknown> | null
+  priority_label?: string
+  require_review?: boolean
+  conflicts?: string[] | null
+}
+
+export interface AdminRuleDryRunResult {
+  family: AdminRuleFamily
+  rule_code: string
+  rule_version: string
+  rule_status: string
+  case_id: number
+  matched: boolean
+  detail: Record<string, unknown>
+}
+
+export interface AdminAiConfig {
+  ai_provider: string
+  embedding_provider: string
+  deepseek_model: string
+  deepseek_base_url: string
+  ai_llm_timeout_seconds: number
+  ai_llm_max_retries: number
+  deepseek_key_configured: boolean
+  deepseek_key_masked: string | null
+}
+
+export interface AdminPromptSummary {
+  key: string
+  active_version: number | null
+  is_demo: boolean
+  updated_at: string | null
+}
+
+export interface AdminPromptVersion {
+  id: number
+  key: string
+  version: number
+  status: string
+  is_demo: boolean
+  content: string
+  created_by: number | null
+  activated_by: number | null
+  activated_at: string | null
+  created_at: string
+}
+
+export interface AdminPromptDryRunResult {
+  model_version: string
+  provider_is_demo: boolean
+  prompt_key: string
+  prompt_version: number
+  output: Record<string, unknown>
+}
+
+export interface AdminKnowledgeDoc {
+  id: number
+  title: string
+  source_type: string
+  source_name: string
+  version: string
+  system: string | null
+  evidence_level: string
+  status: string
+  is_demo: boolean
+  chunk_count: number
+  created_at: string
+}
+
+export interface AdminKnowledgeChunk {
+  seq: number
+  section: string
+  page: number
+  content: string
+}
+
+export interface AdminKnowledgeDetail extends AdminKnowledgeDoc {
+  content: string | null
+  chunks: AdminKnowledgeChunk[]
+}
+
+export interface AdminKnowledgeImportPayload {
+  title: string
+  source_type: string
+  source_name: string
+  version: string
+  system: string | null
+  evidence_level: string
+  text: string
+}
+
+export interface AdminApprovalResult {
+  entity_type: string
+  entity_code: string
+  entity_version: string
+  id: number
+  is_demo: boolean
+  evidence_ref: string
+}

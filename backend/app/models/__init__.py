@@ -2,6 +2,7 @@ from app.models.ai_analysis_task import AiAnalysisTask
 from app.models.ai_analysis_version import AiAnalysisVersion
 from app.models.ai_explanation import AiExplanation
 from app.models.analysis_case import AnalysisCase
+from app.models.approval_record import ApprovalRecord
 from app.models.audit_log import AuditLog
 from app.models.customer import Customer
 from app.models.indicator_dictionary import IndicatorDictionary
@@ -16,6 +17,7 @@ from app.models.ocr_indicator import OcrIndicator
 from app.models.ocr_task import OcrTask
 from app.models.product_service import ProductService
 from app.models.product_service_mapping import ProductServiceMapping
+from app.models.prompt_template import PromptTemplate
 from app.models.report_file import ReportFile
 from app.models.report_version import ReportVersion
 from app.models.review_recommendation import ReviewRecommendation
@@ -34,6 +36,7 @@ __all__ = [
     "AiAnalysisVersion",
     "AiExplanation",
     "AnalysisCase",
+    "ApprovalRecord",
     "AuditLog",
     "Customer",
     "IndicatorDictionary",
@@ -48,6 +51,7 @@ __all__ = [
     "OcrTask",
     "ProductService",
     "ProductServiceMapping",
+    "PromptTemplate",
     "ReportFile",
     "ReportVersion",
     "ReviewRecommendation",

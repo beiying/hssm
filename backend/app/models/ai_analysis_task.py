@@ -1,6 +1,7 @@
 from datetime import datetime
+from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -39,6 +40,11 @@ class AiAnalysisTask(Base):
     error: Mapped[str | None] = mapped_column(Text)
     rule_set_version: Mapped[str | None] = mapped_column(String(100))
     knowledge_version: Mapped[str | None] = mapped_column(String(200))
+    # Admin-console：执行时点生效的 prompt 模板版本 {"system": int|None, "user": int|None}
+    # （None=表无 active 行，Provider 回退代码内置模板）
+    prompt_versions: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON, nullable=True
+    )
     is_demo: Mapped[bool] = mapped_column(default=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

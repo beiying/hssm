@@ -40,6 +40,21 @@ EVENT_REPORT_GENERATED = "report_generated"
 EVENT_REPORT_PUBLISHED = "report_published"
 EVENT_REPORT_PDF_EXPORTED = "report_pdf_exported"
 EVENT_REPORT_H5_LINK_REGENERATED = "report_h5_link_regenerated"
+# Admin-console 管理台（Prompt 模板；规则/知识/转正事件随 ②③ 节补充）
+EVENT_PROMPT_VERSION_CREATED = "prompt_version_created"
+EVENT_PROMPT_ACTIVATED = "prompt_activated"
+EVENT_PROMPT_DRY_RUN = "prompt_dry_run"
+# Admin-console 规则管理（state/risk/intervention 三类共用）
+EVENT_RULE_CREATED = "rule_created"
+EVENT_RULE_ACTIVATED = "rule_activated"
+EVENT_RULE_RETIRED = "rule_retired"
+EVENT_RULE_DRY_RUN = "rule_dry_run"
+# Admin-console 知识导入与转正台账（③）
+EVENT_KNOWLEDGE_IMPORTED = "knowledge_imported"
+EVENT_KNOWLEDGE_RETIRED = "knowledge_retired"
+EVENT_KNOWLEDGE_APPROVED = "knowledge_approved"
+EVENT_RULE_APPROVED = "rule_approved"
+EVENT_PROMPT_APPROVED = "prompt_approved"
 
 
 def _client_ip(request: Request | None) -> str | None:

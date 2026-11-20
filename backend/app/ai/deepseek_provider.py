@@ -55,6 +55,10 @@ _SYSTEM_PROMPT = (
     "不输出 JSON 以外的任何文字。"
 )
 
+# 默认用户消息模板 = 纯上下文 JSON（与历史行为逐字一致）。
+# Admin-console 入库后：DB active 行优先，代码模板降级为兜底（表空不断管道）。
+_USER_PROMPT_TEMPLATE = "{{context_json}}"
+
 
 class _LLMExplanation(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -94,7 +98,12 @@ class DeepSeekProvider:
 
     # ---------------------------------------------------------------- 入口
 
-    def generate(self, context: dict) -> dict:
+    def generate(
+        self,
+        context: dict,
+        system_prompt: str | None = None,
+        user_template: str | None = None,
+    ) -> dict:
         settings = get_settings()
         if not settings.deepseek_api_key:
             raise RuntimeError("DEEPSEEK_API_KEY 未配置（backend/.env），无法调用真实 LLM")
@@ -111,12 +120,13 @@ class DeepSeekProvider:
             return self._assemble_without_evidence(insufficient)
 
         chunk_map = self._chunk_map(retrieval)
+        context_json = self._user_prompt(context, supported, retrieval)
+        user_content = (user_template or _USER_PROMPT_TEMPLATE).replace(
+            "{{context_json}}", context_json
+        )
         messages = [
-            {"role": "system", "content": _SYSTEM_PROMPT},
-            {
-                "role": "user",
-                "content": self._user_prompt(context, supported, retrieval),
-            },
+            {"role": "system", "content": system_prompt or _SYSTEM_PROMPT},
+            {"role": "user", "content": user_content},
         ]
         attempts = max(1, settings.ai_llm_max_retries + 1)
         last_error: Exception | None = None

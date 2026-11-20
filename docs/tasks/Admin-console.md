@@ -44,13 +44,13 @@
 
 ## 完成定义
 
-[ ] 已读现有源码并复用 deps/engine/search_service/audit/CLI（不重复造轮子）
-[ ] `require_admin` 依赖 + `/api/v1/admin/*` 路由骨架（TDD 门禁用例先 RED 后 GREEN）
-[ ] 迁移 0011（两新表+四加列+prompt v1 灌入）+ dev 库执行成功
-[ ] 规则管理 API + 试算（TDD）
-[ ] 知识导入 API（分块/嵌入/扫描件拒绝/软下线）+ 转正台账（TDD）
-[ ] Prompt 管理 API + Provider DB 模板加载与兜底回退 + 试运行（TDD）
-[ ] 前端路由守卫 + 四页面 + 侧栏分组 + `npm run build` 通过
-[ ] 全量回归 pytest 全绿 + dev 库端到端实测 + 截图晋升入库
-[ ] `docs/workflow/current-status.md`、操作手册管理员段、README（如需）更新；遗留登记（正式 embedding 重嵌入入口等）
-[ ] 本轮停止（不自行推进下一卡）
+[x] 已读现有源码并复用 deps/engine/search_service/audit/CLI（不重复造轮子）
+[x] `require_admin` 依赖 + `/api/v1/admin/*` 路由骨架（TDD 门禁用例先 RED 后 GREEN）
+[x] 迁移 0011（两新表+五加列——含 ai_analysis_tasks.prompt_versions 追溯列+prompt v1 灌入）+ dev 库执行成功（种子 2 行核对）
+[x] 规则管理 API + 试算（TDD；三类参数化、版本 admin-{N}、同 code 单 active 原子、纯函数试算）
+[x] 知识导入 API（分块 300~600/嵌入/扫描件 422/软下线）+ 转正台账（TDD；凭证必填 422、重复转正 409、同事务翻 is_demo+台账+审计）
+[x] Prompt 管理 API + Provider DB 模板加载与兜底回退 + 试运行（TDD；不落任务表只写审计、任务落 prompt_versions）
+[x] 前端路由守卫 + 四页面 + 侧栏分组 + `npm run build` 通过（vue-tsc 严格 0 错误）
+[x] 全量回归 pytest **400/400 全绿**（365 既有 + 新增 35；带 WeasyPrint DYLD 变量）+ dev 库端到端实测（登录/门禁/四类接口/导入/试算/检索）+ 截图四张晋升 `docs/design/exports/admin*.png`
+[x] `docs/workflow/current-status.md`、操作手册管理员段（第八章）、D14 已实现注记更新；遗留登记（正式 embedding 重嵌入入口、ECS 未同步部署、dev 冒烟残留）
+[x] 本轮停止（不自行推进下一卡）

@@ -121,5 +121,26 @@ def bob_token(client, bob_id) -> str:
     return login_token(client, "bob")
 
 
+@pytest.fixture(scope="session")
+def admin_id(client) -> int:
+    """Admin-console 管理员账号（role=admin，最小管理台非 RBAC）。"""
+    with SessionLocal() as db:
+        user = User(
+            username="root_admin",
+            display_name="管理员",
+            password_hash=hash_password(_password_of("root_admin")),
+            role="admin",
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+        return user.id
+
+
+@pytest.fixture(scope="session")
+def admin_token(client, admin_id) -> str:
+    return login_token(client, "root_admin")
+
+
 def auth_header(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}

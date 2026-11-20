@@ -52,7 +52,10 @@ def main(argv: list[str] | None = None) -> int:
     p_user.add_argument("--display-name", dest="display_name", default=None)
     p_user.add_argument("--password", required=True)
     p_user.add_argument(
-        "--role", choices=["doctor", "health_manager"], default="doctor"
+        "--role",
+        choices=["doctor", "health_manager", "admin"],
+        default="doctor",
+        help="admin=最小管理台管理员（D14 登记，无注册接口，仅此 CLI 创建）",
     )
 
     args = parser.parse_args(argv)

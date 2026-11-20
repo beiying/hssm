@@ -174,7 +174,11 @@ def run_task(db: Session, task: AiAnalysisTask) -> None:
     provider = get_llm_provider()
     try:
         context = build_context(db, task)
-        result = provider.generate(context)
+        from app.services.prompt_service import load_active_prompts  # 局部导入避免环
+
+        prompts, prompt_versions = load_active_prompts(db)
+        result = provider.generate(context, **prompts)
+        task.prompt_versions = prompt_versions
         _persist_result(db, task, result, rule_set_version=context["rule_set_version"])
         audit.record(
             db,
@@ -185,6 +189,7 @@ def run_task(db: Session, task: AiAnalysisTask) -> None:
             meta={
                 "case_id": task.case_id,
                 "model_version": provider.model_version,
+                "prompt_versions": prompt_versions,
                 "explanation_count": len(result["explanations"]),
             },
         )

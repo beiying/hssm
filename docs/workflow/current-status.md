@@ -1,8 +1,26 @@
 # HSSM 当前开发状态（每轮必须更新）
 
-- 最近更新时间：2026-11-14（**Admin-console 最小管理台设计定稿（规则/知识库/Prompt 管理+转正流程）+ 任务卡起草，待用户拍板开工**；10-31：**G11 关闭**：公网验证 7/7 通过，`http://124.223.60.249:8000` 正式可用；操作手册同步至当前实现；同日 G11 实机部署完成（Docker 自包含库+数据搬运+全链路验收）；10-30：G11 仓库侧工程 + 任务卡起草开工；验证截图证据补齐入库 27 张；跨页案例选择保持 a831788 + 报告预览/审核发布拆分 c7f74e6；10-29：分析页跨页入口上移页头按钮系列；10-28：建档向导姓名联想 + 客户列表筛选补齐 + OCR 真实引擎工程）
+- 最近更新时间：2026-11-14（**Admin-console 最小管理台实现完成：门禁/规则版本化/知识导入/转正台账/Prompt 入库全链路，pytest 400/400 全绿 + dev 实测 + 四页截图入库，待用户复核**；同日设计定稿+任务卡起草+D14 登记；10-31：**G11 关闭**：公网验证 7/7 通过，`http://124.223.60.249:8000` 正式可用；操作手册同步至当前实现；同日 G11 实机部署完成（Docker 自包含库+数据搬运+全链路验收）；10-30：G11 仓库侧工程 + 任务卡起草开工；验证截图证据补齐入库 27 张；跨页案例选择保持 a831788 + 报告预览/审核发布拆分 c7f74e6；10-29：分析页跨页入口上移页头按钮系列；10-28：建档向导姓名联想 + 客户列表筛选补齐 + OCR 真实引擎工程）
 
-## 2026-11-14 Admin-console 最小管理台设计定稿 + 任务卡起草（待用户拍板开工）
+## 2026-11-14 Admin-console 实现完成（用户拍板开工；TDD 35 项新增先 RED 后 GREEN；待用户复核）
+
+- **实现（六步全链路，2 服务 + 1 依赖 + 1 迁移 + 6 模型改动 + 前端 2 增 4 改）**：
+  - **①门禁与 Prompt 入库**：`deps.require_admin`（403 拦医生/健康管理师，JWT 不变）；迁移 **0011**（新表 `prompt_templates`/`approval_records`、三张规则表 +`created_by`、`knowledge_documents` +`content`（存量 12 篇按 chunks 回填）、`ai_analysis_tasks` +`prompt_versions`、deepseek 代码模板灌 v1 active 种子）；`prompt_service`（版本 draft→active→retired 同 key 单 active、user 模板缺 `{{context_json}}` 422、试运行不落任务表只写审计）；Provider 改造——`LLMProvider.generate` 协议 + 可选注入参数、deepseek 模板化渲染（默认=纯上下文 JSON 与历史逐字一致）、`ai/service.run_task` 每次任务读 DB active 模板 + 落 `prompt_versions` 追溯 + 表空回退代码默认；`GET /admin/ai-config` 只读（key 掩码 `sk-e2***`）。
+  - **②规则管理**：`admin_rule_service` 三类参数化（state/risk/intervention）——列表按 code 分组（active 行代表）、新建=draft（版本号 `admin-{N}` 只计 admin 前缀行、is_demo 继承 active、指标必须在 indicator_dictionary）、激活=同 code 单 active 原子（引擎零改动只读 active）、回滚=激活旧版本行、retire=整 code 下线、**试算**=纯函数引擎（state/risk 用案例指标跑 evaluate、intervention 用 `_load_conclusions` 快照跑 `_condition_matches`，零 LLM 零落库）；校验双层（Pydantic 结构 + 引擎 dataclass 语义枚举）。
+  - **③知识导入与转正台账**：`admin_knowledge_service`——粘贴/txt/md（UTF-8）/PDF 文本层（pypdfium2 直抽；**字符 <50 判扫描件 422 如实拒绝**）、段落聚合分块（达 300 断块、上限 600、超长段硬切 400）、全文入 `content`、当前 Provider 嵌入落 chunks、默认 active+is_demo；软下线（检索排除不硬删）；`approval_service`——**转正唯一出口**：evidence_ref 必填 422、正式态重复转正 409、同一事务翻 is_demo+`approval_records` 台账+审计（规则按 code 作用于 active 版本、文档按 id、Prompt 按 key active）。
+  - **④前端**：路由守卫 `requiresAdmin`（非 admin 重定向工作台，后端 403 兜底）+ `/admin` 四页（总览：计数卡+Provider 卡；规则：三 tab+表单/JSON 双模式编辑抽屉+版本历史+试算对话框+转正；知识：导入向导（粘贴/文件双模式）+详情抽屉+软下线；Prompt：模板卡+编辑+版本历史+试运行）+ `AdminApproveDialog` 共享转正对话框（凭证必填+单向警示）+ 侧栏「系统管理」分组（admin 渲染）+ 顶栏管理员角色显示 + `api/admin.ts`（24 函数）+ types Admin 段。
+  - **⑤文档**：操作手册新增「八、系统管理（管理员）」（CLI 建号/四页功能/版本流转/转正规则/使用建议）；D14 状态补「已实现」注记。
+- **验证（真实运行）**：
+  - TDD：新增 **35 项**（console 15 + rules 11 + knowledge 9）先 RED 后 GREEN；**全量 400/400 全绿**（365 既有 + 35 新增；带 `DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib`，沿 WeasyPrint 已知问题先例）。
+  - **三轮回归排障**（如实登记）：首轮 16 失败=12 个已知 WeasyPrint DYLD + 4 个真回归——①admin 测试污染共享会话库（转正后未下线的 ADMIN-APPROVE-MET 命中后续案例 UA→state 断言漂移；导入文档残留→doctor 列表计数/AI 检索漂移）→ 测试收尾下线/硬删修复；②Provider 协议加注入参数后 `test_ai_analysis_api` 两个桩（`_boom`/`_RealStub`）旧签名 TypeError → 补 kwargs 修复。最终 400/400。
+  - dev 库实测（uvicorn+RDS hssm schema）：`alembic upgrade head` 迁移 0011 成功（种子 2 行核对）；CLI `create-user --role admin` 建 `dev_admin`；API 冒烟——登录/ai-config（deepseek 真实配置掩码）/prompts 2 key v1/rules 20 条/知识导入（doc 13、1 块、active+demo）/规则试算（MET-FPG-ELEV vs case 3 返回结构化 matched）/检索命中冒烟文档/无 token 401。
+  - `npm run build` 通过（vue-tsc 严格 0 错误；首轮两处修复：模板插值嵌 `{{` 字符串须经常量转出、el-alert 重复 prop）。
+  - 截图四张（临时种子页注入登录态 headless 1440px）视觉核对全过：总览（侧栏系统管理分组/计数卡/Provider 卡 sk-e2***/边界横幅）、规则（三 tab/表列/操作五钮/新建按钮）、知识（导入按钮/表列/演示文档行）、Prompt（两卡 v1 演示标签/四钮/占位符说明）；**已晋升 `docs/design/exports/admin*.png`**，种子页已删。
+- **诚实性与边界**：转正前一切资产 is_demo 维持（AI 任务 OR 规则/发布门禁实测不受影响）；转正凭证必填+单向（409 锁定）；LLM 禁词与输出完整性校验留代码层；规则改动不回溯（只影响下一次计算）；`/admin/*` 无客户数据端点（dry-run/试运行只读上下文）；API key 不入库只掩码展示；既有业务端点与测试基线零改动（conftest 钉死 provider 不变）。
+- **遗留**：正式 embedding（D05）接入后需全量重嵌入入口（本期未做，登记 D14/任务卡）；Prompt 试运行在 deepseek 模式为真实 API 调用（界面已提示成本）；dev 库新增冒烟残留：`dev_admin` 账号、知识文档 13《管理台冒烟文档（代谢）》（演示态，可软下线或保留）；公网内测环境（ECS 124.223.60.249）**未同步部署本卡**——迁移 0011 与新代码待下次发版执行（`alembic upgrade head` + 重建镜像）。
+- **下一建议**：用户复核本卡；正式生产卡与 D05 重嵌入卡按需另起。
+
+## 2026-11-14 Admin-console 最小管理台设计定稿 + 任务卡起草（用户已拍板开工）
 
 - **需求**：增加管理员账号，登录后管理医学规则、知识库、LLM Prompt——解决三类资产「只能改代码发版才能变」的问题，并承载 D01~D09 转正流程的操作入口。
 - **brainstorming 四项拍板（2026-11-14 用户确认）**：①范围定性=**最小管理台**（单管理员角色，登记为对 PRD V1 排除项「完整 RBAC/规则知识运营后台」的**有意最小突破**）②规则管理=**界面全编辑**（版本化+回滚+审计+凭证绑定）③知识库导入=**含 PDF 文本层抽取**（扫描件 422 如实拒绝）④Prompt 管理=**整段入库可编辑**（审计+试运行风控，用户明确不做固定合规段拆分）。

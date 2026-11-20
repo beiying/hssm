@@ -191,7 +191,7 @@ def test_reanalysis_keeps_history(client, alice_token):
 def test_failed_task_retry_succeeds(client, alice_token, monkeypatch):
     _, case_id = _prepared_case(client, alice_token, name="重试客户")
 
-    def _boom(self, context):
+    def _boom(self, context, system_prompt=None, user_template=None):
         raise RuntimeError("演示 Provider 故障")
 
     monkeypatch.setattr(LocalDemoLLM, "generate", _boom)
@@ -431,7 +431,8 @@ def test_real_provider_with_demo_knowledge_stays_demo(client, alice_token, monke
         model_version = "deepseek-chat"
         is_demo = False
 
-        def generate(self, context):
+        def generate(self, context, system_prompt=None, user_template=None):
+            # Admin-console：忽略注入模板（真实 Provider 由 DB 模板注入，此处仅验证 OR 规则）
             return LocalDemoLLM().generate(context)  # 引用快照 is_demo=True
 
     monkeypatch.setattr(

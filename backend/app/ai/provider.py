@@ -31,7 +31,14 @@ class LLMProvider(Protocol):
     model_version: str
     is_demo: bool
 
-    def generate(self, context: dict) -> dict: ...
+    def generate(
+        self,
+        context: dict,
+        system_prompt: str | None = None,
+        user_template: str | None = None,
+    ) -> dict: ...
+    # system_prompt/user_template 为 Admin-console 运行时注入的 DB 模板；
+    # None=使用实现内置默认。本地确定性实现（local_demo）可忽略注入参数。
 
 
 def citation_snapshot(item: dict) -> dict:

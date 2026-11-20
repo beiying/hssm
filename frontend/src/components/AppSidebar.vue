@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
   Apple,
+  ChatDotRound,
   CircleCheck,
   Cpu,
   Document,
@@ -12,9 +13,12 @@ import {
   FirstAidKit,
   Food,
   Grid,
+  List,
   MagicStick,
   Monitor,
   Odometer,
+  Reading,
+  Setting,
   SwitchButton,
   Timer,
   TrendCharts,
@@ -44,8 +48,28 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 
-const roleLabel = computed(() =>
-  auth.user?.role === 'health_manager' ? '健康管理师' : '医生'
+// Admin-console「系统管理」分组：仅 admin 角色渲染（最小管理台，D14 登记）
+const adminGroup: NavGroup = {
+  title: '系统管理',
+  items: [
+    { label: '管理总览', icon: Setting, to: '/admin' },
+    { label: '规则管理', icon: List, to: '/admin/rules' },
+    { label: '知识库管理', icon: Reading, to: '/admin/knowledge' },
+    { label: 'Prompt 管理', icon: ChatDotRound, to: '/admin/prompts' },
+  ],
+}
+
+const visibleGroups = computed<NavGroup[]>(() =>
+  auth.user?.role === 'admin' ? [...navGroups, adminGroup] : navGroups,
+)
+
+const roleLabel = computed(() => {
+  if (auth.user?.role === 'admin') return '管理员'
+  return auth.user?.role === 'health_manager' ? '健康管理师' : '医生'
+})
+
+const roleScope = computed(() =>
+  auth.user?.role === 'admin' ? '系统管理' : '医生 / 健康管理师',
 )
 
 const initial = computed(() => auth.user?.display_name?.charAt(0) ?? '用')
@@ -101,6 +125,8 @@ const navGroups: NavGroup[] = [
 function isActive(item: NavItem): boolean {
   if (!item.to) return false
   if (item.to === '/') return route.path === '/'
+  // 管理总览（/admin）有子路由：仅精确匹配才高亮，不随 /admin/* 子页联动
+  if (item.to === '/admin') return route.path === '/admin'
   const onPage = route.path === item.to || route.path.startsWith(`${item.to}/`)
   // 同页多锚点（结构化干预六项）：仅 query.group 匹配或均无 group 时高亮
   if (onPage && item.to === '/interventions') {
@@ -142,7 +168,7 @@ function handleUserAction(action: 'profile' | 'logout'): void {
     <div class="divider" />
 
     <nav class="nav">
-      <div v-for="(group, gi) in navGroups" :key="gi" class="nav-group">
+      <div v-for="(group, gi) in visibleGroups" :key="gi" class="nav-group">
         <div v-if="group.title" class="group-title">{{ group.title }}</div>
         <button
           v-for="item in group.items"
@@ -166,7 +192,7 @@ function handleUserAction(action: 'profile' | 'logout'): void {
         <div class="avatar">{{ initial }}</div>
         <div class="user-col">
           <span class="name">{{ auth.user?.display_name ?? '未登录' }}</span>
-          <span class="role">医生 / 健康管理师 · {{ roleLabel }}</span>
+          <span class="role">{{ roleScope }} · {{ roleLabel }}</span>
         </div>
       </div>
       <div class="user-links">
