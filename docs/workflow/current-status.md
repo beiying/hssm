@@ -160,12 +160,12 @@
 - **根因**：RDS 域名（pgm-bp13928zyj015s2s.pg.rds.aliyuncs.com）间歇解析到坏 IP（本轮 28.0.0.23，此前轮次 28.0.0.130——同一登记问题的不同坏记录）；uvicorn 对坏 IP 的同步 DB 连接挂起，耗尽线程池/阻塞事件循环，**进程假死但不崩溃**。
 - **修复（零代码）**：沿 G3/G4/G6/G7 先例，以 `DATABASE_URL` 直连好 IP 172.16.3.179 重启 uvicorn+dramatiq；验证 /health ok、经 vite 代理登录 200、案例列表 10 条正常。
 - **注意**：该 override 仅作用于当前运行实例，`backend/.env` 仍是域名 URL——后续自行重启服务若 DNS 又轮换到坏 IP 会复发；彻底解决归 G11 部署（或把 .env 主机名改为 IP，用户拍板）。另：当日机器高负载（20+）来自其他应用（DevEco/Lark 等），与本服务无关。
-- 当前仓库状态：OCR-real-engine 实现+校验系列增强随本轮提交；G10 实现见 aef70c7
+- 当前仓库状态：Admin-console 最小管理台实现随本轮提交（84366f9，2026-11-20 用户复核）；OCR-real-engine 及之前见历史提交
 - 当前能力关卡：G10（**已关闭**）；G11（**已关闭**：公网验证 7/7 通过，内测环境正式可用）；正式生产部署/HTTPS/OSS/备份监控留后续卡
-- 当前任务卡：docs/tasks/G11-cloud-deploy.md（**已关闭**）；docs/tasks/OCR-real-engine.md 工程完成待用户复核；上一张 G10 已关闭
-- 工程完成度：G1～G11 关闭（G11 = 内测部署公网可用）+ OCR-real-engine 工程完成
+- 当前任务卡：docs/tasks/Admin-console.md（**已实现·已复核提交**；公网内测环境未同步部署本卡，见顶部遗留）；上一张 G11 已关闭、OCR-real-engine 已完成
+- 工程完成度：G1～G11 关闭（内测环境公网可用）+ OCR-real-engine + Admin-console 最小管理台实现完成
 - 医学批准状态：尚未提供正式规则与验收凭证（D01～D12 待核实；**D01 影响 OCR 识别结果转正（定向版面规则+Golden Set 跑分，引擎已接演示态）**、D04 影响 G4 演示规则转正、D05 影响 G5/G6 知识与引用转正、D06 影响 G7 演示风险规则转正、D07/D08 影响 G8 干预与商品映射转正、D09 影响 G10 报告模板与免责声明转正，当前规则/知识/LLM/OCR 全部演示态）
-- 当前分支／提交：main／OCR-real-engine 实现随本轮提交
+- 当前分支／提交：main／84366f9 Admin-console 实现随本轮提交
 
 ## 2026-10-26 DeepSeek LLM Provider 接入（G6 真实 LLM；用户提供密钥拍板；待用户复核）
 
