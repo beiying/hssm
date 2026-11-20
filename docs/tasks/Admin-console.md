@@ -53,4 +53,5 @@
 [x] 前端路由守卫 + 四页面 + 侧栏分组 + `npm run build` 通过（vue-tsc 严格 0 错误）
 [x] 全量回归 pytest **400/400 全绿**（365 既有 + 新增 35；带 WeasyPrint DYLD 变量）+ dev 库端到端实测（登录/门禁/四类接口/导入/试算/检索）+ 截图四张晋升 `docs/design/exports/admin*.png`
 [x] `docs/workflow/current-status.md`、操作手册管理员段（第八章）、D14 已实现注记更新；遗留登记（正式 embedding 重嵌入入口、ECS 未同步部署、dev 冒烟残留）
+[x] **公网同步部署（2026-11-20）**：ECS 迁移 0011 + 新镜像 + 验收 12 项全过（医生 403/掩码/种子/数据完好）；排障修复 pyproject httpx 误在 dev 分组（全量 400/400 复验）；admin/smoke_doctor 账号已建。遗留：smoke_doctor 保留、构建缓存 2.6G 可回收、demo_doctor 原密码不可考（详见 current-status 同日条目）
 [x] 本轮停止（不自行推进下一卡）

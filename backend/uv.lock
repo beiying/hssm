@@ -574,6 +574,7 @@ dependencies = [
     { name = "bcrypt" },
     { name = "dramatiq", extra = ["redis"] },
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "openpyxl" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic" },
@@ -591,7 +592,6 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "httpx" },
     { name = "pytest" },
 ]
 
@@ -601,6 +601,7 @@ requires-dist = [
     { name = "bcrypt", specifier = ">=4.1" },
     { name = "dramatiq", extras = ["redis"], specifier = ">=1.17" },
     { name = "fastapi", specifier = ">=0.115" },
+    { name = "httpx", specifier = ">=0.27" },
     { name = "openpyxl", specifier = ">=3.1.5" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pydantic", specifier = ">=2.8" },
@@ -617,10 +618,7 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
-dev = [
-    { name = "httpx", specifier = ">=0.27" },
-    { name = "pytest", specifier = ">=8.2" },
-]
+dev = [{ name = "pytest", specifier = ">=8.2" }]
 
 [[package]]
 name = "httpcore"

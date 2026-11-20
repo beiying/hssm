@@ -1,6 +1,15 @@
 # HSSM 当前开发状态（每轮必须更新）
 
-- 最近更新时间：2026-11-14（**Admin-console 最小管理台实现完成：门禁/规则版本化/知识导入/转正台账/Prompt 入库全链路，pytest 400/400 全绿 + dev 实测 + 四页截图入库，待用户复核**；同日设计定稿+任务卡起草+D14 登记；10-31：**G11 关闭**：公网验证 7/7 通过，`http://124.223.60.249:8000` 正式可用；操作手册同步至当前实现；同日 G11 实机部署完成（Docker 自包含库+数据搬运+全链路验收）；10-30：G11 仓库侧工程 + 任务卡起草开工；验证截图证据补齐入库 27 张；跨页案例选择保持 a831788 + 报告预览/审核发布拆分 c7f74e6；10-29：分析页跨页入口上移页头按钮系列；10-28：建档向导姓名联想 + 客户列表筛选补齐 + OCR 真实引擎工程）
+- 最近更新时间：2026-11-20（**Admin-console 公网同步部署完成**：迁移 0011 + 新镜像 + 全链路验收 12 项全过；排障修复 pyproject httpx 误在 dev 分组；Admin-console 实现 11-14 已复核提交 84366f9；10-31：**G11 关闭**：公网验证 7/7 通过，`http://124.223.60.249:8000` 正式可用；操作手册同步至当前实现；同日 G11 实机部署完成（Docker 自包含库+数据搬运+全链路验收）；10-30：G11 仓库侧工程 + 任务卡起草开工；验证截图证据补齐入库 27 张；跨页案例选择保持 a831788 + 报告预览/审核发布拆分 c7f74e6；10-29：分析页跨页入口上移页头按钮系列；10-28：建档向导姓名联想 + 客户列表筛选补齐 + OCR 真实引擎工程）
+
+## 2026-11-20 Admin-console 公网同步部署（ECS 内测环境，验收 12 项全过）
+
+- **部署过程**：①SSH 公钥化——上次 G11 的 expect 包装脚本（`/tmp/rssh`）已被系统清理，按会话转录记录重建 expect 包装用原密码装公钥成功（服务器密码未变，此前 ssh-copy-id 手输失败为输入有误），此后免密；②代码 `git archive HEAD`（20M tar）rsync 上传解包覆盖 `~/hssm`（沿手册方式二，不带 --delete 保 `.env.prod`）；③镜像重建（层缓存大部分复用）；④迁移 `0010→0011_admin_console` 成功；⑤四容器 up -d 新镜像 healthy；⑥CLI 建 `admin`（管理员，随机密码已交付用户）与 `smoke_doctor`（验收医生）两账号。
+- **排障（G6 埋下的依赖分组错误）**：迁移首跑失败 `ModuleNotFoundError: httpx`——`pyproject.toml` 把 `httpx>=0.27` 误声明在 `[dependency-groups].dev`，而 `deepseek_provider.py` 运行时 `import httpx`（生产路径），`Dockerfile` 的 `uv sync --frozen --no-dev` 不装 dev 组；本机 `uv run` 默认含 dev 故 400 项测试从未暴露，0011 迁移顶层 import provider 才炸出。**修复**：httpx 移入 `[project].dependencies` + `uv lock` 更新；验证 `uv run --no-dev` 可导入 + **全量 400/400 真实全绿（12:44）**。**教训**：运行时代码的依赖必须声明在主依赖组；容器 `--no-dev` 环境是唯一能暴露此类问题的验证面。
+- **公网验收（本机 curl 实测，12 项全过）**：health 200／SPA 首页 200 html／**深链 `/admin` 200**（新路由回退生效）／无 token 401 且**空 Bearer 头同样 401**（无认证绕过）／admin 登录（token 141 字符）／`GET /admin/ai-config` 200（deepseek 真实配置、key 掩码 `sk-02***`）／prompts 种子 2 key v1（`ai_explanation_system`/`ai_explanation_user`，is_demo=true）／规则三类 state 20 组·risk 12 组·intervention 8 组／知识文档 12 篇／**医生有效 token 访问 `/admin/ai-config` 得 403**（require_admin 公网生效）／**数据隔离**：smoke_doctor 新号案例列表 `{"items":[],"total":0}`／内测库直查 analysis_cases **12 个**（G11 搬运 11+验收期新建 1，数据无损）。
+- **两处验收脚本误读（已澄清，非服务问题）**：`len()` 对 401 错误体/分页 dict 的双 key 误读（`cases: 2` 实为 `{"code","message"}` 与 `{"items","total":0}`）；smoke_doctor 登录一次空响应为网络抖动，重试 200。
+- **遗留**：`smoke_doctor`（验收医生，0 归属数据）账号保留在内测库；服务器 docker 构建缓存 2.6GB 可回收未清（保下次构建层命中提速，磁盘 85%，需要时可 `docker builder prune`）；`demo_doctor` 原密码不可考（转录脱敏），既有功能验收改用 smoke_doctor+库直查完成；`backend/pyproject.toml`+`uv.lock` 修复待随本轮提交。
+- **下一建议**：用户确认后提交本轮（pyproject 修复+状态文档）；后续按需另起正式生产卡。
 
 ## 2026-11-14 Admin-console 实现完成（用户拍板开工；TDD 35 项新增先 RED 后 GREEN；待用户复核）
 
@@ -162,7 +171,7 @@
 - **注意**：该 override 仅作用于当前运行实例，`backend/.env` 仍是域名 URL——后续自行重启服务若 DNS 又轮换到坏 IP 会复发；彻底解决归 G11 部署（或把 .env 主机名改为 IP，用户拍板）。另：当日机器高负载（20+）来自其他应用（DevEco/Lark 等），与本服务无关。
 - 当前仓库状态：Admin-console 最小管理台实现随本轮提交（84366f9，2026-11-20 用户复核）；OCR-real-engine 及之前见历史提交
 - 当前能力关卡：G10（**已关闭**）；G11（**已关闭**：公网验证 7/7 通过，内测环境正式可用）；正式生产部署/HTTPS/OSS/备份监控留后续卡
-- 当前任务卡：docs/tasks/Admin-console.md（**已实现·已复核提交**；公网内测环境未同步部署本卡，见顶部遗留）；上一张 G11 已关闭、OCR-real-engine 已完成
+- 当前任务卡：docs/tasks/Admin-console.md（**已实现·已复核提交·公网已同步部署（2026-11-20 验收 12 项全过，含 pyproject httpx 修复待提交）**）；上一张 G11 已关闭、OCR-real-engine 已完成
 - 工程完成度：G1～G11 关闭（内测环境公网可用）+ OCR-real-engine + Admin-console 最小管理台实现完成
 - 医学批准状态：尚未提供正式规则与验收凭证（D01～D12 待核实；**D01 影响 OCR 识别结果转正（定向版面规则+Golden Set 跑分，引擎已接演示态）**、D04 影响 G4 演示规则转正、D05 影响 G5/G6 知识与引用转正、D06 影响 G7 演示风险规则转正、D07/D08 影响 G8 干预与商品映射转正、D09 影响 G10 报告模板与免责声明转正，当前规则/知识/LLM/OCR 全部演示态）
 - 当前分支／提交：main／84366f9 Admin-console 实现随本轮提交
