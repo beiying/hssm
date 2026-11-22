@@ -116,8 +116,8 @@ def _case3_states() -> list[StateConclusion]:
 
 def _case3_risks() -> list[RiskConclusion]:
     return [
-        RiskConclusion(code="DLP", status="assessed", level="elevated"),
-        RiskConclusion(code="HUA", status="assessed", level="elevated"),
+        RiskConclusion(code="DLP", status="assessed", level="high"),
+        RiskConclusion(code="HUA", status="assessed", level="high"),
         RiskConclusion(code="GLU", status="assessed", level="no_elevation"),
     ]
 

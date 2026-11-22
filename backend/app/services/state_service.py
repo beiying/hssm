@@ -16,7 +16,7 @@ from app.models.ocr_task import OcrTask, STATUS_CALCULABLE
 from app.models.report_file import ReportFile
 from app.models.state_rule import StateRule
 from app.models.state_rule_execution import StateRuleExecution
-from app.models.system_state_result import SystemStateResult
+from app.models.system_state_result import SOURCE_AI, SystemStateResult
 from app.models.user import User
 from app.rules import engine
 from app.rules.engine import Observation, RuleInput, SystemEvaluation, SYSTEMS
@@ -136,6 +136,7 @@ def _system_out(
         algorithm_state=result.algorithm_state if result is not None else None,
         unassessed_reason=result.unassessed_reason if result is not None else None,
         hit_rule_codes=(result.hit_rule_codes if result is not None else []),
+        source=result.source if result is not None else None,
         inputs=trace.get("inputs", []),
         matched=trace.get("matched", []),
         suppressed=trace.get("suppressed", []),
@@ -234,7 +235,11 @@ def calculate_case_state(
 
 
 def get_case_state(db: Session, case: AnalysisCase) -> CaseStateOut:
-    """最新系统结果 + 最新 execution 追溯；未计算时返回显式空态。"""
+    """最新系统结果 + 最新 execution 追溯；未计算时返回显式空态。
+
+    calculated 判据（AI-triple-engine）：规则 execution 或 AI 结果行（source='ai'）
+    任一存在即已算；is_demo 以最新写入方（AI 行优先）为准。
+    """
     execution = db.scalar(
         select(StateRuleExecution)
         .where(StateRuleExecution.case_id == case.id)
@@ -247,12 +252,17 @@ def get_case_state(db: Session, case: AnalysisCase) -> CaseStateOut:
             select(SystemStateResult).where(SystemStateResult.case_id == case.id)
         ).all()
     }
+    ai_rows = [r for r in results.values() if r.source == SOURCE_AI]
     trace = execution.trace if execution is not None else {}
     return CaseStateOut(
         case_id=case.id,
         case_name=case.name,
-        calculated=execution is not None,
-        is_demo=execution.is_demo if execution is not None else True,
+        calculated=execution is not None or bool(ai_rows),
+        is_demo=(
+            ai_rows[0].is_demo
+            if ai_rows
+            else (execution.is_demo if execution is not None else True)
+        ),
         calculable_task_count=len(_calculable_tasks(db, case.id)),
         latest_execution=(
             StateExecutionBrief(

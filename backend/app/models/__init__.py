@@ -1,3 +1,4 @@
+from app.models.ai_agent_step import AiAgentStep
 from app.models.ai_analysis_task import AiAnalysisTask
 from app.models.ai_analysis_version import AiAnalysisVersion
 from app.models.ai_explanation import AiExplanation
@@ -32,6 +33,7 @@ from app.models.system_state_result import SystemStateResult
 from app.models.user import User
 
 __all__ = [
+    "AiAgentStep",
     "AiAnalysisTask",
     "AiAnalysisVersion",
     "AiExplanation",

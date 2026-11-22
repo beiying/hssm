@@ -34,6 +34,12 @@ class AiTaskBrief(BaseModel):
     rule_set_version: str | None
     knowledge_version: str | None
     is_demo: bool
+    # AI-triple-engine：任务类型（explanation 旧解释 / full_analysis 三引擎）、
+    # 三阶段进度（state/decision/knowledge/done）、确定性评分（D15）
+    analysis_type: str = "explanation"
+    stage: str | None = None
+    score: int | None = None
+    score_formula_version: str | None = None
     created_at: datetime
 
 

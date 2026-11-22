@@ -24,14 +24,11 @@ from app.models.ai_analysis_task import (
     AiAnalysisTask,
 )
 from app.models.ai_analysis_version import (
-    DOCTOR_STATUS_ADOPTED,
-    DOCTOR_STATUS_QUERIED,
     LAYER_PUBLISHED,
     AiAnalysisVersion,
 )
 from app.models.ai_explanation import AiExplanation
 from app.models.analysis_case import AnalysisCase
-from app.models.intervention_rule_execution import InterventionRuleExecution
 from app.models.knowledge_citation import KnowledgeCitation
 from app.models.report_file import ReportFile
 from app.models.report_version import (
@@ -39,8 +36,6 @@ from app.models.report_version import (
     STATUS_PUBLISHED,
     ReportVersion,
 )
-from app.models.risk_rule_execution import RiskRuleExecution
-from app.models.state_rule_execution import StateRuleExecution
 from app.models.system_state_result import SystemStateResult
 from app.models.user import User
 from app.reporting import templates
@@ -341,7 +336,7 @@ def assemble_sections(db: Session, case: AnalysisCase) -> dict:
 
 
 def _latest_ai_context(db: Session, case_id: int):
-    """最新 AI 任务与其当前版本层（None 表示未分析）。"""
+    """最新 AI 任务与其当前版本层（发布复制 published 快照层用）。"""
     task = db.scalar(
         select(AiAnalysisTask)
         .where(AiAnalysisTask.case_id == case_id)
@@ -360,66 +355,44 @@ def _latest_ai_context(db: Session, case_id: int):
 
 
 def check_gate(db: Session, case: AnalysisCase) -> list[dict]:
-    """发布门禁四项（PRD 13.3：对外 AI 内容必须医生审核 → AI 硬门禁）。"""
-    state_ok = (
-        db.scalar(
-            select(StateRuleExecution.id)
-            .where(StateRuleExecution.case_id == case.id)
-            .limit(1)
+    """发布门禁两项（AI-triple-engine 新判据）：
+    指标校验完成（存在 calculable 任务）+ full_analysis 成功。
+
+    原四项（分步计算 + AI 解读已处置）随三引擎上线退役；报告级审核发布
+    流程（审核意见必填、发布人留痕）原样保留——「报告发布必经医生审核」
+    硬红线不动。
+    """
+    from app.services.state_service import _calculable_tasks
+
+    indicators_ok = bool(_calculable_tasks(db, case.id))
+    latest_full = db.scalar(
+        select(AiAnalysisTask)
+        .where(
+            AiAnalysisTask.case_id == case.id,
+            AiAnalysisTask.analysis_type == "full_analysis",
         )
-        is not None
+        .order_by(AiAnalysisTask.id.desc())
+        .limit(1)
     )
-    task, version = _latest_ai_context(db, case.id)
-    ai_ok = (
-        task is not None
-        and task.status == AI_TASK_SUCCEEDED
-        and version is not None
-        and version.doctor_status in (DOCTOR_STATUS_ADOPTED, DOCTOR_STATUS_QUERIED)
-    )
-    risk_ok = (
-        db.scalar(
-            select(RiskRuleExecution.id)
-            .where(RiskRuleExecution.case_id == case.id)
-            .limit(1)
-        )
-        is not None
-    )
-    iv_ok = (
-        db.scalar(
-            select(InterventionRuleExecution.id)
-            .where(InterventionRuleExecution.case_id == case.id)
-            .limit(1)
-        )
-        is not None
+    full_ok = (
+        latest_full is not None and latest_full.status == AI_TASK_SUCCEEDED
     )
     return [
         {
-            "key": "state_calculated",
-            "passed": state_ok,
-            "message": "八大系统状态已计算" if state_ok else "请先在「系统总览」计算八大系统状态",
-            "target": "/state-overview",
-        },
-        {
-            "key": "ai_reviewed",
-            "passed": ai_ok,
+            "key": "indicators_confirmed",
+            "passed": indicators_ok,
             "message": (
-                "AI 解读已医生审核"
-                if ai_ok
-                else "AI 解读尚未经医生审核（采纳/存疑处置后方可发布）"
+                "指标校验已完成"
+                if indicators_ok
+                else "请先上传报告并完成指标校验确认"
             ),
+            "target": "/ocr-review",
+        },
+        {
+            "key": "full_analysis_succeeded",
+            "passed": full_ok,
+            "message": "AI 分析已完成" if full_ok else "请先完成一次 AI 分析",
             "target": "/ai-analysis",
-        },
-        {
-            "key": "risk_calculated",
-            "passed": risk_ok,
-            "message": "疾病风险已计算" if risk_ok else "请先在「疾病风险」完成计算",
-            "target": "/risk",
-        },
-        {
-            "key": "interventions_calculated",
-            "passed": iv_ok,
-            "message": "结构化干预已计算" if iv_ok else "请先在「结构化干预」完成计算",
-            "target": "/interventions",
         },
     ]
 
@@ -445,12 +418,20 @@ def _stamp_review(content: dict, **fields) -> dict:
 def generate_report(db: Session, user: User, case: AnalysisCase) -> ReportVersion:
     """生成报告草稿：draft 同版本号覆盖重建；最新版本已发布则递增版本号。"""
     gate = {g["key"]: g["passed"] for g in check_gate(db, case)}
-    if not gate["state_calculated"]:
+    if not gate["indicators_confirmed"]:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={
                 "code": "conflict",
-                "message": "请先在「系统总览」计算八大系统状态，再生成报告",
+                "message": "请先上传报告并完成指标校验确认，再生成报告",
+            },
+        )
+    if not gate["full_analysis_succeeded"]:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "conflict",
+                "message": "请先完成一次 AI 分析，再生成报告",
             },
         )
     now = datetime.now(UTC)

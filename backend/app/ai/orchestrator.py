@@ -1,0 +1,620 @@
+"""full_analysis 编排器（AI-triple-engine）：一次任务、三段顺序调用。
+
+流程：输入快照 → 语料装载（规则全量 + 知识预检索）→ 阶段 1 State →
+阶段 2 Decision → 阶段 3 Knowledge（每段：runner 执行 → 契约墙校验 →
+违规带纠正重试一次 → 仍败 failed）→ 确定性评分 → 全部校验通过后统一落库。
+
+医学红线（D13 登记路径下全维持）：
+- 输出校验墙四层：结构（枚举/条数/闭集/必填互斥）/ 拒答（无依据必拒）/
+  禁词（代码层）/ 重试失败如实 failed——编排无关、Provider 无关；
+- agent 工具全只读，落库统一在全部校验后由本模块执行；
+- is_demo OR 三链：Provider 演示 OR 引用知识演示 OR 引用规则演示；
+- 追溯四要素：input_snapshot + ai_agent_steps 逐轮轨迹 + 三段原始输出 +
+  模型/Prompt 版本——可回放、不可复算（如实登记）。
+"""
+from datetime import UTC, datetime
+from typing import Any
+
+from pydantic import ValidationError
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from app.ai import runner as runner_mod
+from app.ai.contracts import (
+    ContractError,
+    DecisionOutput,
+    KnowledgeOutput,
+    StateOutput,
+    check_forbidden_texts,
+    validate_decision,
+    validate_knowledge,
+    validate_state,
+)
+from app.ai.corpus import (
+    RuleCorpus,
+    build_ref_snapshots,
+    load_risk_whitelist,
+    load_rule_corpus,
+)
+from app.ai.runner import (
+    STAGE_DECISION,
+    STAGE_KNOWLEDGE,
+    STAGE_STATE,
+    StageContext,
+    StageResult,
+)
+from app.ai.scoring import ScoreResult, compute_score
+from app.core.config import get_settings
+from app.knowledge.search_service import search_chunks
+from app.models.ai_agent_step import AiAgentStep
+from app.models.ai_analysis_task import (
+    ANALYSIS_FULL,
+    STAGE_DONE,
+    STATUS_SUCCEEDED,
+    AiAnalysisTask,
+)
+from app.models.ai_analysis_version import (
+    DOCTOR_STATUS_PENDING,
+    LAYER_GENERATED,
+    AiAnalysisVersion,
+)
+from app.models.ai_explanation import AiExplanation
+from app.models.analysis_case import AnalysisCase
+from app.models.customer import Customer
+from app.models.intervention_result import InterventionResult
+from app.models.knowledge_citation import KnowledgeCitation
+from app.models.review_recommendation import ReviewRecommendation
+from app.models.risk_citation import RiskCitation
+from app.models.risk_definition import RiskDefinition
+from app.models.risk_result import RiskResult
+from app.models.system_state_result import SOURCE_AI, SystemStateResult
+from app.rules.engine import SYSTEM_LABELS, SYSTEMS
+from app.rules.risk_engine import STATUS_ASSESSED
+
+DIMENSIONS = ("clinical", "functional", "longevity")
+_TOP_K_PER_SYSTEM = 3
+
+
+class OrchestratorError(RuntimeError):
+    """编排失败（契约重试耗尽/护栏拦截/数据不足）：任务 failed 的原因载体。"""
+
+
+# ---------------------------------------------------------------- 输入组装
+
+
+def _build_input_snapshot(db: Session, case: AnalysisCase) -> dict[str, Any]:
+    """已确认指标（标准名/数值/单位/参考范围）+ 文字描述 + 性别/年龄。
+
+    去标识：不含姓名/手机号（D11 外发范围）；无可计算任务视为数据不足。
+    """
+    from app.models.ocr_indicator import OcrIndicator
+    from app.models.ocr_task import OcrTask
+    from app.services.state_service import _calculable_tasks
+
+    tasks = _calculable_tasks(db, case.id)
+    if not tasks:
+        raise OrchestratorError(
+            "案例下无可计算数据：请先上传报告并完成 OCR 校验（确认后存在有效"
+            "映射的任务才可分析）"
+        )
+    rows = db.execute(
+        select(OcrIndicator, OcrTask)
+        .join(OcrTask, OcrIndicator.ocr_task_id == OcrTask.id)
+        .where(
+            OcrTask.id.in_([t.id for t in tasks]),
+            OcrIndicator.normalized_indicator_id.is_not(None),
+            OcrIndicator.normalized_value.is_not(None),
+        )
+        .order_by(OcrIndicator.id)
+    ).all()
+    indicators = [
+        {
+            "code": row.dictionary.code,
+            "standard_name": row.dictionary.standard_name,
+            "value": row.normalized_value,
+            "unit": row.normalized_unit or row.dictionary.standard_unit,
+            "reference_range": row.raw_reference_range,
+            "source": {"task_id": task.id, "row_id": row.id},
+        }
+        for row, task in rows
+    ]
+    text_blocks = [
+        {"task_id": t.id, **block}
+        for t in tasks
+        for block in (t.result or {}).get("text_blocks", [])
+    ]
+    customer: Customer = case.customer
+    return {
+        "indicators": indicators,
+        "text_blocks": text_blocks,
+        "basic_info": {
+            "gender": customer.gender,
+            "age": _age_years(customer, case),
+        },
+    }
+
+
+def _age_years(customer: Customer, case: AnalysisCase) -> int | None:
+    birth = customer.birth_date
+    if birth is None:
+        return None
+    d = case.case_date
+    return d.year - birth.year - ((d.month, d.day) < (birth.month, birth.day))
+
+
+def _system_indicator_codes(corpus: RuleCorpus) -> dict[str, set[str]]:
+    """系统 → 相关指标码（State 规则引用关系推导；演示脚本与检索共用）。"""
+    codes: dict[str, set[str]] = {}
+    for block in corpus.state_blocks:
+        indicator = str((block.get("condition") or {}).get("indicator", ""))
+        if indicator:
+            codes.setdefault(block["system"], set()).add(indicator)
+    return codes
+
+
+def _category_indicator_codes(corpus: RuleCorpus) -> dict[str, set[str]]:
+    """风险类别 → 相关指标码（Risk 规则引用关系推导）。"""
+    codes: dict[str, set[str]] = {}
+    for block in corpus.risk_blocks:
+        indicator = str((block.get("condition") or {}).get("indicator", ""))
+        if indicator:
+            codes.setdefault(block["definition_code"], set()).add(indicator)
+    return codes
+
+
+def _build_retrieval(
+    db: Session, snapshot: dict[str, Any], system_codes: dict[str, set[str]]
+) -> dict[str, list[dict[str, Any]]]:
+    """按系统预检索（确定性）：query = 系统名 + 本系统指标标准名。"""
+    retrieval: dict[str, list[dict[str, Any]]] = {}
+    for system in SYSTEMS:
+        names = [
+            i["standard_name"]
+            for i in snapshot["indicators"]
+            if i["code"] in system_codes.get(system, set())
+        ]
+        query = " ".join([SYSTEM_LABELS.get(system, system), *names])[:200]
+        retrieval[system] = [
+            item.model_dump()
+            for item in search_chunks(db, query, _TOP_K_PER_SYSTEM, system)
+        ]
+    return retrieval
+
+
+# ---------------------------------------------------------------- 主流程
+
+
+def run_full_analysis(db: Session, task: AiAnalysisTask) -> None:
+    """执行三段分析并在全部校验通过后统一落库；失败抛 OrchestratorError。"""
+    if task.analysis_type != ANALYSIS_FULL:
+        raise OrchestratorError(f"任务 {task.id} 非 full_analysis 类型")
+    case = db.get(AnalysisCase, task.case_id)
+    if case is None:
+        raise OrchestratorError(f"案例 {task.case_id} 不存在")
+
+    snapshot = _build_input_snapshot(db, case)
+    task.input_snapshot = snapshot
+    corpus = load_rule_corpus(db)
+    risk_whitelist = load_risk_whitelist(db)
+    system_codes = _system_indicator_codes(corpus)
+    category_codes = _category_indicator_codes(corpus)
+    retrieval = _build_retrieval(db, snapshot, system_codes)
+    refs, _snaps_by_system, ref_system = build_ref_snapshots(retrieval)
+    supported_pairs = sorted(
+        (system, dimension)
+        for system, items in retrieval.items()
+        if items
+        for dimension in DIMENSIONS
+    )
+
+    from app.services.prompt_service import load_active_full_analysis_prompts
+
+    stage_prompts, prompt_versions = load_active_full_analysis_prompts(db)
+    task.prompt_versions = prompt_versions
+    task.rule_set_version = corpus.rule_set_version
+    db.commit()
+
+    # 经模块属性调用时解析（monkeypatch 换 runner 时可被测试替换；顶层
+    # from-import 会在惰性导入期固化绑定，见 test_failed_task_retry_succeeds）
+    runner = runner_mod.get_full_analysis_runner()
+    knowledge_view: dict[str, list[dict[str, Any]]] = {
+        system: [
+            {
+                "ref": ref,
+                "title": snap["title"],
+                "section": snap["section"],
+                "content": str(snap["quote"])[:400],
+                "is_demo": snap["is_demo"],
+            }
+            for ref, snap in refs.items()
+            if ref_system.get(ref) == system
+        ]
+        for system in SYSTEMS
+    }
+    refs_by_system: dict[str, list[int]] = {
+        system: [ref for ref in refs if ref_system.get(ref) == system]
+        for system in SYSTEMS
+    }
+
+    token_total = 0
+    outputs: dict[str, dict[str, Any]] = {}
+    stage_models = {
+        STAGE_STATE: StateOutput,
+        STAGE_DECISION: DecisionOutput,
+        STAGE_KNOWLEDGE: KnowledgeOutput,
+    }
+    for stage in (STAGE_STATE, STAGE_DECISION, STAGE_KNOWLEDGE):
+        task.stage = stage
+        db.commit()
+        context = StageContext(
+            stage=stage,
+            prompts=stage_prompts[stage],
+            case_digest={
+                "indicators": snapshot["indicators"],
+                "text_blocks": snapshot["text_blocks"],
+                "basic_info": snapshot["basic_info"],
+            },
+            rule_payload={
+                "state_blocks": corpus.state_blocks,
+                "risk_blocks": corpus.risk_blocks,
+                "intervention_blocks": corpus.intervention_blocks,
+                "risk_whitelist": risk_whitelist,
+            },
+            risk_whitelist=risk_whitelist,
+            knowledge_view=knowledge_view if stage == STAGE_KNOWLEDGE else {},
+            supported_pairs=(
+                [[s, d] for s, d in supported_pairs]
+                if stage == STAGE_KNOWLEDGE
+                else []
+            ),
+            prior_stages=outputs,
+            system_indicator_codes=system_codes,
+            category_indicator_codes=category_codes,
+            refs_by_system=refs_by_system,
+        )
+        parsed = _run_stage_with_wall(
+            db, task, runner, stage, stage_models[stage], context,
+            corpus, risk_whitelist, refs, supported_pairs,
+        )
+        outputs[stage] = parsed.model_dump()
+        token_total += int(
+            (task.token_usage or {})
+            .get("stages", {})
+            .get(stage, {})
+            .get("total_tokens", 0)
+            or 0
+        )
+        budget = get_settings().ai_task_token_budget
+        if budget and token_total > budget:
+            raise OrchestratorError(
+                f"单任务 token 用量 {token_total} 超过预算 {budget}"
+                "（护栏拦截，如实失败）"
+            )
+
+    state_out = StateOutput.model_validate(outputs[STAGE_STATE])
+    decision_out = DecisionOutput.model_validate(outputs[STAGE_DECISION])
+    knowledge_out = KnowledgeOutput.model_validate(outputs[STAGE_KNOWLEDGE])
+    score = compute_score(state_out, decision_out)
+    _persist(
+        db, task, case, corpus, refs, supported_pairs,
+        state_out, decision_out, knowledge_out, score,
+    )
+
+
+def _run_stage_with_wall(
+    db: Session,
+    task: AiAnalysisTask,
+    runner,
+    stage: str,
+    model_cls,
+    context: StageContext,
+    corpus: RuleCorpus,
+    risk_whitelist: list[str],
+    refs: dict[int, dict],
+    supported_pairs: list[tuple[str, str]],
+):
+    """单段：runner → 解析 → 契约墙（含禁词）→ 违规带纠正重试一次 → 仍败抛错。
+
+    每轮尝试的轨迹均如实落 ai_agent_steps（含失败尝试）；State 段无自由文本，
+    禁词面覆盖 Decision/Knowledge 的全部自由文本。
+    """
+    last_issues: list[str] = []
+    for _attempt in (1, 2):
+        feedback = "；".join(last_issues) if last_issues else None
+        result: StageResult = runner.run_stage(stage, context, feedback)
+        _persist_steps(db, task, result.steps)
+        task.token_usage = _merge_usage(task.token_usage, stage, result.usage)
+        issues: list[str] = []
+        try:
+            parsed = model_cls.model_validate(result.output)
+            if stage == STAGE_STATE:
+                validate_state(parsed, corpus.rule_codes)
+            elif stage == STAGE_DECISION:
+                validate_decision(parsed, risk_whitelist, corpus.rule_codes)
+                check_forbidden_texts(
+                    *[r.explanation for r in parsed.risks],
+                    *[
+                        text
+                        for c in parsed.interventions
+                        for item in c.items
+                        for text in (item.content, item.reason)
+                    ],
+                )
+            else:
+                validate_knowledge(
+                    parsed, set(supported_pairs), set(refs)
+                )
+                check_forbidden_texts(*[e.content for e in parsed.explanations])
+        except (ValidationError, ContractError) as exc:
+            issues = (
+                exc.issues
+                if isinstance(exc, ContractError)
+                else [f"输出结构不符合契约：{exc.errors()[:5]}"]
+            )
+        if not issues:
+            return parsed
+        last_issues = issues
+    raise OrchestratorError(
+        f"阶段 {stage} 输出未通过校验（已重试一次）：{'；'.join(last_issues)}"
+    )
+
+
+def _merge_usage(
+    current: dict | None, stage: str, usage: dict[str, int]
+) -> dict[str, Any]:
+    stored = dict(current or {})
+    stages = dict(stored.get("stages") or {})
+    stages[stage] = usage
+    stored["stages"] = stages
+    stored["total_tokens"] = sum(
+        int(u.get("total_tokens", 0) or 0) for u in stages.values()
+    )
+    return stored
+
+
+def _persist_steps(db: Session, task: AiAnalysisTask, steps) -> None:
+    for step in steps:
+        db.add(
+            AiAgentStep(
+                task_id=task.id,
+                stage=step.stage,
+                turn=step.turn,
+                thought=step.thought,
+                action=step.action,
+                observation=step.observation,
+            )
+        )
+    db.commit()
+
+
+# ---------------------------------------------------------------- 落库
+
+
+def _persist(
+    db: Session,
+    task: AiAnalysisTask,
+    case: AnalysisCase,
+    corpus: RuleCorpus,
+    refs: dict[int, dict],
+    supported_pairs: list[tuple[str, str]],
+    state_out: StateOutput,
+    decision_out: DecisionOutput,
+    knowledge_out: KnowledgeOutput,
+    score: ScoreResult,
+) -> None:
+    """全部校验通过后统一落库：四张结果表 + 版本/解释/引用 + 任务收尾。
+
+    AI 行复用既有结果表（source='ai' + ai_task_id），仅刷新 algorithm 侧、
+    doctor_final_* 分存不覆盖；规则执行留痕不适用（execution_id=None）。
+    """
+    referenced_codes = {
+        ref for item in state_out.systems for ref in item.rule_refs
+    } | {ref for r in decision_out.risks for ref in r.rule_refs}
+    citations_used = {
+        ref for e in knowledge_out.explanations for ref in e.citation_ids
+    }
+    is_demo = bool(
+        task.is_demo
+        or any(refs[r].get("is_demo") for r in citations_used)
+        or bool(referenced_codes & corpus.demo_rule_codes)
+    )
+    task.is_demo = is_demo
+
+    # ---- State 八系统
+    existing_state = {
+        row.system: row
+        for row in db.scalars(
+            select(SystemStateResult).where(SystemStateResult.case_id == case.id)
+        ).all()
+    }
+    for item in state_out.systems:
+        row = existing_state.get(item.system)
+        if row is None:
+            row = SystemStateResult(
+                case_id=case.id, system=item.system, hit_rule_codes=[]
+            )
+            db.add(row)
+        row.algorithm_state = item.state
+        row.unassessed_reason = item.unassessed_reason
+        row.hit_rule_codes = list(item.rule_refs)
+        row.execution_id = None
+        row.source = SOURCE_AI
+        row.ai_task_id = task.id
+        row.is_demo = is_demo
+
+    # ---- Risk 白名单逐类（引用为规则引擎期产物，AI 路径不产出，清除防陈旧）
+    def_rows = {
+        d.code: d
+        for d in db.scalars(
+            select(RiskDefinition).where(
+                RiskDefinition.code.in_(
+                    [r.risk_code for r in decision_out.risks]
+                )
+            )
+        ).all()
+    }
+    existing_risk = {
+        row.definition_id: row
+        for row in db.scalars(
+            select(RiskResult).where(RiskResult.case_id == case.id)
+        ).all()
+    }
+    for item in decision_out.risks:
+        def_row = def_rows.get(item.risk_code)
+        if def_row is None:  # 墙已保证 ⊆ 白名单；防御性兜底不落野类别
+            continue
+        row = existing_risk.get(def_row.id)
+        if row is None:
+            row = RiskResult(
+                case_id=case.id, definition_id=def_row.id, hit_rule_codes=[]
+            )
+            db.add(row)
+        row.status = item.status
+        row.level = item.level
+        row.reject_reason = None
+        row.explanation = item.explanation
+        row.hit_rule_codes = list(item.rule_refs)
+        row.execution_id = None
+        row.source = SOURCE_AI
+        row.ai_task_id = task.id
+        row.is_demo = is_demo
+        db.flush()
+        db.execute(
+            delete(RiskCitation).where(RiskCitation.risk_result_id == row.id)
+        )
+
+    # ---- Intervention 五类（条目映射为引擎快照形状，GET/报告零改动）
+    existing_iv = {
+        row.category: row
+        for row in db.scalars(
+            select(InterventionResult).where(InterventionResult.case_id == case.id)
+        ).all()
+    }
+    for cat in decision_out.interventions:
+        row = existing_iv.get(cat.category)
+        if row is None:
+            row = InterventionResult(
+                case_id=case.id, category=cat.category, items=[]
+            )
+            db.add(row)
+        row.status = cat.status
+        row.empty_reason = cat.empty_reason
+        row.items = [
+            {
+                "definition_code": f"AI-{cat.category}",
+                "name": item.title,
+                "category": cat.category,
+                "description": item.content,
+                "priority_label": item.priority,
+                "require_review": False,
+                "rule_code": "",
+                "rule_name": "AI 分析结论（非规则命中）",
+                "rule_version": "",
+                "matched_condition": {},
+                "matched_condition_text": "AI full_analysis 结论",
+                "contraindication": None,
+                "contraindication_text": None,
+                "reason": item.reason,
+            }
+            for item in cat.items
+        ]
+        row.execution_id = None
+        row.source = SOURCE_AI
+        row.ai_task_id = task.id
+        row.is_demo = is_demo
+    # 规则引擎期产物：复查建议为旧链路快照，AI 路径不产出，整案例清除防陈旧
+    db.execute(
+        delete(ReviewRecommendation).where(ReviewRecommendation.case_id == case.id)
+    )
+
+    # ---- Knowledge 24 条（LLM 支持项 + 服务端固定 insufficient 补齐）
+    version = AiAnalysisVersion(
+        task_id=task.id,
+        layer=LAYER_GENERATED,
+        customer_draft=_customer_draft(state_out, decision_out, score, is_demo),
+        doctor_status=DOCTOR_STATUS_PENDING,
+        is_demo=is_demo,
+    )
+    db.add(version)
+    db.flush()
+
+    doc_versions: set[str] = set()
+    llm_items = {
+        (e.system, e.dimension): e for e in knowledge_out.explanations
+    }
+    for system in SYSTEMS:
+        for dimension in DIMENSIONS:
+            item = llm_items.get((system, dimension))
+            if item is not None:
+                content = item.content
+                evidence_status = item.evidence_status
+                citations = [refs[r] for r in item.citation_ids if r in refs]
+            else:
+                content = runner_mod.INSUFFICIENT_COPY.format(
+                    system_name=SYSTEM_LABELS.get(system, system)
+                )
+                evidence_status = "insufficient"
+                citations = []
+            row = AiExplanation(
+                version_id=version.id,
+                system=system,
+                dimension=dimension,
+                content=content,
+                evidence_status=evidence_status,
+                is_demo=is_demo,
+            )
+            db.add(row)
+            db.flush()
+            for snap in citations:
+                doc_versions.add(str(snap["version"]))
+                db.add(KnowledgeCitation(explanation_id=row.id, **snap))
+
+    # ---- 任务收尾
+    task.raw_state = state_out.model_dump()
+    task.raw_decision = decision_out.model_dump()
+    task.raw_knowledge = knowledge_out.model_dump()
+    task.score = score.score
+    task.score_formula_version = score.formula_version
+    task.knowledge_version = (
+        ",".join(sorted(doc_versions)) if doc_versions else "none"
+    )
+    task.stage = STAGE_DONE
+    task.status = STATUS_SUCCEEDED
+    task.finished_at = datetime.now(UTC)
+    task.error = None
+    db.commit()
+
+
+def _customer_draft(
+    state_out: StateOutput,
+    decision_out: DecisionOutput,
+    score: ScoreResult,
+    is_demo: bool,
+) -> str:
+    """话术草稿：确定性模板组装（评分/关注系统/医生审核提示）。"""
+    attention = [
+        SYSTEM_LABELS.get(i.system, i.system)
+        for i in state_out.systems
+        if i.state in ("risk", "imbalance")
+    ]
+    assessed = [
+        r.risk_code
+        for r in decision_out.risks
+        if r.status == STATUS_ASSESSED and r.level in ("high", "moderate")
+    ]
+    demo_note = (
+        "（演示：本分析由 AI 演示链路产生，不构成医学依据。）" if is_demo else ""
+    )
+    return (
+        "【AI 生成话术草稿 · 仅供医生审核，未经发布门禁不得提供给客户】\n"
+        f"您好，本次健康数据分析已完成：健康评分 {score.score} 分"
+        f"（{score.grade}，演示公式 v1）。"
+        + (f"建议重点关注：{'、'.join(attention)}相关系统。" if attention else "")
+        + (
+            f"风险类别中 {'、'.join(assessed)} 建议由医生当面解读。"
+            if assessed
+            else ""
+        )
+        + "本内容须经医生审核并经正式发布流程后方可使用。"
+        + demo_note
+    )

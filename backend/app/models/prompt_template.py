@@ -22,8 +22,26 @@ STATUS_RETIRED = "retired"
 # 模板 key：system=纯文本系统提示词；user=用户消息模板（须含占位符）
 KEY_SYSTEM = "ai_explanation_system"
 KEY_USER = "ai_explanation_user"
+# 三引擎 AI 分析三段模板（AI-triple-engine）：system/user 成对，沿同一机制
+FULL_STATE_SYSTEM_KEY = "full_analysis_state_system"
+FULL_STATE_USER_KEY = "full_analysis_state_user"
+FULL_DECISION_SYSTEM_KEY = "full_analysis_decision_system"
+FULL_DECISION_USER_KEY = "full_analysis_decision_user"
+FULL_KNOWLEDGE_SYSTEM_KEY = "full_analysis_knowledge_system"
+FULL_KNOWLEDGE_USER_KEY = "full_analysis_knowledge_user"
+FULL_ANALYSIS_KEYS = (
+    FULL_STATE_SYSTEM_KEY,
+    FULL_STATE_USER_KEY,
+    FULL_DECISION_SYSTEM_KEY,
+    FULL_DECISION_USER_KEY,
+    FULL_KNOWLEDGE_SYSTEM_KEY,
+    FULL_KNOWLEDGE_USER_KEY,
+)
+# system 类 key（纯提示词，不要求占位符）；user 类 key 必须含 PLACEHOLDER
+SYSTEM_KEYS = (KEY_SYSTEM, FULL_STATE_SYSTEM_KEY, FULL_DECISION_SYSTEM_KEY,
+               FULL_KNOWLEDGE_SYSTEM_KEY)
 PLACEHOLDER = "{{context_json}}"
-KEYS = (KEY_SYSTEM, KEY_USER)
+KEYS = (KEY_SYSTEM, KEY_USER, *FULL_ANALYSIS_KEYS)
 
 
 class PromptTemplate(Base):

@@ -73,7 +73,10 @@ def test_prompt_templates_seeded_from_code(client):
             )
         ).all()
     by_key = {r.key: r for r in rows}
-    assert set(by_key) == {KEY_SYSTEM, KEY_USER}
+    # 0011 两 key + 0012 三段六 key（AI-triple-engine）
+    from app.models.prompt_template import FULL_ANALYSIS_KEYS
+
+    assert set(by_key) == {KEY_SYSTEM, KEY_USER, *FULL_ANALYSIS_KEYS}
     for row in by_key.values():
         assert row.status == STATUS_ACTIVE
         assert row.is_demo is True
@@ -107,7 +110,9 @@ def test_list_prompts(client, admin_token):
     resp = client.get("/api/v1/admin/prompts", headers=auth_header(admin_token))
     assert resp.status_code == 200, resp.text
     items = {p["key"]: p for p in resp.json()}
-    assert set(items) == {KEY_SYSTEM, KEY_USER}
+    from app.models.prompt_template import FULL_ANALYSIS_KEYS
+
+    assert set(items) == {KEY_SYSTEM, KEY_USER, *FULL_ANALYSIS_KEYS}
     assert items[KEY_SYSTEM]["active_version"] == 1
     assert items[KEY_SYSTEM]["is_demo"] is True
 
@@ -338,9 +343,10 @@ def test_deepseek_defaults_without_injection(client, monkeypatch):
 
 
 def test_ai_task_records_prompt_versions(client, alice_token, alice_id):
+    """full_analysis 任务记录三段六 key 的执行时点模板版本（追溯）。"""
     _, case_id = _prepared_case(client, alice_token, name="Prompt版本追溯客户")
     resp = client.post(
-        f"/api/v1/cases/{case_id}/ai-analysis/start",
+        f"/api/v1/cases/{case_id}/ai-analysis",
         headers=auth_header(alice_token),
     )
     assert resp.status_code == 200, resp.text
@@ -352,7 +358,11 @@ def test_ai_task_records_prompt_versions(client, alice_token, alice_id):
             .limit(1)
         ).first()
     assert task is not None
-    assert task.prompt_versions == {"system": 2, "user": 1}  # v2 已在前面用例激活
+    assert task.analysis_type == "full_analysis"
+    from app.models.prompt_template import FULL_ANALYSIS_KEYS
+
+    # 迁移种子三段六 key v1 active → 执行时点版本全记录
+    assert task.prompt_versions == {k: 1 for k in FULL_ANALYSIS_KEYS}
 
 
 # ---------------------------------------------------------------- 试运行（不落任务表）
@@ -360,6 +370,15 @@ def test_ai_task_records_prompt_versions(client, alice_token, alice_id):
 
 def test_prompt_dry_run_does_not_persist_task(client, admin_token, alice_token):
     _, case_id = _prepared_case(client, alice_token, name="试运行客户")
+    # G6 解释链路试运行：dry-run 上下文需规则引擎 State 结果（引擎保留，服务层直调铺数）
+    from app.models.analysis_case import AnalysisCase
+    from app.services import state_service
+
+    with SessionLocal() as db:
+        case = db.get(AnalysisCase, case_id)
+        state_service.calculate_case_state(
+            db, type("U", (), {"id": case.created_by})(), case
+        )
     with SessionLocal() as db:
         before = len(
             db.scalars(

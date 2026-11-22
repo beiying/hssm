@@ -34,28 +34,42 @@ REJECT_STATUSES = (
     STATUS_NEED_DOCTOR_REVIEW,
 )
 
-# 演示等级值域（D06 转正时替换）
-LEVEL_ELEVATED = "elevated"
+# 等级值域（AI-triple-engine 2026-11-22 两级扩四级）：三级新增档 + 既有档；
+# elevated 为存量规则/夹具的输入别名（归一为 high，DB 历史行由迁移 0012 映射）
+LEVEL_HIGH = "high"
+LEVEL_MODERATE = "moderate"
+LEVEL_LOW = "low"
 LEVEL_NO_ELEVATION = "no_elevation"
-RISK_LEVELS = (LEVEL_ELEVATED, LEVEL_NO_ELEVATION)
+RISK_LEVELS = (LEVEL_HIGH, LEVEL_MODERATE, LEVEL_LOW, LEVEL_NO_ELEVATION)
+LEVEL_ELEVATED = "elevated"  # noqa: 旧行动值别名（仅输入侧，输出恒归一）
+_ACTION_ALIASES = {LEVEL_ELEVATED: LEVEL_HIGH}
 
-# 规则动作：等级两种 + 规则驱动拒答两种；
+# 规则动作：等级四档 + 规则驱动拒答两种（+ 旧别名输入）；
 # evidence_insufficient / unable_to_determine 由引擎按数据与规则在场情况产生
 RULE_ACTIONS = (
+    *RISK_LEVELS,
     LEVEL_ELEVATED,
-    LEVEL_NO_ELEVATION,
     STATUS_NEED_FURTHER_EXAMINATION,
     STATUS_NEED_DOCTOR_REVIEW,
 )
+
+
+def _normalize_action(action: str) -> str:
+    """旧别名归一（elevated → high）；快照与聚合一律使用归一后动作。"""
+    return _ACTION_ALIASES.get(action, action)
+
 
 # 拒答原因：no_input=类别无可用指标；no_rule=类别无生效规则；no_rule_hit=有输入无命中
 REASON_NO_INPUT = "no_input"
 REASON_NO_RULE = "no_rule"
 REASON_NO_RULE_HIT = "no_rule_hit"
 
-# 类别级聚合优先级（survivors 存在多指标时）：升高 > 需进一步检查 > 需医生复核 > 未升高
+# 类别级聚合优先级（survivors 存在多指标时，演示口径严重度排序）：
+# high > moderate > low > 需进一步检查 > 需医生复核 > 未升高
 _AGGREGATION_ORDER = (
-    LEVEL_ELEVATED,
+    LEVEL_HIGH,
+    LEVEL_MODERATE,
+    LEVEL_LOW,
     STATUS_NEED_FURTHER_EXAMINATION,
     STATUS_NEED_DOCTOR_REVIEW,
     LEVEL_NO_ELEVATION,
@@ -124,7 +138,7 @@ def _snapshot(rule: RiskRule, value: float, unit: str) -> dict[str, Any]:
         "name": rule.name,
         "version": rule.version,
         "condition_text": _condition_text(rule, unit),
-        "action": rule.action,
+        "action": _normalize_action(rule.action),
         "priority": rule.priority,
         "exclusive_group": rule.exclusive_group,
         "value": value,

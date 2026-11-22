@@ -9,7 +9,6 @@ from app.models.user import User
 from app.schemas.state import (
     CaseStateOut,
     DoctorFinalIn,
-    StateCalculateOut,
     SystemStateOut,
 )
 from app.services import state_service
@@ -26,34 +25,24 @@ def _get_case_for_user(db: Session, user: User, case_id: int) -> AnalysisCase:
     return case
 
 
-@router.post("/calculate", response_model=StateCalculateOut)
-def calculate_state(
+@router.post("/calculate")
+def calculate_state_retired(
     case_id: int,
-    request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
-) -> StateCalculateOut:
-    """执行 State 计算（结构化结论仅由规则引擎产生，LLM 不参与）。
-
-    每次计算生成新 execution（历史全保留），结果刷新 algorithm 侧、
-    不触碰医生最终结论；演示规则 is_demo 全链路标注。
-    """
-    case = _get_case_for_user(db, current_user, case_id)
-    result = state_service.calculate_case_state(db, current_user, case)
-    audit.record(
-        db,
-        event_type=audit.EVENT_STATE_CALCULATED,
-        user_id=current_user.id,
-        entity_type="analysis_case",
-        entity_id=case.id,
-        meta={
-            "execution_id": result.execution.id,
-            "rule_set_version": result.execution.rule_set_version,
-            "summary": result.summary,
+):
+    """分步 State 计算已退役：三引擎 AI 分析为唯一分析入口（引擎保留供
+    admin 试算，规则码经 AI 引用转参考语料）。"""
+    _get_case_for_user(db, current_user, case_id)  # 归属校验先行（404 隔离语义不变）
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail={
+            "code": "gone",
+            "message": "分步计算端点已退役：请使用一次 AI 分析"
+            "（POST /api/v1/cases/{case_id}/ai-analysis）完成 State/风险/"
+            "干预全部分析",
         },
-        request=request,
     )
-    return result
 
 
 @router.get("", response_model=CaseStateOut)

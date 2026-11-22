@@ -33,19 +33,26 @@
 
 ## 完成定义
 
-[ ] 读过现有源码且避免重复代码（编排层复用 service.run_task 模式）
-[ ] API/数据模型实际可用（含 410 退役）
-[ ] 迁移 0012 测试库通过（升级+回滚）
-[ ] pytest 全量真实运行（新增：护栏/契约/评分/注入/端到端；改写：旧 calculate 集成测试）并记录结果
-[ ] dev 库真实 DeepSeek 端到端一次（任务成功、四表落库、报告链路走通、演示标注正确）
-[ ] 安全和医学边界复核（校验墙四层/工具只读/is_demo OR/外发清单与 D11 登记一致）
-[ ] `docs/workflow/current-status.md` 已更新
-[ ] 本轮停止，卡 2（AI-analysis-page）不自动开工
+[x] 读过现有源码且避免重复代码（编排层复用 service.run_task 模式）
+[x] API/数据模型实际可用（含 410 退役）
+[x] 迁移 0012 测试库通过（升级+回滚）
+[x] pytest 全量真实运行（新增：护栏/契约/评分/注入/端到端；改写：旧 calculate 集成测试）并记录结果
+[x] dev 库真实 DeepSeek 端到端一次（任务成功、四表落库、报告链路走通、演示标注正确）
+[x] 安全和医学边界复核（校验墙四层/工具只读/is_demo OR/外发清单与 D11 登记一致）
+[x] `docs/workflow/current-status.md` 已更新
+[x] 本轮停止，卡 2（AI-analysis-page）不自动开工
 
 ## 验证结果
 
-- 实际命令：（待执行填写）
-- 真实输出摘要：（待执行填写）
-- 未运行项与原因：
-- 修改文件／API／数据表：
-- 新阻塞、下一建议：
+- 实际命令：
+  - `DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib uv run pytest -q`（全量）
+  - `uv run alembic upgrade head`（dev 库 0011→0012）
+  - dev 端到端：redis-server + `uv run dramatiq app.workers` + `uv run uvicorn app.main:app`（API 带 DYLD 变量，PDF 渲染所需）→ 登录 e2e_doctor → 上传合成 xlsx（rapidocr/excel-direct 5 行）→ 逐行确认 → confirm calculable → `POST /api/v1/cases/13/ai-analysis` → 轮询 → 报告 generate/publish/h5-link → 公开 H5/PDF curl
+- 真实输出摘要：
+  - **pytest 全量 461/461 全绿（18:01 真实运行）**；新增 61 项（契约对抗 24 / 评分 8 / 语料 5 / 迁移升降级 2 / 端到端与旧页联动 7 / 护栏与注入 8 / 端点退役 2 / 门禁新判据 3 + 若干断言随改写吸收）；改写 9 个旧测试文件（state/risk/intervention/ai_analysis/report_sections/report_publishing/admin_console/admin_rules 拼写/indicator_marks/夹具），旧 calculate 语义类测试改服务层直调或并入新端点
+  - 迁移 0012：测试库升降级全链路过（独立 schema 真实跑 alembic）；dev 库升级核验：risk_results 5 行 elevated→high、doctor_final_level 零残留、干预条件 match_level 零残留、六 key v1 active 种子、7 条存量任务回填 explanation
+  - **dev 真实 DeepSeek 端到端（案例 13，任务 8）**：三段全过 succeeded/stage=done/**score 71（demo-v1）**/model=deepseek-chat/**is_demo=True（OR 链：演示规则+演示知识）**/token 138,911（预算内）/输入快照 5 指标/三段 raw 齐备；轨迹 44 轮（state 15/decision 6/knowledge 23，真实多轮工具调用）；四表落库 source='ai'（八系统行×8、风险三类 **DLP low/GLU no_elevation/HUA moderate 真实四级**、干预五类 clinical 2+lifestyle 4+nutrition 2 条目+物理修复/精准抗衰空态）；解释 24/24 supported + 50 条接地引用；禁词零命中；报告门禁两项全过 → 草稿 v1 → 发布（审核意见必填）→ H5 公开 200（is_demo True）→ PDF 200（%PDF-1.7 / 446KB 中文）；旧系统总览页自动显示 AI 结论（截图晋升 `docs/design/exports/triple-engine-e2e-state-overview.png`，API 日志实证 GET /cases/13/state 200）
+  - dev 端到端排障两处（如实登记）：①Pydantic AI 匿名输出工具下 DeepSeek 以文本收尾致结构校验失败 → 改命名 ToolOutput（submit_state/decision/knowledge，恰好落实分段提交语义）+ 框架内 retries=1 结构纠正；②token 预算默认 150k 对全量语料三段实测 150k~300k 标定过紧 → 调 400k（护栏防失控口径，.env 可调）
+- 未运行项与原因：PydanticAI 路径的单元级 mock 测试未做（在线依赖真实 API，以 dev 端到端覆盖；护栏/契约测试经脚本 runner 同一编排层覆盖）；queue 模式在公网 ECS 的验证待下次发版
+- 修改文件／API／数据表：后端新增 `app/ai/{contracts,scoring,corpus,runner,pydantic_agent,orchestrator,prompts}.py` + `tests/{test_ai_contracts,test_ai_scoring,test_ai_corpus,test_ai_full_analysis,test_ai_guardrails,test_endpoint_retirement,test_report_gate_full_analysis,test_migration_0012,full_analysis_utils}.py`；改 `app/ai/{service,deepseek_provider}.py`、三规则 API（410 退役）、`ai_analysis.py`（新 POST + /start 410）、`report_service.py`（门禁两项）、三个 GET 服务（calculated 判据 + source 字段）、`prompt_service.py`（六 key 加载）、`risk_engine.py`（四级词表+别名归一）、`risk_templates.py`、`schemas/{risk,ai,state,intervention}.py`、`config.py`、`pyproject.toml`（+pydantic-ai 2.71.0）、迁移 `0012_ai_triple_engine.py`、模型四文件、干预夹具 REVIEW/ENTRIES 词表归一。API：新 `POST /cases/{id}/ai-analysis`；退役 410 ×4（三 calculate + /ai-analysis/start）；GET 全部零改动（brief/schema 增量字段）。数据表：ai_analysis_tasks +9 列、新表 ai_agent_steps、三结果表 +source/+ai_task_id、system_state_results +is_demo、prompt_templates 种子 6 key
+- 新阻塞、下一建议：无新阻塞。遗留三件待用户裁决/后续卡：①AdminRulesView 的 RISK_ACTIONS 下拉与旧风险页标签映射仍为旧两级词表（本轮按「admin console 不动/前端零改动」未触碰；admin 建新规则可用 JSON 模式输四级值，引擎已兼容；建议随卡 2 或 admin 微调卡做 3 行数据同步）②公网 ECS 待发版（迁移 0012 + pydantic-ai 依赖镜像重建 + worker 重启）③卡 2 AI-analysis-page 按需另起

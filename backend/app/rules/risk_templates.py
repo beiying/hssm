@@ -8,6 +8,10 @@
 from app.rules.engine import SYSTEM_LABELS
 from app.rules.risk_engine import (
     LEVEL_ELEVATED,
+    LEVEL_HIGH,
+    LEVEL_LOW,
+    LEVEL_MODERATE,
+    LEVEL_NO_ELEVATION,
     RiskDefinition,
     RiskEvaluation,
     STATUS_ASSESSED,
@@ -17,9 +21,13 @@ from app.rules.risk_engine import (
     STATUS_UNABLE_TO_DETERMINE,
 )
 
+# 四级等级标签（AI-triple-engine；elevated 输入别名防御性保留）
 LEVEL_LABELS = {
+    LEVEL_HIGH: "升高",
+    LEVEL_MODERATE: "中度升高",
+    LEVEL_LOW: "轻度升高",
+    LEVEL_NO_ELEVATION: "未升高",
     LEVEL_ELEVATED: "升高",
-    "no_elevation": "未升高",
 }
 
 # 四态拒答固定文案（每态一段，含演示与医生标注；无等级、无编造）

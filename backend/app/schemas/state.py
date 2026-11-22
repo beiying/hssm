@@ -49,6 +49,8 @@ class SystemStateOut(BaseModel):
     system_name: str
     algorithm_state: str | None
     unassessed_reason: str | None
+    # 结论来源（AI-triple-engine）：rule=规则引擎历史 / ai=full_analysis；无行=None
+    source: str | None = None
     hit_rule_codes: list[str]
     inputs: list[dict[str, Any]]
     matched: list[dict[str, Any]]

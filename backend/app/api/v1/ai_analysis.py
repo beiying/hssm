@@ -34,30 +34,52 @@ def _get_task_for_user(db: Session, user: User, task_id: int):
     return task
 
 
-@router.post("/cases/{case_id}/ai-analysis/start", response_model=CaseAiAnalysisOut)
-def start_analysis(
+@router.post("/cases/{case_id}/ai-analysis", response_model=CaseAiAnalysisOut)
+def start_full_analysis(
     case_id: int,
     request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> CaseAiAnalysisOut:
-    """启动 AI 异步分析（门禁：无 State 结果 409；进行中任务 409）。
+    """启动一次三引擎 AI 分析（AI-triple-engine 唯一分析入口）。
 
-    LLM 只做检索后的解释与表达，不产生结构化医学结论；重新分析对已完成
-    案例再次 start，历史任务与版本全保留。
+    一次任务三段顺序调用（State→Decision→Knowledge），AI 结论直接落库为
+    有效结论（医生在报告审核环节覆盖，doctor_final_* 分存不动）；门禁：
+    指标校验完成 409 / 进行中任务 409。D13 登记路径：凭证齐前全链路演示态。
     """
     case = _get_case_for_user(db, current_user, case_id)
-    task = ai_service.start_analysis(db, current_user, case)
+    task = ai_service.start_full_analysis(db, current_user, case)
     audit.record(
         db,
         event_type=audit.EVENT_AI_ANALYSIS_STARTED,
         user_id=current_user.id,
         entity_type="analysis_case",
         entity_id=case.id,
-        meta={"task_id": task.id, "model_version": task.model_version},
+        meta={
+            "task_id": task.id,
+            "model_version": task.model_version,
+            "analysis_type": task.analysis_type,
+        },
         request=request,
     )
     return get_case_analysis(db, case)
+
+
+@router.post("/cases/{case_id}/ai-analysis/start")
+def start_analysis_retired(
+    case_id: int,
+    current_user: User = Depends(get_current_user),  # noqa: ARG001  鉴权语义保留
+    db: Session = Depends(get_db),  # noqa: ARG001
+):
+    """旧 G6 解释任务入口已退役：由一次 AI 分析（POST /ai-analysis）取代。"""
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail={
+            "code": "gone",
+            "message": "该端点已退役：三引擎 AI 分析上线后，请使用 "
+            "POST /api/v1/cases/{case_id}/ai-analysis 一次完成全部分析",
+        },
+    )
 
 
 @router.get("/cases/{case_id}/ai-analysis", response_model=CaseAiAnalysisOut)

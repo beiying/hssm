@@ -3,7 +3,6 @@ import sqlalchemy as sa
 
 from app.db.base import SessionLocal
 from app.models.audit_log import AuditLog
-from app.models.state_rule_execution import StateRuleExecution
 from tests.conftest import auth_header
 from tests.test_customers import _create_customer
 
@@ -59,9 +58,10 @@ def _make_calculable(client, token, case_id) -> int:
     return task_id
 
 
-def _calculate(client, token, case_id) -> dict:
+def _run_full(client, token, case_id) -> dict:
+    """一次 full_analysis（AI-triple-engine 唯一分析入口，inline 同步完成）。"""
     resp = client.post(
-        f"/api/v1/cases/{case_id}/state/calculate", headers=auth_header(token)
+        f"/api/v1/cases/{case_id}/ai-analysis", headers=auth_header(token)
     )
     assert resp.status_code == 200, resp.text
     return resp.json()
@@ -95,17 +95,22 @@ def _system(body: dict, system: str) -> dict:
 # ---------------------------------------------------------------- 门禁与空态
 
 
-def test_calculate_rejected_without_any_task(client, alice_token):
-    _, case_id = _setup_case(client, alice_token, name="无报告客户")
+def test_calculate_endpoint_retired(client, alice_token):
+    """分步 State 计算已退役：410 + 引导新入口（引擎保留供 admin 试算）。"""
+    _, case_id = _setup_case(client, alice_token, name="退役客户")
+    _make_calculable(client, alice_token, case_id)
     resp = client.post(
         f"/api/v1/cases/{case_id}/state/calculate", headers=auth_header(alice_token)
     )
-    assert resp.status_code == 409, resp.text
-    assert "校验" in resp.json()["message"]
+    assert resp.status_code == 410, resp.text
+    assert resp.json()["code"] == "gone"
+    assert "AI 分析" in resp.json()["message"]
 
 
-def test_calculate_rejected_when_confirmed_but_not_calculable(client, alice_token):
-    """全部映射被解除 → confirmed 非 calculable → 拒绝计算（数据不足不产生结论）。"""
+def test_full_analysis_rejected_when_confirmed_but_not_calculable(
+    client, alice_token
+):
+    """全部映射被解除 → confirmed 非 calculable → AI 分析 409（数据不足不产生结论）。"""
     _, case_id = _setup_case(client, alice_token, name="无映射客户")
     task_id = _upload(client, alice_token, case_id)
     detail = client.get(
@@ -124,10 +129,10 @@ def test_calculate_rejected_when_confirmed_but_not_calculable(client, alice_toke
     assert resp.json()["task"]["status"] == "confirmed"
 
     resp = client.post(
-        f"/api/v1/cases/{case_id}/state/calculate", headers=auth_header(alice_token)
+        f"/api/v1/cases/{case_id}/ai-analysis", headers=auth_header(alice_token)
     )
     assert resp.status_code == 409, resp.text
-    assert "校验" in resp.json()["message"] or "映射" in resp.json()["message"]
+    assert "校验" in resp.json()["message"]
 
 
 def test_get_state_before_calculation_returns_explicit_empty(client, alice_token):
@@ -144,65 +149,43 @@ def test_get_state_before_calculation_returns_explicit_empty(client, alice_token
 # ---------------------------------------------------------------- 正常路径
 
 
-def test_calculate_full_flow_with_trace(client, alice_token):
+def test_full_analysis_state_flow(client, alice_token):
+    """full_analysis 后 GET state：AI 行（source='ai'）、演示标注、空态原因。"""
     _, case_id = _setup_case(client, alice_token)
     _make_calculable(client, alice_token, case_id)
-    body = _calculate(client, alice_token, case_id)
+    _run_full(client, alice_token, case_id)
 
-    # 演示标注全链路可见
-    assert body["execution"]["is_demo"] is True
-    assert body["execution"]["rule_set_version"] == "demo-state-1"
-    assert body["summary"] == {
-        "assessed": 2, "unassessed": 6, "by_state": {"subhealth": 2},
-    }
-
+    body = _get_state(client, alice_token, case_id)
+    assert body["calculated"] is True
+    assert body["is_demo"] is True
     systems = {s["system"]: s for s in body["systems"]}
     assert set(systems) == _SYSTEMS
+    assert all(s["source"] == "ai" for s in body["systems"])
 
-    # Mock 样本：TC 5.2 命中血管、UA 480 命中代谢（演示规则，阈值非医学依据）
-    vascular = systems["vascular"]
-    assert vascular["algorithm_state"] == "subhealth"
-    assert vascular["hit_rule_codes"] == ["VASC-TC-ELEV"]
-    met = systems["metabolic"]
-    assert met["algorithm_state"] == "subhealth"
-    assert met["hit_rule_codes"] == ["MET-UA-ELEV"]
+    # Mock 样本确定性：TC 5.2 在范围内 → 血管 stable；UA 480 超范围 → 代谢 subhealth
+    assert systems["vascular"]["algorithm_state"] == "stable"
+    assert systems["metabolic"]["algorithm_state"] == "subhealth"
+    assert systems["metabolic"]["hit_rule_codes"]  # 引用规则码（闭集内）
+    assert systems["vascular"]["hit_rule_codes"] == []
 
-    # 追溯链：输入值（含来源行/任务）→ 标准化值 → 命中规则 → 规则版本
-    tc_input = next(i for i in vascular["inputs"] if i["code"] == "TC")
-    assert tc_input["value"] == 5.2 and tc_input["unit"] == "mmol/L"
-    assert tc_input["source"]["row_id"] > 0 and tc_input["source"]["task_id"] > 0
-    hit = next(m for m in vascular["matched"] if m["code"] == "VASC-TC-ELEV")
-    assert hit["version"] == "demo-state-1"
-    assert hit["condition_text"] == "TC >= 5.18 mmol/L"
-    assert hit["value"] == 5.2
-
-    # 同码多观测值（空腹血糖 + 血葡萄糖换算）都在输入快照
-    fpg_inputs = [i for i in systems["metabolic"]["inputs"] if i["code"] == "FPG"]
-    assert len(fpg_inputs) == 2
-
-    # 无数据系统 → 未评估（≠稳态），且给出原因
+    # 无数据系统 → 未评估（≠稳态），且给出原因（拒答红线）
     for sys_key in ("liver", "immune", "endocrine", "gut", "nerve", "musculoskeletal"):
         assert systems[sys_key]["algorithm_state"] is None, sys_key
         assert systems[sys_key]["unassessed_reason"] == "no_input", sys_key
+        assert systems[sys_key]["hit_rule_codes"] == []
 
     # 医生结论初始为空，与算法结论字段分存
     assert all(s["doctor_final_state"] is None for s in body["systems"])
-
-    # GET 与计算结果一致且刷新后仍在（持久化）
-    got = _get_state(client, alice_token, case_id)
-    assert got["calculated"] is True
-    assert got["latest_execution"]["id"] == body["execution"]["id"]
-    assert _system(got, "vascular")["algorithm_state"] == "subhealth"
-    assert _system(got, "gut")["unassessed_reason"] == "no_input"
-    assert _audit_exists("state_calculated", case_id)
+    # AI 路径无规则执行留痕（execution_id=None，execution 语义归旧链路/admin 试算）
+    assert body["latest_execution"] is None
 
 
-def test_recalculate_keeps_history_and_preserves_doctor_final(client, alice_token):
-    _, case_id = _setup_case(client, alice_token, name="重算客户")
+def test_reanalysis_preserves_doctor_final(client, alice_token):
+    """再次 AI 分析仅刷新 algorithm 侧；医生结论字段原样保留（医生流沿用）。"""
+    _, case_id = _setup_case(client, alice_token, name="重析客户")
     _make_calculable(client, alice_token, case_id)
-    first = _calculate(client, alice_token, case_id)
+    _run_full(client, alice_token, case_id)
 
-    # 医生最终结论（先于重算写入）
     resp = client.put(
         f"/api/v1/cases/{case_id}/state/vascular/doctor-final",
         json={"state": "risk", "reason": "综合既往史下调（演示流程）"},
@@ -210,20 +193,9 @@ def test_recalculate_keeps_history_and_preserves_doctor_final(client, alice_toke
     )
     assert resp.status_code == 200, resp.text
 
-    second = _calculate(client, alice_token, case_id)
-    assert second["execution"]["id"] != first["execution"]["id"]
-
-    with SessionLocal() as db:
-        executions = db.scalars(
-            sa.select(StateRuleExecution).where(
-                StateRuleExecution.case_id == case_id
-            )
-        ).all()
-    assert len(executions) == 2  # 历史 execution 全保留（版本追溯）
-
-    # 重算仅覆盖 algorithm 侧；医生结论字段原样保留
-    vascular = _system(second, "vascular")
-    assert vascular["algorithm_state"] == "subhealth"
+    _run_full(client, alice_token, case_id)
+    vascular = _system(_get_state(client, alice_token, case_id), "vascular")
+    assert vascular["algorithm_state"] == "stable"
     assert vascular["doctor_final_state"] == "risk"
     assert vascular["doctor_final_reason"] == "综合既往史下调（演示流程）"
     assert vascular["doctor_final_by"] is not None
@@ -236,7 +208,7 @@ def test_recalculate_keeps_history_and_preserves_doctor_final(client, alice_toke
 def test_doctor_final_keeps_algorithm_result(client, alice_token, alice_id):
     _, case_id = _setup_case(client, alice_token, name="医生结论客户")
     _make_calculable(client, alice_token, case_id)
-    _calculate(client, alice_token, case_id)
+    _run_full(client, alice_token, case_id)
 
     resp = client.put(
         f"/api/v1/cases/{case_id}/state/metabolic/doctor-final",
@@ -261,7 +233,7 @@ def test_doctor_final_keeps_algorithm_result(client, alice_token, alice_id):
 def test_doctor_final_validation_errors(client, alice_token):
     _, case_id = _setup_case(client, alice_token, name="校验客户")
     _make_calculable(client, alice_token, case_id)
-    _calculate(client, alice_token, case_id)
+    _run_full(client, alice_token, case_id)
 
     # 非法 system → 422
     resp = client.put(

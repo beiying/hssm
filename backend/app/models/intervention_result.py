@@ -5,6 +5,7 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     ForeignKey,
+    Integer,
     JSON,
     String,
     Text,
@@ -15,6 +16,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
 
+SOURCE_RULE = "rule"
+SOURCE_AI = "ai"
+
 
 class InterventionResult(Base):
     """案例 × 类别的最新干预结果：algorithm 侧与 doctor_final 侧分存。
@@ -22,6 +26,7 @@ class InterventionResult(Base):
     重算仅刷新 algorithm 侧（status/empty_reason/items 快照/execution_id），
     doctor_final_* 原样保留；items 为引擎条目快照列表（含理由文案）。
     医生复核 status ∈ adopted/adjusted/queried（reason 必填，人/时间留痕）。
+    AI-triple-engine：AI 结论复用本表（source='ai' + ai_task_id）。
     """
 
     __tablename__ = "intervention_results"
@@ -40,6 +45,11 @@ class InterventionResult(Base):
     items: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
     execution_id: Mapped[int | None] = mapped_column(
         ForeignKey("intervention_rule_executions.id"), nullable=True
+    )
+    # ---- AI-triple-engine（迁移 0012）----
+    source: Mapped[str] = mapped_column(String(20), default=SOURCE_RULE)
+    ai_task_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("ai_analysis_tasks.id"), nullable=True
     )
     # 医生复核侧（分存留痕）
     doctor_final_status: Mapped[str | None] = mapped_column(

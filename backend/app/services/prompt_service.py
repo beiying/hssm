@@ -18,10 +18,12 @@ from app.models.analysis_case import AnalysisCase
 from app.models.prompt_template import (
     KEYS,
     KEY_SYSTEM,
+    KEY_USER,
     PLACEHOLDER,
     STATUS_ACTIVE,
     STATUS_DRAFT,
     STATUS_RETIRED,
+    SYSTEM_KEYS,
     PromptTemplate,
 )
 from app.models.user import User
@@ -94,7 +96,7 @@ def create_version(db: Session, user: User, key: str, content: str) -> PromptTem
         raise _validation_error("模板内容不能为空")
     if len(content) > MAX_CONTENT:
         raise _validation_error(f"模板内容超过上限（{MAX_CONTENT} 字符）")
-    if key != KEY_SYSTEM and PLACEHOLDER not in content:
+    if key not in SYSTEM_KEYS and PLACEHOLDER not in content:
         raise _validation_error(
             f"用户消息模板必须包含 {PLACEHOLDER} 占位符（渲染时注入上下文 JSON）"
         )
@@ -179,10 +181,11 @@ def load_active_prompts(
     """
     prompts: dict[str, str | None] = {"system_prompt": None, "user_template": None}
     versions: dict[str, int | None] = {"system": None, "user": None}
+    # G6 解释任务只用旧两 key（KEYS 已扩含 full_analysis 六 key，须显式收窄）
     rows = db.scalars(
         select(PromptTemplate).where(
             PromptTemplate.status == STATUS_ACTIVE,
-            PromptTemplate.key.in_(KEYS),
+            PromptTemplate.key.in_((KEY_SYSTEM, KEY_USER)),
         )
     ).all()
     for row in rows:
@@ -192,6 +195,44 @@ def load_active_prompts(
         else:
             prompts["user_template"] = row.content
             versions["user"] = row.version
+    return prompts, versions
+
+
+def load_active_full_analysis_prompts(
+    db: Session,
+) -> tuple[dict[str, dict[str, str | None]], dict[str, int | None]]:
+    """full_analysis 三段模板加载（AI-triple-engine）。
+
+    返回 ({stage: {"system": str|None, "user": str|None}}, {key: version|None})；
+    None 槽位回退 app/ai/prompts.py 代码默认（表空不断管道）。
+    """
+    from app.models.prompt_template import FULL_ANALYSIS_KEYS
+
+    # key → (stage, 槽位)
+    slot_of = {
+        "full_analysis_state_system": ("state", "system"),
+        "full_analysis_state_user": ("state", "user"),
+        "full_analysis_decision_system": ("decision", "system"),
+        "full_analysis_decision_user": ("decision", "user"),
+        "full_analysis_knowledge_system": ("knowledge", "system"),
+        "full_analysis_knowledge_user": ("knowledge", "user"),
+    }
+    prompts: dict[str, dict[str, str | None]] = {
+        "state": {"system": None, "user": None},
+        "decision": {"system": None, "user": None},
+        "knowledge": {"system": None, "user": None},
+    }
+    versions: dict[str, int | None] = {key: None for key in FULL_ANALYSIS_KEYS}
+    rows = db.scalars(
+        select(PromptTemplate).where(
+            PromptTemplate.status == STATUS_ACTIVE,
+            PromptTemplate.key.in_(FULL_ANALYSIS_KEYS),
+        )
+    ).all()
+    for row in rows:
+        versions[row.key] = row.version
+        stage, slot = slot_of[row.key]
+        prompts[stage][slot] = row.content
     return prompts, versions
 
 

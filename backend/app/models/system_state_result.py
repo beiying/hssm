@@ -1,10 +1,25 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, JSON, String, Text, UniqueConstraint, func
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    JSON,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+
+# 结论来源（AI-triple-engine）：rule=规则引擎（历史/G10 前主链路，现 admin 试算）；
+# ai=full_analysis 任务产出（AI 结论等位落库，医生覆盖机制不变）
+SOURCE_RULE = "rule"
+SOURCE_AI = "ai"
 
 
 class SystemStateResult(Base):
@@ -12,6 +27,8 @@ class SystemStateResult(Base):
 
     重算仅刷新 algorithm 侧字段与 execution_id，doctor_final_* 原样保留；
     历史版本全部留在 state_rule_executions。
+    AI-triple-engine：AI 结论复用本表（source='ai' + ai_task_id 回指任务，
+    is_demo 随任务传播；execution_id 为空——规则执行留痕不适用于 AI 路径）。
     """
 
     __tablename__ = "system_state_results"
@@ -31,6 +48,12 @@ class SystemStateResult(Base):
     execution_id: Mapped[int | None] = mapped_column(
         ForeignKey("state_rule_executions.id"), nullable=True
     )
+    # ---- AI-triple-engine（迁移 0012）----
+    source: Mapped[str] = mapped_column(String(20), default=SOURCE_RULE)
+    ai_task_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("ai_analysis_tasks.id"), nullable=True
+    )
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=True)
     # 医生最终结论（分存留痕；reason 必填，人/时间可查）
     doctor_final_state: Mapped[str | None] = mapped_column(String(20), nullable=True)
     doctor_final_reason: Mapped[str | None] = mapped_column(Text, nullable=True)

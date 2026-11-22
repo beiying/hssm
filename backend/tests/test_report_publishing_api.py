@@ -17,10 +17,7 @@ from app.models.knowledge_chunk import KnowledgeChunk
 from app.models.report_version import ReportVersion
 from app.storage import get_storage
 from tests.conftest import auth_header
-from tests.test_ai_analysis_api import _start
-from tests.test_intervention_api import _calc as _calc_iv
 from tests.test_report_sections import _full_chain
-from tests.test_risk_api import _calc_risk, _calc_state
 from tests.test_state_api import _make_calculable, _setup_case
 
 
@@ -100,11 +97,17 @@ def _db_version(case_id: int, version_no: int) -> ReportVersion:
 # ---------------------------------------------------------------- 生成与门禁
 
 
-def test_generate_requires_state(client, alice_token):
-    _, case_id = _setup_case(client, alice_token, name="无状态报告客户")
+def test_generate_requires_indicators_and_analysis(client, alice_token):
+    """无数据 → 409 引导指标校验；有指标无分析 → 409 引导 AI 分析。"""
+    _, case_id = _setup_case(client, alice_token, name="无数据报告客户")
     resp = _generate(client, alice_token, case_id)
     assert resp.status_code == 409
-    assert "系统总览" in resp.json()["message"]
+    assert "指标校验" in resp.json()["message"]
+
+    _make_calculable(client, alice_token, case_id)
+    resp2 = _generate(client, alice_token, case_id)
+    assert resp2.status_code == 409
+    assert "AI 分析" in resp2.json()["message"]
 
 
 def test_generate_creates_draft_and_rebuilds(client, alice_token):
@@ -138,34 +141,26 @@ def test_generate_after_publish_increments_version(client, alice_token):
     assert body["latest"]["status"] == "draft"
 
 
-def test_publish_gate_blocks_pending_ai(client, alice_token):
-    """AI 已分析未审核：409 + 门禁清单逐项引导（PRD 13.3 对外 AI 内容必须审核）。"""
-    case_id = _full_chain(client, alice_token, name="AI未审发布客户")
-    assert _generate(client, alice_token, case_id).status_code == 200
-    resp = _publish(client, alice_token, case_id)
-    assert resp.status_code == 409
-    gate = {i["key"]: i for i in resp.json()["details"]}
-    assert gate["ai_reviewed"]["passed"] is False
-    assert gate["ai_reviewed"]["target"] == "/ai-analysis"
-
-    # 补审核后放行
-    _adopt_ai(client, alice_token, case_id)
-    assert _publish(client, alice_token, case_id).status_code == 200
-
-
-def test_publish_gate_blocks_missing_risk_and_interventions(client, alice_token):
-    _, case_id = _setup_case(client, alice_token, name="缺风险干预发布客户")
+def test_publish_gate_blocks_without_full_analysis(client, alice_token):
+    """指标已确认但未做 AI 分析：生成被门禁拦（409+清单），完成后放行。"""
+    _, case_id = _setup_case(client, alice_token, name="未分析发布客户")
     _make_calculable(client, alice_token, case_id)
-    _calc_state(client, alice_token, case_id)
-    _start(client, alice_token, case_id)
-    _adopt_ai(client, alice_token, case_id)
-    assert _generate(client, alice_token, case_id).status_code == 200
-    resp = _publish(client, alice_token, case_id)
+    resp = _generate(client, alice_token, case_id)
     assert resp.status_code == 409
-    gate = {i["key"]: i for i in resp.json()["details"]}
-    assert gate["risk_calculated"]["passed"] is False
-    assert gate["interventions_calculated"]["passed"] is False
-    assert gate["state_calculated"]["passed"] is True
+    assert "AI 分析" in resp.json()["message"]
+    body = _get_report(client, alice_token, case_id)
+    gate = {i["key"]: i for i in body["gate"]}
+    assert gate["full_analysis_succeeded"]["passed"] is False
+    assert gate["indicators_confirmed"]["passed"] is True
+    assert body["publishable"] is False
+
+    # 完成 AI 分析后：生成与发布放行（审核意见另由 publish 入参强制）
+    resp_start = client.post(
+        f"/api/v1/cases/{case_id}/ai-analysis", headers=_hdr(alice_token)
+    )
+    assert resp_start.status_code == 200, resp_start.text
+    assert _generate(client, alice_token, case_id).status_code == 200
+    assert _publish(client, alice_token, case_id).status_code == 200
 
 
 def test_publish_requires_note_and_generated_draft(client, alice_token):

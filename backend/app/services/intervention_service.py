@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.models.analysis_case import AnalysisCase
 from app.models.intervention_definition import InterventionDefinition
-from app.models.intervention_result import InterventionResult
+from app.models.intervention_result import SOURCE_AI, InterventionResult
 from app.models.intervention_rule import InterventionRule
 from app.models.intervention_rule_execution import InterventionRuleExecution
 from app.models.product_service import ProductService
@@ -324,18 +324,27 @@ def _calculate_or_raise(
 
 def get_case_interventions(db: Session, case: AnalysisCase) -> CaseInterventionsOut:
     """恒定五类 + 逐类结果 + 复查建议 + 商品映射空态 + 最新 execution 追溯；
-    未计算显式空态。"""
+    未计算显式空态。calculated 判据（AI-triple-engine）：规则 execution 或
+    AI 结果行任一存在。"""
     execution = db.scalar(
         select(InterventionRuleExecution)
         .where(InterventionRuleExecution.case_id == case.id)
         .order_by(InterventionRuleExecution.id.desc())
         .limit(1)
     )
+    result_rows = db.scalars(
+        select(InterventionResult).where(InterventionResult.case_id == case.id)
+    ).all()
+    ai_rows = [r for r in result_rows if r.source == SOURCE_AI]
     return CaseInterventionsOut(
         case_id=case.id,
         case_name=case.name,
-        calculated=execution is not None,
-        is_demo=execution.is_demo if execution is not None else True,
+        calculated=execution is not None or bool(ai_rows),
+        is_demo=(
+            ai_rows[0].is_demo
+            if ai_rows
+            else (execution.is_demo if execution is not None else True)
+        ),
         latest_execution=_execution_brief(execution) if execution else None,
         categories=_category_outs(db, case.id, execution),
         review_recommendations=_review_outs(db, case.id),
@@ -440,6 +449,7 @@ def _category_outs(
                 category=category,
                 category_name=category_display_name(category),
                 status=row.status if row is not None else None,
+                source=row.source if row is not None else None,
                 empty_reason=empty_reason,
                 empty_reason_text=empty_reason_text,
                 items=_items_out(row.items) if row is not None else [],

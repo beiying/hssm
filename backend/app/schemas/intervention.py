@@ -54,6 +54,8 @@ class InterventionCategoryOut(BaseModel):
     category: str
     category_name: str
     status: InterventionStatus | None
+    # 结论来源（AI-triple-engine）：rule=规则引擎历史 / ai=full_analysis
+    source: str | None = None
     empty_reason: str | None
     empty_reason_text: str | None
     items: list[InterventionItemOut]

@@ -14,7 +14,7 @@ RiskStatus = Literal[
     "need_further_examination",
     "need_doctor_review",
 ]
-RiskLevel = Literal["elevated", "no_elevation"]
+RiskLevel = Literal["no_elevation", "low", "moderate", "high"]
 
 
 class RiskExecutionBrief(BaseModel):
@@ -66,6 +66,8 @@ class RiskResultOut(BaseModel):
 
     definition_code: str
     definition_name: str
+    # 结论来源（AI-triple-engine）：rule=规则引擎历史 / ai=full_analysis
+    source: str | None = None
     system: str
     system_name: str
     status: RiskStatus

@@ -5,6 +5,7 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     ForeignKey,
+    Integer,
     JSON,
     String,
     Text,
@@ -15,6 +16,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
 
+SOURCE_RULE = "rule"
+SOURCE_AI = "ai"
+
 
 class RiskResult(Base):
     """案例 × 白名单类别的最新结果：algorithm 侧与 doctor_final 侧分存。
@@ -22,6 +26,8 @@ class RiskResult(Base):
     重算仅刷新 algorithm 侧字段（status/level/reject_reason/explanation/
     hit_rule_codes/execution_id），doctor_final_* 原样保留；
     历史版本全部留在 risk_rule_executions。
+    AI-triple-engine：AI 结论复用本表（source='ai' + ai_task_id；四级等级
+    no_elevation/low/moderate/high，旧 elevated 由迁移 0012 映射 high）。
     """
 
     __tablename__ = "risk_results"
@@ -44,6 +50,11 @@ class RiskResult(Base):
     hit_rule_codes: Mapped[list[str]] = mapped_column(JSON)
     execution_id: Mapped[int | None] = mapped_column(
         ForeignKey("risk_rule_executions.id"), nullable=True
+    )
+    # ---- AI-triple-engine（迁移 0012）----
+    source: Mapped[str] = mapped_column(String(20), default=SOURCE_RULE)
+    ai_task_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("ai_analysis_tasks.id"), nullable=True
     )
     # 医生复核结论（分存留痕；reason 必填，人/时间可查）
     doctor_final_status: Mapped[str | None] = mapped_column(

@@ -5,7 +5,7 @@ from app.db.base import SessionLocal
 from app.models.audit_log import AuditLog
 from app.models.ocr_indicator import OcrIndicator
 from tests.conftest import auth_header
-from tests.test_state_api import _calculate, _make_calculable, _setup_case, _upload
+from tests.test_state_api import _make_calculable, _setup_case, _upload
 
 _EXPECTED_MARKS = {
     "总胆固醇": "low_confidence",  # conf 0.52 透传（值本身居中）
@@ -105,10 +105,21 @@ def test_get_indicators_derived_marks_and_summary(client, alice_token):
 
 
 def test_state_usage_links_to_latest_execution(client, alice_token):
-    """与 State 追溯联动：命中行带规则码、参与未命中行带空码、未引用行无联动。"""
+    """与 State 追溯联动：命中行带规则码、参与未命中行带空码、未引用行无联动。
+
+    G9 联动消费规则引擎 execution trace（引擎保留，admin 试算同源）；主链路
+    已由 AI 分析取代，此处经服务层直调铺数锁定联动语义。
+    """
+    from app.models.analysis_case import AnalysisCase
+    from app.services import state_service
+
     _, case_id = _setup_case(client, alice_token, name="联动客户")
     _make_calculable(client, alice_token, case_id)
-    _calculate(client, alice_token, case_id)
+    with SessionLocal() as db:
+        case = db.get(AnalysisCase, case_id)
+        state_service.calculate_case_state(
+            db, type("U", (), {"id": case.created_by})(), case
+        )
     rows = _get_indicators(client, alice_token, case_id)["rows"]
 
     tc = _row(rows, "总胆固醇")

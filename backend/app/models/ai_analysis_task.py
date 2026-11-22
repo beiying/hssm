@@ -17,13 +17,29 @@ STATUS_EXPIRED = "expired"
 # 进行中状态：同案例存在任一进行中任务时禁止再次 start
 IN_FLIGHT_STATUSES = (STATUS_PENDING, STATUS_RUNNING)
 
+# 任务类型：explanation=G6 旧解释任务（入口已退役，历史保留）；
+# full_analysis=三引擎一次分析（State→Decision→Knowledge，唯一分析入口）
+ANALYSIS_EXPLANATION = "explanation"
+ANALYSIS_FULL = "full_analysis"
+
+# full_analysis 阶段进度（stage 列；null=未开始）
+STAGE_STATE = "state"
+STAGE_DECISION = "decision"
+STAGE_KNOWLEDGE = "knowledge"
+STAGE_DONE = "done"
+
 
 class AiAnalysisTask(Base):
-    """AI 异步分析任务（G6）：医生手动启动，一次分析 = 一条任务。
+    """AI 异步分析任务（G6 → AI-triple-engine）：医生手动启动，一次分析 = 一条任务。
 
     记录触发人与模型版本（追溯）；rule_set_version / knowledge_version 为
     执行时点的规则与知识快照。演示 Provider（local_demo）下 is_demo=true，
     生产不可作为正式医学依据。
+
+    full_analysis 扩展（D13 登记路径）：input_snapshot 输入全量快照、
+    raw_state/raw_decision/raw_knowledge 三段原始输出（可回放不可复算）、
+    score/score_formula_version 确定性评分（D15）、token_usage 用量、
+    stage 三阶段进度；agent 逐轮轨迹独立落 ai_agent_steps 表。
     """
 
     __tablename__ = "ai_analysis_tasks"
@@ -46,6 +62,20 @@ class AiAnalysisTask(Base):
         JSON, nullable=True
     )
     is_demo: Mapped[bool] = mapped_column(default=True)
+    # ---- AI-triple-engine（迁移 0012）----
+    analysis_type: Mapped[str] = mapped_column(
+        String(20), default=ANALYSIS_EXPLANATION, index=True
+    )
+    input_snapshot: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON, nullable=True
+    )
+    raw_state: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    raw_decision: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    raw_knowledge: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    score: Mapped[int | None] = mapped_column(Integer)
+    score_formula_version: Mapped[str | None] = mapped_column(String(30))
+    token_usage: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    stage: Mapped[str | None] = mapped_column(String(20))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

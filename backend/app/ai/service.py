@@ -23,6 +23,7 @@ from app.models.ai_analysis_task import (
     STATUS_RUNNING,
     STATUS_SUCCEEDED,
     STATUS_CANCELLED,
+    ANALYSIS_FULL,
     AiAnalysisTask,
     IN_FLIGHT_STATUSES,
 )
@@ -63,6 +64,60 @@ def _now() -> datetime:
 
 def get_task(db: Session, task_id: int) -> AiAnalysisTask | None:
     return db.get(AiAnalysisTask, task_id)
+
+
+def start_full_analysis(
+    db: Session, user: User, case: AnalysisCase
+) -> AiAnalysisTask:
+    """启动一次三引擎 AI 分析（AI-triple-engine 唯一分析入口）。
+
+    门禁：指标校验完成（存在 calculable 任务）+ 无进行中任务；三段结论由
+    LLM 自主推导（D13 登记路径），凭证齐前全链路演示态。
+    """
+    from app.services.state_service import _calculable_tasks
+
+    if not _calculable_tasks(db, case.id):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "conflict",
+                "message": "案例下无可计算数据：请先上传报告并完成指标校验，"
+                "再启动 AI 分析",
+            },
+        )
+    in_flight = db.scalar(
+        select(AiAnalysisTask)
+        .where(
+            AiAnalysisTask.case_id == case.id,
+            AiAnalysisTask.status.in_(IN_FLIGHT_STATUSES),
+        )
+        .limit(1)
+    )
+    if in_flight is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "conflict",
+                "message": "该案例已有进行中的 AI 分析任务，请等待完成或取消后再重新分析",
+            },
+        )
+
+    from app.ai.runner import get_full_analysis_runner
+
+    runner = get_full_analysis_runner()
+    task = AiAnalysisTask(
+        case_id=case.id,
+        status=STATUS_PENDING,
+        model_version=runner.model_version,
+        triggered_by=user.id,
+        is_demo=runner.is_demo,
+        analysis_type=ANALYSIS_FULL,
+    )
+    db.add(task)
+    db.commit()
+    db.refresh(task)
+    dispatch(db, task)
+    return task
 
 
 def start_analysis(db: Session, user: User, case: AnalysisCase) -> AiAnalysisTask:
@@ -139,6 +194,21 @@ def retry_task(db: Session, task: AiAnalysisTask) -> AiAnalysisTask:
     task.finished_at = None
     task.rule_set_version = None
     task.knowledge_version = None
+    if task.analysis_type == ANALYSIS_FULL:
+        # full_analysis 逐次尝试的轨迹/快照/评分整体重建（失败产物不留脏数据）
+        from sqlalchemy import delete
+
+        from app.models.ai_agent_step import AiAgentStep
+
+        db.execute(delete(AiAgentStep).where(AiAgentStep.task_id == task.id))
+        task.stage = None
+        task.score = None
+        task.score_formula_version = None
+        task.token_usage = None
+        task.input_snapshot = None
+        task.raw_state = None
+        task.raw_decision = None
+        task.raw_knowledge = None
     db.commit()
     db.refresh(task)
     dispatch(db, task)
@@ -164,13 +234,20 @@ def cancel_task(db: Session, task: AiAnalysisTask) -> AiAnalysisTask:
 
 
 def run_task(db: Session, task: AiAnalysisTask) -> None:
-    """执行一次分析。失败是合法终态：落 failed + error，不向上抛。"""
+    """执行一次分析。失败是合法终态：落 failed + error，不向上抛。
+
+    按 analysis_type 分派：explanation=G6 旧解释链路（入口已退役，历史重试用）；
+    full_analysis=三引擎编排（orchestrator，校验墙统一）。
+    """
     if task.status != STATUS_PENDING:
         return  # 已被取消/重复投递：不执行
     task.status = STATUS_RUNNING
     task.started_at = _now()
     db.commit()
 
+    if task.analysis_type == ANALYSIS_FULL:
+        run_full_analysis_task(db, task)
+        return
     provider = get_llm_provider()
     try:
         context = build_context(db, task)
@@ -205,6 +282,48 @@ def run_task(db: Session, task: AiAnalysisTask) -> None:
             entity_type="ai_analysis_task",
             entity_id=task.id,
             meta={"case_id": task.case_id, "error": task.error},
+        )
+
+
+def run_full_analysis_task(db: Session, task: AiAnalysisTask) -> None:
+    """full_analysis 执行入口：编排器异常统一转 failed 终态（沿 run_task 兜底）。"""
+    from app.ai.orchestrator import run_full_analysis
+
+    try:
+        run_full_analysis(db, task)
+        audit.record(
+            db,
+            event_type=audit.EVENT_AI_ANALYSIS_SUCCEEDED,
+            user_id=task.triggered_by,
+            entity_type="ai_analysis_task",
+            entity_id=task.id,
+            meta={
+                "case_id": task.case_id,
+                "analysis_type": task.analysis_type,
+                "model_version": task.model_version,
+                "prompt_versions": task.prompt_versions,
+                "score": task.score,
+                "score_formula_version": task.score_formula_version,
+                "stage": task.stage,
+            },
+        )
+    except Exception as exc:  # noqa: BLE001  任务级兜底：任何异常都转为 failed 终态
+        task.status = STATUS_FAILED
+        task.error = str(exc)[:2000]
+        task.finished_at = _now()
+        db.commit()
+        audit.record(
+            db,
+            event_type=audit.EVENT_AI_ANALYSIS_FAILED,
+            user_id=task.triggered_by,
+            entity_type="ai_analysis_task",
+            entity_id=task.id,
+            meta={
+                "case_id": task.case_id,
+                "analysis_type": task.analysis_type,
+                "error": task.error,
+                "stage": task.stage,
+            },
         )
 
 
@@ -467,6 +586,10 @@ def _task_brief(task: AiAnalysisTask) -> AiTaskBrief:
         rule_set_version=task.rule_set_version,
         knowledge_version=task.knowledge_version,
         is_demo=task.is_demo,
+        analysis_type=task.analysis_type,
+        stage=task.stage,
+        score=task.score,
+        score_formula_version=task.score_formula_version,
         created_at=task.created_at,
     )
 

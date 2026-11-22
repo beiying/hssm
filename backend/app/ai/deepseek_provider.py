@@ -14,6 +14,7 @@ from typing import Any
 import httpx
 from pydantic import BaseModel, ConfigDict, field_validator
 
+from app.ai.contracts import FORBIDDEN_WORDS
 from app.ai.provider import DIMENSIONS, citation_snapshot
 from app.core.config import get_settings
 
@@ -24,8 +25,8 @@ STATE_LABELS = {
     "imbalance": "失衡",
 }
 
-# 禁词后置校验（G6/G7 文案红线；医学结论字眼不得出现在解释与话术中）
-FORBIDDEN_WORDS = ("确诊", "概率", "治愈", "疗效保证", "必然")
+# 禁词后置校验（G6/G7 文案红线）——单一来源移至 app.ai.contracts，本模块再导出
+__all__ = ["DeepSeekProvider", "FORBIDDEN_WORDS"]
 
 _INSUFFICIENT_COPY = (
     "当前知识库中针对{system_name}系统的可用证据不足，无法生成有依据的解释；"

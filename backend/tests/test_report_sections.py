@@ -8,10 +8,8 @@ import json
 
 from app.db.base import SessionLocal
 from app.models.analysis_case import AnalysisCase
-from app.services import report_service
-from tests.test_ai_analysis_api import _start
-from tests.test_intervention_api import _calc as _calc_iv
-from tests.test_risk_api import _calc_risk, _calc_state
+from app.services import report_service, state_service
+from tests.full_analysis_utils import run_full_analysis
 from tests.test_state_api import _make_calculable, _setup_case
 
 FORBIDDEN_WORDS = ["概率", "确诊", "治愈", "疗效保证", "一定", "必然"]
@@ -39,13 +37,8 @@ def _case_ctx(case_id: int):
 
 
 def _full_chain(client, token, name="报告章节客户") -> int:
-    _, case_id = _setup_case(client, token, name=name)
-    _make_calculable(client, token, case_id)
-    _calc_state(client, token, case_id)
-    _start(client, token, case_id)
-    _calc_risk(client, token, case_id)
-    _calc_iv(client, token, case_id)
-    return case_id
+    """AI-triple-engine 后的全链路 = 一次 full_analysis（旧三步 calculate 已退役）。"""
+    return run_full_analysis(client, token, name=name)
 
 
 # ---------------------------------------------------------------- 章节结构
@@ -76,10 +69,10 @@ def test_assemble_sections_structure(client, alice_token):
     names = [r["name"] for r in content["indicators"]["rows"]]
     assert "总胆固醇" in names
 
-    # 章节 4：AI 三维解释 + 话术
+    # 章节 4：AI 三维解释 + 话术（full_analysis：8 系统 × 3 维 = 24 条）
     ai = content["ai_explanations"]
     assert ai["analyzed"] is True
-    assert len(ai["explanations"]) == 9  # 3 系统 × 3 维
+    assert len(ai["explanations"]) == 24
     assert ai["customer_draft"]
 
     # 章节 5：风险三类（医生未复核 → 算法侧展示）
@@ -87,12 +80,12 @@ def test_assemble_sections_structure(client, alice_token):
     assert risk["calculated"] is True
     assert {r["code"] for r in risk["results"]} == {"DLP", "HUA", "GLU"}
 
-    # 章节 6：干预恒定五类 + 复查
+    # 章节 6：干预恒定五类；复查建议为规则引擎期产物，AI 路径不产出
     iv = content["interventions"]
     assert {c["category"] for c in iv["categories"]} == {
         "clinical", "lifestyle", "nutrition", "physical_recovery", "precision_antiaging"
     }
-    assert len(iv["review_recommendations"]) == 2
+    assert iv["review_recommendations"] == []
 
     # 章节 7：引用（AI + 风险来源）
     assert content["citations"], "引用章节不应为空"
@@ -165,12 +158,14 @@ def test_indicator_section_doctor_mark_priority(client, alice_token):
 
 
 def test_sections_empty_when_only_state(client, alice_token):
-    """仅计算 State：AI/风险/干预章节显式空态，不编造。"""
+    """仅规则引擎 State（服务层直调，引擎保留）：AI/风险/干预章节显式空态。"""
     _, case_id = _setup_case(client, alice_token, name="仅状态客户")
     _make_calculable(client, alice_token, case_id)
-    _calc_state(client, alice_token, case_id)
-
-    with _case_ctx(case_id) as (db, case):
+    with SessionLocal() as db:
+        case = db.get(AnalysisCase, case_id)
+        state_service.calculate_case_state(
+            db, type("U", (), {"id": case.created_by})(), case
+        )
         content = report_service.assemble_sections(db, case)
     assert content["ai_explanations"]["analyzed"] is False
     assert content["ai_explanations"]["explanations"] == []
@@ -182,16 +177,22 @@ def test_sections_empty_when_only_state(client, alice_token):
 
 
 def test_intervention_empty_categories_keep_reason(client, alice_token):
-    """物理修复/精准抗衰恒空态：空态原因入快照，不编造条目。"""
+    """空态原因入快照，不编造条目（演示 runner 确定性：仅尿酸超范围）。"""
     case_id = _full_chain(client, alice_token, name="空态干预客户")
     with _case_ctx(case_id) as (db, case):
         content = report_service.assemble_sections(db, case)
     cats = {c["category"]: c for c in content["interventions"]["categories"]}
     assert cats["physical_recovery"]["status"] == "no_recommendation"
-    assert cats["physical_recovery"]["empty_reason"] == "whitelist_not_delivered"
+    assert cats["physical_recovery"]["empty_reason"] == "no_match"
     assert cats["physical_recovery"]["items"] == []
-    assert cats["clinical"]["status"] == "recommended"
-    assert cats["clinical"]["items"]
+    # 精准抗衰：无批准白名单不推荐（D07 前置）
+    assert cats["precision_antiaging"]["status"] == "no_recommendation"
+    assert cats["precision_antiaging"]["empty_reason"] == "whitelist_not_delivered"
+    # 尿酸超范围 → 营养类有条目；无等级偏高风险 → 临床类空态附原因
+    assert cats["nutrition"]["status"] == "recommended"
+    assert cats["nutrition"]["items"]
+    assert cats["clinical"]["status"] == "no_recommendation"
+    assert cats["clinical"]["empty_reason"] == "no_match"
 
 
 def test_forbidden_words_not_in_template_text(client, alice_token):
@@ -208,54 +209,32 @@ def test_forbidden_words_not_in_template_text(client, alice_token):
 
 
 def test_gate_all_passed_on_full_chain(client, alice_token):
+    """新判据两项：指标校验完成 + full_analysis 成功（报告级审核在发布环节）。"""
     case_id = _full_chain(client, alice_token, name="门禁全过客户")
-    # AI 未审核 → 先补审核
-    task_id = client.get(
-        f"/api/v1/cases/{case_id}/ai-analysis",
-        headers={"Authorization": f"Bearer {alice_token}"},
-    ).json()["latest_task"]["id"]
-    client.post(
-        f"/api/v1/ai-analysis/tasks/{task_id}/doctor-review",
-        headers={"Authorization": f"Bearer {alice_token}"},
-        json={"action": "adopt", "reason": "逐条核对通过"},
-    )
     with _case_ctx(case_id) as (db, case):
         items = report_service.check_gate(db, case)
     assert [i["key"] for i in items] == [
-        "state_calculated",
-        "ai_reviewed",
-        "risk_calculated",
-        "interventions_calculated",
+        "indicators_confirmed",
+        "full_analysis_succeeded",
     ]
     assert all(i["passed"] for i in items)
     assert all(i["target"] for i in items)
 
 
-def test_gate_fails_before_ai_review(client, alice_token):
-    """AI 已分析但未医生审核：对外 AI 内容必须医生审核（PRD 13.3）。"""
-    case_id = _full_chain(client, alice_token, name="AI未审核客户")
-    with _case_ctx(case_id) as (db, case):
-        items = {i["key"]: i for i in report_service.check_gate(db, case)}
-    assert items["ai_reviewed"]["passed"] is False
-    assert items["ai_reviewed"]["target"] == "/ai-analysis"
-    assert items["state_calculated"]["passed"] is True
-
-
-def test_gate_fails_without_risk_and_interventions(client, alice_token):
-    _, case_id = _setup_case(client, alice_token, name="缺风险干预客户")
+def test_gate_fails_before_ai_analysis(client, alice_token):
+    """指标已确认但未做 AI 分析：门禁不通过（旧「AI 解读须处置」项已退役）。"""
+    _, case_id = _setup_case(client, alice_token, name="未分析客户")
     _make_calculable(client, alice_token, case_id)
-    _calc_state(client, alice_token, case_id)
-    _start(client, alice_token, case_id)
-    task_id = client.get(
-        f"/api/v1/cases/{case_id}/ai-analysis",
-        headers={"Authorization": f"Bearer {alice_token}"},
-    ).json()["latest_task"]["id"]
-    client.post(
-        f"/api/v1/ai-analysis/tasks/{task_id}/doctor-review",
-        headers={"Authorization": f"Bearer {alice_token}"},
-        json={"action": "adopt", "reason": "核对通过"},
-    )
     with _case_ctx(case_id) as (db, case):
         items = {i["key"]: i for i in report_service.check_gate(db, case)}
-    assert items["risk_calculated"]["passed"] is False
-    assert items["interventions_calculated"]["passed"] is False
+    assert items["full_analysis_succeeded"]["passed"] is False
+    assert items["full_analysis_succeeded"]["target"] == "/ai-analysis"
+    assert items["indicators_confirmed"]["passed"] is True
+
+
+def test_gate_fails_without_confirmed_indicators(client, alice_token):
+    _, case_id = _setup_case(client, alice_token, name="无指标客户")
+    with _case_ctx(case_id) as (db, case):
+        items = {i["key"]: i for i in report_service.check_gate(db, case)}
+    assert items["indicators_confirmed"]["passed"] is False
+    assert items["full_analysis_succeeded"]["passed"] is False

@@ -1,6 +1,27 @@
 # HSSM 当前开发状态（每轮必须更新）
 
-- 最近更新时间：2026-11-22（**三引擎 AI 分析设计定稿 + P16 原型**：业务沟通确认三引擎全部 AI 实现，brainstorming 十项拍板，设计文档/任务卡/四处登记/AGENTS.md 修订落盘待审核；11-20：Admin-console 公网同步部署收官，迁移 0011 + 验收 12 项全过 + pyproject httpx 修复 1365f07；10-31：**G11 关闭**：公网验证 7/7 通过，`http://124.223.60.249:8000` 正式可用；10-30：G11 仓库侧工程；验证截图证据补齐入库 27 张；10-29：分析页跨页入口上移页头按钮系列；10-28：建档向导姓名联想 + 客户列表筛选补齐 + OCR 真实引擎工程）
+- 最近更新时间：2026-11-23（**卡 1 AI-triple-engine 后端全链路实现完成**：全量 461/461 全绿 + dev 库真实 DeepSeek 端到端全通，待用户审核提交；11-22：三引擎设计定稿 + P16 原型 + 任务卡/登记落盘；11-20：Admin-console 公网同步部署收官；10-31：G11 关闭公网可用）
+
+## 2026-11-23 卡 1 AI-triple-engine 后端全链路实现完成（待用户审核提交）
+
+- **实现（六模块后端 + 迁移 0012 + 端点退役，前端零改动）**：
+  - **编排层** `app/ai/orchestrator.py`：输入快照（指标+文字描述+性别年龄，去标识 D11）→ 规则全量语料（三类 active 序列化 + 闭集 + 演示码子集）→ 知识按系统预检索（引用接地快照编号化）→ 三段顺序 State→Decision→Knowledge → 每段「runner 执行→Pydantic 解析→契约墙（枚举/条数/闭集/互斥）→禁词→违规带纠正重试一次→仍败 failed」→ 评分确定性推导 → **全部校验过后统一落库**；护栏：轮次 16/token 预算 400k（超限 failed 如实记录）
+  - **双 runner**：`runner.py` 脚本化演示（确定性契约合法输出 + 测试可编排覆写钩子，conftest 钉 local_demo）+ `pydantic_agent.py` Pydantic AI 阶段 agent（D16 白名单 2.71.0；**命名 ToolOutput submit_state/decision/knowledge**=分段提交语义落地；四只读工具 get_case_context/load_rules/search_knowledge/compute_score ⊆ ALLOWED_TOOLS 白名单；框架内 retries=1 结构纠正 + 墙一次语义纠正两层各司其职；UsageLimits 轮次护栏；轨迹从消息历史抽 ToolCall/ToolReturn/Text）
+  - **契约与纯函数**：`contracts.py`（三段 Pydantic 模型 + 校验墙 + 禁词单一来源，ALLOWED_TOOLS 七工具全只读）、`scoring.py`（演示公式 v1：状态扣分 imbalance−12/risk−8/subhealth−4/未评估−2 + 风险 high−10/moderate−6/low−3；等级带 优秀/良好/一般/需关注；同结论必同分）、`corpus.py`（规则语料/白名单/编号化引用快照）、`prompts.py`（三段六 key 代码默认，迁移种子源）
+  - **落库复用四张结果表**（+source='ai'/ai_task_id，system_state_results 补 is_demo）：医生 doctor_final_* 分存不动；干预条目映射引擎快照形状（GET/报告/前端取数零改动）；复查建议与风险引用为规则引擎期产物，AI 路径清除防陈旧；24 条解释（LLM 支持项+服务端固定 insufficient 补齐）挂 generated 版本层
+  - **API**：新 `POST /api/v1/cases/{id}/ai-analysis`（门禁=指标校验完成+无进行中任务）；410 退役 ×4（三 calculate + 旧 /ai-analysis/start，**归属校验先行保 404 隔离语义**）；brief 增 analysis_type/stage/score/score_formula_version；G10 门禁两项新判据（indicators_confirmed + full_analysis_succeeded，报告级审核发布红线原样）
+  - **等级四级**：引擎词表扩 high/moderate/low（+elevated 输入别名归一 high）；迁移映射 risk_results 双列 + 干预条件 match_level；夹具 REVIEW/ENTRIES 归一（risk_rules 夹具保留 elevated 走别名路径作活体覆盖）；AdminRulesView 下拉与旧风险页标签**未动**（登记遗留①）
+  - **迁移 0012**：任务表 9 列（analysis_type 回填 explanation/input_snapshot/raw×3/score/score_formula_version/token_usage/stage）+ 新表 ai_agent_steps + 三结果表加列 + 数据映射 + 六 key 种子
+- **验证（真实运行）**：
+  - **pytest 全量 461/461 全绿（18:01）**：新增 61 项（契约对抗/评分确定性/语料闭集/迁移升降级独立 schema 全链路/端到端四表+旧页联动/护栏对抗：重试一次→耗尽 failed、引用编造、禁词、轮次、预算、异常注入/退役 410/门禁）；改写 9 旧文件（旧 calculate 链路测试改新端点或服务层直调，引擎语义保留单测层）；两轮全量间曾遭**自我造成的并发假失败**（超时任务转后台与新回归并发跑同一测试 schema 互相 DROP 重建）——干净重跑后 11→0，教训：测试套件严禁并发
+  - **dev 库真实 DeepSeek 端到端（案例 13/任务 8）**：redis+dramatiq（queue 模式）+uvicorn（带 DYLD 变量）真实链路；三段全过 succeeded/score 71（demo-v1）/deepseek-chat/**is_demo=True OR 链**/token 138,911；轨迹 44 轮真实多轮工具调用；四表 source='ai'（风险 **HUA moderate 真实四级**）；解释 24+50 接地引用；禁词零命中；报告门禁→草稿→发布→H5 公开 200（is_demo True）→PDF 200（446KB 中文）；旧系统总览页自动显示 AI 结论（截图晋升 `exports/triple-engine-e2e-state-overview.png`）
+  - dev 排障两处（如实）：①DeepSeek 对匿名输出工具以文本收尾→命名 ToolOutput+框架 retries=1；②token 预算 150k 标定过紧（全量语料三段实测 150k~300k）→400k
+- **诚实性与边界**：D13 登记路径下医学红线全维持（校验墙四层编排无关/工具全只读/拒答必拒——dev 实测无数据系统 unassessed/禁词代码层不随模板可改/轨迹全留痕可回放不可复算）；is_demo OR 三链实测生效；引擎代码保留（admin 试算与 G9 联动语义单测锁定）；外发=指标标准名值/文字描述/性别年龄/规则全文/知识片段/轨迹上下文（与 D11 登记清单一致）
+- **dev 库新增残留**：e2e_doctor（端到端医生，密码 E2e-Doctor-2026）、客户 11「端到端客户」/案例 13/任务 34（xlsx 5 行 calculable）/AI 任务 8（succeeded）/报告 v1（published，H5 token 7 天有效）——保留作复核证据，需要时可删
+- **遗留**：①AdminRulesView RISK_ACTIONS 下拉与旧风险页 RiskLevel 标签仍旧两级词表（引擎已兼容四级输入；admin JSON 模式可建四级规则；建议随卡 2 或 admin 微调做 3 行数据同步）②公网 ECS 发版待做（迁移 0012 + pydantic-ai 镜像重建 + worker 重启）③卡 2 AI-analysis-page 按需另起
+- **同日追加（评分解禁确认）**：用户确认 PRD V1.2 已移除「0–100 综合健康评分」排除项（11-23 01:00 更新入仓，该行仅剩「强制历史批次对比」不纳入）——**D15 冲突正式解除、评分纳入 V1**，本卡演示公式 v1 评分保留无需改动；D13 登记同步「新版 PRD V1.2 已入仓」事实（八项清单核对与医学签认栏核验待做，转正不因入仓自动生效）；AGENTS.md 两处 V1.1 引用更新为 V1.2（最小修正，随本轮待审核）
+- **下一建议**：用户审核本轮（任务卡勾选/状态/截图 + 代码 461 基线）后提交；卡 2 与 ECS 发版按需另起
+
 
 ## 2026-11-22 三引擎 AI 分析设计定稿 + P16 原型（brainstorming 十项拍板；文档待用户审核提交）
 
@@ -181,12 +202,12 @@
 - **根因**：RDS 域名（pgm-bp13928zyj015s2s.pg.rds.aliyuncs.com）间歇解析到坏 IP（本轮 28.0.0.23，此前轮次 28.0.0.130——同一登记问题的不同坏记录）；uvicorn 对坏 IP 的同步 DB 连接挂起，耗尽线程池/阻塞事件循环，**进程假死但不崩溃**。
 - **修复（零代码）**：沿 G3/G4/G6/G7 先例，以 `DATABASE_URL` 直连好 IP 172.16.3.179 重启 uvicorn+dramatiq；验证 /health ok、经 vite 代理登录 200、案例列表 10 条正常。
 - **注意**：该 override 仅作用于当前运行实例，`backend/.env` 仍是域名 URL——后续自行重启服务若 DNS 又轮换到坏 IP 会复发；彻底解决归 G11 部署（或把 .env 主机名改为 IP，用户拍板）。另：当日机器高负载（20+）来自其他应用（DevEco/Lark 等），与本服务无关。
-- 当前仓库状态：三引擎 AI 分析设计定稿文档（设计文档+任务卡+四处登记+AGENTS.md 修订+P16 原型）待用户审核提交；Admin-console 已收官（1365f07，2026-11-20 公网同步部署验收 12 项全过）；OCR-real-engine 及之前见历史提交
-- 当前能力关卡：G10（**已关闭**）；G11（**已关闭**：公网验证 7/7 通过，内测环境正式可用）；正式生产部署/HTTPS/OSS/备份监控留后续卡
-- 当前任务卡：docs/tasks/AI-triple-engine.md（**设计定稿·待用户拍板开工**，卡 1 后端；卡 2 前端单页另起）；上一张 Admin-console 已收官
-- 工程完成度：G1～G11 关闭（内测环境公网可用）+ OCR-real-engine + Admin-console 最小管理台收官 + AI 三引擎**设计定稿**（未开工）
-- 医学批准状态：尚未提供正式规则与验收凭证（D01～D12 待核实；**D13 已定向：三引擎 AI 实现方向已定、三凭证待补、演示态先行**；D15 评分/D16 框架已决策登记；当前规则/知识/LLM/OCR 全部演示态）
-- 当前分支／提交：main／1365f07 Admin-console 公网收官；本轮设计文档待用户审核后提交
+- 当前仓库状态：卡 1 AI-triple-engine 后端全链路**实现完成**（全量 461/461 + dev 真实 DeepSeek 端到端全通）待用户审核提交；11-22 设计定稿产物同批待提交；Admin-console 已收官（1365f07）
+- 当前能力关卡：G10（**已关闭**）；G11（**已关闭**，内测公网可用——**待发版 0012**）；正式生产部署/HTTPS/OSS/备份监控留后续卡
+- 当前任务卡：docs/tasks/AI-triple-engine.md（**实现完成待审核**，完成定义 8/8）；卡 2 AI-analysis-page（前端单页五 Tab）按需另起
+- 工程完成度：G1～G11 关闭 + OCR-real-engine + Admin-console + **AI 三引擎后端全链路**（前端卡 2 未做，旧五页已自动显示 AI 结论）
+- 医学批准状态：尚未提供正式规则与验收凭证（D01～D12 待核实；D13 方向已定：转正前置=业务方新版 PRD、演示态先行；D15 评分/D16 框架已登记；当前规则/知识/LLM/OCR 全部演示态——dev 实测 AI 任务 is_demo=True OR 链生效）
+- 当前分支／提交：main／1365f07；本轮（11-22 设计定稿 + 11-23 卡 1 实现）待用户审核后提交
 
 ## 2026-10-26 DeepSeek LLM Provider 接入（G6 真实 LLM；用户提供密钥拍板；待用户复核）
 

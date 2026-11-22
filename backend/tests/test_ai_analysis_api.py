@@ -1,33 +1,33 @@
-"""G6：AI 分析任务 API（inline 模式，走真实迁移库与 G5 演示知识库）。
+"""AI 分析任务 API（AI-triple-engine：新唯一入口 + 任务生命周期 + 医生审核）。
 
-覆盖任务卡验收用例：正常路径 / 门禁与异常 / 追溯与版本 / 诚实性边界 / 权限。
+inline 模式走真实迁移库与演示知识库；一次 full_analysis 同时产出三段结论
+与 24 条解释（8 系统 × 3 维）。旧 /start 入口 410 退役。
 """
 import sqlalchemy as sa
 
-from app.ai.local_demo import LocalDemoLLM
+from app.ai.runner import ScriptedDemoRunner
 from app.db.base import SessionLocal
 from app.models.ai_analysis_task import AiAnalysisTask
-from app.models.ai_explanation import AiExplanation
 from app.models.ai_analysis_version import AiAnalysisVersion
+from app.models.ai_explanation import AiExplanation
 from app.models.audit_log import AuditLog
 from tests.conftest import auth_header
-from tests.test_state_api import _calculate, _make_calculable, _setup_case
+from tests.test_state_api import _make_calculable, _setup_case
 
 
 # ---------------------------------------------------------------- 辅助
 
 
 def _prepared_case(client, token, name="AI分析客户") -> tuple[int, int]:
-    """客户+案例+calculable 任务+State 计算（AI 分析的前置）。"""
-    _, case_id = _setup_case(client, token, name=name)
+    """客户+案例+calculable 任务（full_analysis 唯一前置：指标校验完成）。"""
+    customer_id, case_id = _setup_case(client, token, name=name)
     _make_calculable(client, token, case_id)
-    _calculate(client, token, case_id)
-    return _, case_id
+    return customer_id, case_id
 
 
 def _start(client, token, case_id) -> dict:
     resp = client.post(
-        f"/api/v1/cases/{case_id}/ai-analysis/start", headers=auth_header(token)
+        f"/api/v1/cases/{case_id}/ai-analysis", headers=auth_header(token)
     )
     assert resp.status_code == 200, resp.text
     return resp.json()
@@ -78,14 +78,14 @@ def _system_explanations(body: dict, system: str) -> list[dict]:
 # ---------------------------------------------------------------- 门禁与空态
 
 
-def test_start_rejected_without_state_result(client, alice_token):
-    _, case_id = _setup_case(client, alice_token, name="无状态客户")
-    _make_calculable(client, alice_token, case_id)  # 有数据但未计算 State
+def test_old_start_endpoint_retired(client, alice_token):
+    _, case_id = _prepared_case(client, alice_token, name="旧入口客户")
     resp = client.post(
-        f"/api/v1/cases/{case_id}/ai-analysis/start", headers=auth_header(alice_token)
+        f"/api/v1/cases/{case_id}/ai-analysis/start",
+        headers=auth_header(alice_token),
     )
-    assert resp.status_code == 409, resp.text
-    assert "状态" in resp.json()["message"]
+    assert resp.status_code == 410
+    assert resp.json()["code"] == "gone"
 
 
 def test_get_before_analysis_returns_explicit_empty(client, alice_token):
@@ -101,13 +101,13 @@ def test_start_rejected_when_task_in_flight(client, alice_token, alice_id):
     _, case_id = _prepared_case(client, alice_token, name="进行中客户")
     _insert_pending_task(case_id, alice_id)
     resp = client.post(
-        f"/api/v1/cases/{case_id}/ai-analysis/start", headers=auth_header(alice_token)
+        f"/api/v1/cases/{case_id}/ai-analysis", headers=auth_header(alice_token)
     )
     assert resp.status_code == 409, resp.text
     assert "进行中" in resp.json()["message"] or "正在" in resp.json()["message"]
 
 
-# ---------------------------------------------------------------- 正常路径（验收 1）
+# ---------------------------------------------------------------- 正常路径
 
 
 def test_start_full_flow_inline(client, alice_token):
@@ -116,12 +116,16 @@ def test_start_full_flow_inline(client, alice_token):
 
     task = body["latest_task"]
     assert task["status"] == "succeeded"
+    assert task["analysis_type"] == "full_analysis"
+    assert task["stage"] == "done"
     assert task["model_version"] == "local-demo-1"
     assert task["triggered_by"] is not None
     assert task["started_at"] is not None and task["finished_at"] is not None
-    assert task["is_demo"] is True
-    assert task["rule_set_version"]  # G4 规则版本快照
-    assert task["knowledge_version"]  # G5 知识版本快照
+    assert task["is_demo"] is True  # 演示 Provider OR 演示知识/规则
+    assert task["rule_set_version"]  # 规则语料版本快照
+    assert task["knowledge_version"]  # 知识版本快照
+    assert task["score"] is not None
+    assert task["score_formula_version"] == "demo-v1"
     assert task["error"] is None
 
     version = body["current_version"]
@@ -130,28 +134,28 @@ def test_start_full_flow_inline(client, alice_token):
     assert version["doctor_status"] == "pending"
     assert "医生审核" in version["customer_draft"]
 
-    # 演示数据：血管+代谢已评估 → 三维 supported；神经固定 insufficient
-    vascular = _system_explanations(body, "vascular")
-    metabolic = _system_explanations(body, "metabolic")
-    nerve = _system_explanations(body, "nerve")
-    assert len(vascular) == 3 and len(metabolic) == 3 and len(nerve) == 3
+    # 恰好 24 条（8 系统 × 3 维）；有检索依据系统 supported+引用，无依据 insufficient
+    explanations = version["explanations"]
+    assert len(explanations) == 24
     dims = {"clinical", "functional", "longevity"}
-    assert {e["dimension"] for e in vascular} == dims
-
-    for exp in vascular + metabolic:
-        assert exp["evidence_status"] == "supported"
-        assert len(exp["citations"]) >= 1
+    for system in (
+        "liver", "vascular", "gut", "metabolic", "immune",
+        "endocrine", "nerve", "musculoskeletal",
+    ):
+        rows = [e for e in explanations if e["system"] == system]
+        assert {e["dimension"] for e in rows} == dims
+    supported = [e for e in explanations if e["evidence_status"] == "supported"]
+    assert supported, "演示知识库应命中至少一个系统"
+    for exp in supported:
+        assert exp["citations"]
         cite = exp["citations"][0]
-        # 结论级引用快照全字段（chunk 后续替换不受影响）
         for field in (
             "source_id", "document_id", "chunk_id", "title", "source_type",
             "version", "page", "section", "quote", "evidence_level", "is_demo",
         ):
             assert cite[field] is not None, field
-        assert cite["quote"]  # chunk 原文
         assert cite["is_demo"] is True
-    for exp in nerve:
-        assert exp["evidence_status"] == "insufficient"
+    for exp in (e for e in explanations if e["evidence_status"] == "insufficient"):
         assert exp["citations"] == []
         assert "证据不足" in exp["content"]
 
@@ -166,23 +170,25 @@ def test_get_returns_latest_task_and_current_version(client, alice_token):
     assert got["analyzed"] is True
     assert got["latest_task"]["id"] == started["latest_task"]["id"]
     assert got["current_version"]["id"] == started["current_version"]["id"]
-    assert len(got["current_version"]["explanations"]) == 9
+    assert len(got["current_version"]["explanations"]) == 24
     assert len(got["tasks"]) == 1
 
 
-# ---------------------------------------------------------------- 重新分析 / 历史保留（验收 3）
+# ---------------------------------------------------------------- 重新分析 / 历史保留
 
 
 def test_reanalysis_keeps_history(client, alice_token):
     _, case_id = _prepared_case(client, alice_token, name="重析客户")
     first = _start(client, alice_token, case_id)
-    second = _start(client, alice_token, case_id)  # 已完成案例可再次 start
+    second = _start(client, alice_token, case_id)  # 已完成案例可再次分析
 
     assert second["latest_task"]["id"] != first["latest_task"]["id"]
     assert len(second["tasks"]) == 2  # 历史任务全保留
     # 当前生效版本指向最新任务的 generated 层
     assert second["current_version"]["task_id"] == second["latest_task"]["id"]
     assert second["current_version"]["layer"] == "generated"
+    # 同结论同分（评分确定性，D15）
+    assert second["latest_task"]["score"] == first["latest_task"]["score"]
 
 
 # ---------------------------------------------------------------- 失败 / 重试 / 取消
@@ -191,10 +197,17 @@ def test_reanalysis_keeps_history(client, alice_token):
 def test_failed_task_retry_succeeds(client, alice_token, monkeypatch):
     _, case_id = _prepared_case(client, alice_token, name="重试客户")
 
-    def _boom(self, context, system_prompt=None, user_template=None):
-        raise RuntimeError("演示 Provider 故障")
+    class _BoomRunner:
+        name = "boom"
+        model_version = "boom-1"
+        is_demo = True
 
-    monkeypatch.setattr(LocalDemoLLM, "generate", _boom)
+        def run_stage(self, stage, context, feedback=None):
+            raise RuntimeError("演示 Provider 故障")
+
+    monkeypatch.setattr(
+        "app.ai.runner.get_full_analysis_runner", lambda: _BoomRunner()
+    )
     body = _start(client, alice_token, case_id)
     task = body["latest_task"]
     assert task["status"] == "failed"
@@ -246,7 +259,7 @@ def test_cancel_rejected_for_succeeded_task(client, alice_token):
     assert resp.status_code == 409, resp.text
 
 
-# ---------------------------------------------------------------- 医生审核（验收 3）
+# ---------------------------------------------------------------- 医生审核
 
 
 def test_doctor_adopt_and_query(client, alice_token, alice_id):
@@ -284,7 +297,7 @@ def test_doctor_edit_creates_new_layer_original_untouched(client, alice_token, a
         e["id"]: [c["chunk_id"] for c in e["citations"]]
         for e in generated["explanations"]
     }
-    target = _system_explanations(body, "vascular")[0]
+    target = generated["explanations"][0]
 
     resp = client.post(
         f"/api/v1/ai-analysis/tasks/{body['latest_task']['id']}/doctor-review",
@@ -310,7 +323,8 @@ def test_doctor_edit_creates_new_layer_original_untouched(client, alice_token, a
     # 新层解释为复制+应用编辑：条数一致、目标条已改写
     assert len(edited["explanations"]) == len(generated["explanations"])
     edited_target = next(
-        e for e in edited["explanations"] if e["system"] == target["system"]
+        e for e in edited["explanations"]
+        if e["system"] == target["system"]
         and e["dimension"] == target["dimension"]
     )
     assert edited_target["content"] == "医生改写后的解释内容。"
@@ -353,7 +367,7 @@ def test_doctor_review_validation_errors(client, alice_token):
         headers=auth_header(alice_token),
     )
     assert resp.status_code == 422
-    # 未分析的任务 id → 404
+    # 不存在的任务 id → 404
     resp = client.post(
         "/api/v1/ai-analysis/tasks/999999/doctor-review",
         json={"action": "adopt", "reason": "x"},
@@ -362,22 +376,19 @@ def test_doctor_review_validation_errors(client, alice_token):
     assert resp.status_code == 404
 
 
-# ---------------------------------------------------------------- 权限（验收 2）
+# ---------------------------------------------------------------- 权限
 
 
 def test_ai_endpoints_access_control(client, alice_token, bob_token):
     _, case_id = _prepared_case(client, alice_token, name="越权AI客户")
 
     assert (
-        client.post(
-            f"/api/v1/cases/{case_id}/ai-analysis/start"
-        ).status_code
-        == 401
+        client.post(f"/api/v1/cases/{case_id}/ai-analysis").status_code == 401
     )
     assert client.get(f"/api/v1/cases/{case_id}/ai-analysis").status_code == 401
     assert (
         client.post(
-            f"/api/v1/cases/{case_id}/ai-analysis/start",
+            f"/api/v1/cases/{case_id}/ai-analysis",
             headers=auth_header(bob_token),
         ).status_code
         == 404
@@ -415,28 +426,27 @@ def test_ai_endpoints_access_control(client, alice_token, bob_token):
     )
 
 
-# ---------------------------------------------------------------- is_demo 诚实口径（DeepSeek 接入）
+# ---------------------------------------------------------------- is_demo 诚实口径（OR 三链）
 
 
-def test_real_provider_with_demo_knowledge_stays_demo(client, alice_token, monkeypatch):
-    """真实 Provider（is_demo=False）+ 演示知识引用 → 任务/版本仍演示态。
+def test_real_provider_with_demo_knowledge_stays_demo(
+    client, alice_token, monkeypatch
+):
+    """真实 Provider（is_demo=False）+ 演示规则/知识引用 → 任务仍演示态。
 
-    任务 is_demo = Provider 演示 OR 引用知识演示；知识库 D05 转正前，
-    接入真实 LLM 不改变演示标注（引用快照仍来自演示合成 chunk）。
+    任务 is_demo = Provider 演示 OR 引用知识演示 OR 引用规则演示；知识库
+    D05 / 规则 D01~D07 转正前，接入真实 LLM 不改变演示标注。
     """
-    from app.ai.local_demo import LocalDemoLLM
-
-    class _RealStub:
+    class _RealishRunner(ScriptedDemoRunner):
         name = "deepseek"
         model_version = "deepseek-chat"
-        is_demo = False
 
-        def generate(self, context, system_prompt=None, user_template=None):
-            # Admin-console：忽略注入模板（真实 Provider 由 DB 模板注入，此处仅验证 OR 规则）
-            return LocalDemoLLM().generate(context)  # 引用快照 is_demo=True
+        @property
+        def is_demo(self) -> bool:
+            return False  # 真实在线 Provider 语义
 
     monkeypatch.setattr(
-        "app.ai.service.get_llm_provider", lambda *a, **k: _RealStub()
+        "app.ai.runner.get_full_analysis_runner", lambda: _RealishRunner()
     )
     _, case_id = _prepared_case(client, alice_token, name="真实Provider客户")
     body = _start(client, alice_token, case_id)
@@ -444,7 +454,10 @@ def test_real_provider_with_demo_knowledge_stays_demo(client, alice_token, monke
     task = body["latest_task"]
     assert task["status"] == "succeeded"
     assert task["model_version"] == "deepseek-chat"
-    assert task["is_demo"] is True  # 演示知识把整体拉回演示态
+    assert task["is_demo"] is True  # 演示知识/规则把整体拉回演示态（OR 链）
     assert body["current_version"]["is_demo"] is True
-    vascular = _system_explanations(body, "vascular")
-    assert vascular and vascular[0]["citations"][0]["is_demo"] is True
+    supported = [
+        e for e in body["current_version"]["explanations"]
+        if e["evidence_status"] == "supported"
+    ]
+    assert supported and supported[0]["citations"][0]["is_demo"] is True

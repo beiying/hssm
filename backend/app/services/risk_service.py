@@ -16,7 +16,7 @@ from app.knowledge.search_service import search_chunks
 from app.models.analysis_case import AnalysisCase
 from app.models.risk_citation import RiskCitation
 from app.models.risk_definition import RiskDefinition
-from app.models.risk_result import RiskResult
+from app.models.risk_result import SOURCE_AI, RiskResult
 from app.models.risk_rule import RiskRule
 from app.models.risk_rule_execution import RiskRuleExecution
 from app.models.state_rule_execution import StateRuleExecution
@@ -270,7 +270,10 @@ def calculate_case_risk(
 
 
 def get_case_risk(db: Session, case: AnalysisCase) -> CaseRiskOut:
-    """白名单恒定类别 + 最新结果与引用 + 最新 execution 追溯；未计算显式空态。"""
+    """白名单恒定类别 + 最新结果与引用 + 最新 execution 追溯；未计算显式空态。
+
+    calculated 判据（AI-triple-engine）：规则 execution 或 AI 结果行任一存在。
+    """
     execution = db.scalar(
         select(RiskRuleExecution)
         .where(RiskRuleExecution.case_id == case.id)
@@ -284,6 +287,7 @@ def get_case_risk(db: Session, case: AnalysisCase) -> CaseRiskOut:
             select(RiskResult).where(RiskResult.case_id == case.id)
         ).all()
     }
+    ai_rows = [r for r in results.values() if r.source == SOURCE_AI]
     citations_by_result = _citations_by_result(
         db, [r.id for r in results.values()]
     )
@@ -311,8 +315,12 @@ def get_case_risk(db: Session, case: AnalysisCase) -> CaseRiskOut:
     return CaseRiskOut(
         case_id=case.id,
         case_name=case.name,
-        calculated=execution is not None,
-        is_demo=execution.is_demo if execution is not None else True,
+        calculated=execution is not None or bool(ai_rows),
+        is_demo=(
+            ai_rows[0].is_demo
+            if ai_rows
+            else (execution.is_demo if execution is not None else True)
+        ),
         latest_execution=_execution_brief(execution) if execution else None,
         definitions=[
             RiskDefinitionOut(
@@ -358,7 +366,8 @@ def doctor_review_risk(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={
                 "code": "validation_error",
-                "message": "status=assessed 时必须提供 level（elevated/no_elevation）",
+                "message": "status=assessed 时必须提供 level"
+                "（no_elevation/low/moderate/high）",
             },
         )
     if payload.status != STATUS_ASSESSED and payload.level is not None:
@@ -464,6 +473,7 @@ def _result_out(
         reject_reason=row.reject_reason,
         explanation=row.explanation,
         hit_rule_codes=row.hit_rule_codes,
+        source=row.source,
         inputs=ev.inputs,
         matched=ev.matched,
         suppressed=ev.suppressed,
