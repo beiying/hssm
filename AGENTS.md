@@ -8,12 +8,12 @@
 4. 相关源码、已有 API/migration/测试。不要依赖前一次聊天记录替代仓库事实。
 
 ## 二、技术边界
-1 人开发、初期 20～50 用户：采用 Vue 3 + TS + Vite + Element Plus + Vue Router/Pinia/ECharts/VueUse，Python 3.12+ + FastAPI + Pydantic v2 + SQLAlchemy 2.x + Alembic + PostgreSQL/pgvector，Redis + Dramatiq（或 RQ），S3 兼容对象存储，Docker Compose、Caddy。模块化单体，不引入微服务、Kubernetes、复杂 Agent Framework。
+1 人开发、初期 20～50 用户：采用 Vue 3 + TS + Vite + Element Plus + Vue Router/Pinia/ECharts/VueUse，Python 3.12+ + FastAPI + Pydantic v2 + SQLAlchemy 2.x + Alembic + PostgreSQL/pgvector，Redis + Dramatiq（或 RQ），S3 兼容对象存储，Docker Compose、Caddy。模块化单体，不引入微服务、Kubernetes；允许经登记引入最小 Agent 框架用于分析编排层（当前白名单：Pydantic AI，登记见 blockers D16），不引入 LangChain/LangGraph 等重框架。
 前端使用 Composition API + `<script setup lang="ts">`，类型严格；后端用明确的 type hints、可测试 service、REST `/api/v1` 与 OpenAPI。数据必须可追溯。
 
 ## 三、严格的医学与产品限制
 - V1 只做医生/健康管理师工作台 + 已审核客户 H5/PDF；八大系统、四级状态、五类干预，具体边界详见 PRD V1.1。
-- `State Engine` / 风险等级 / 干预结构化结论只能根据批准规则和输入产生；LLM 只负责 RAG 后的解释与表达，不得自由生成医学阈值、疾病概率、正式诊断、高风险禁忌判断。
+- `State Engine` / 风险等级 / 干预结构化结论只能根据批准规则和输入产生；LLM 只负责 RAG 后的解释与表达，不得自由生成医学阈值、疾病概率、正式诊断、高风险禁忌判断。（2026-11-22 更新：三引擎 AI 分析架构已定——LLM 自主推导结构化结论、规则转参考语料，属本条已登记冲突，见 blockers D13；D13 登记前置「业务方新版 PRD 交付」并转正前全链路维持 is_demo 演示态，本条款对正式链路继续有效）
 - 医学规则未到位可建引擎模型与测试夹具，测试规则必须标记 `is_demo=true` 并确保生产不可用。
 - 无依据输出“证据不足/无法判断”；无符合条件的干预合法为空；物理修复和精准抗衰无批准白名单不推荐。
 - 医生覆盖保留算法原结论、医生最终结论、原因、人和时间；医学结论逐条引用；报告发布必经医生审核；已发布版本不可覆盖。
