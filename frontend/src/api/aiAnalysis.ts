@@ -12,12 +12,13 @@ export async function getCaseAiAnalysis(caseId: number): Promise<CaseAiAnalysis>
 }
 
 /**
- * 启动 AI 异步分析（LLM 只做检索后的解释与表达，不产生结构化医学结论）。
- * 门禁：案例无 State 结果或已有进行中任务时后端返回 409。
+ * 启动三引擎 AI 分析（AI-triple-engine：State→Decision→Knowledge 三段顺序编排，
+ * 结论经契约校验墙后统一落库）。门禁：指标校验未完成或已有进行中任务时后端返回 409。
+ * 旧 `/ai-analysis/start` 已 410 退役（单解释流），由本端点取代。
  */
 export async function startAiAnalysis(caseId: number): Promise<CaseAiAnalysis> {
   const { data } = await http.post<CaseAiAnalysis>(
-    `/cases/${caseId}/ai-analysis/start`,
+    `/cases/${caseId}/ai-analysis`,
   )
   return data
 }

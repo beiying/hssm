@@ -34,7 +34,14 @@ const SYSTEM_LABELS: Record<string, string> = {
   musculoskeletal: '骨骼肌肉',
 }
 const STATE_ACTIONS = ['stable', 'subhealth', 'risk', 'imbalance']
-const RISK_ACTIONS = ['elevated', 'no_elevation', 'need_further_examination', 'need_doctor_review']
+const RISK_ACTIONS = [
+  'high',
+  'moderate',
+  'low',
+  'no_elevation',
+  'need_further_examination',
+  'need_doctor_review',
+]
 const OPERATORS = ['>', '>=', '<', '<=']
 const PRIORITY_LABELS = ['priority', 'recommended', 'optional']
 
@@ -283,7 +290,7 @@ async function openDryRun(row: AdminRuleRow): Promise<void> {
 
 async function runDryRun(): Promise<void> {
   if (!dryRunRow.value || !dryRunCaseId.value) {
-    ElMessage.warning('请选择案例')
+    ElMessage.warning('请选择AI分析')
     return
   }
   dryRunRunning.value = true
@@ -521,7 +528,7 @@ async function handleApprove(evidenceRef: string, note: string): Promise<void> {
     <!-- 试算 -->
     <el-dialog :model-value="dryRunOpen" :title="`试算：${dryRunRow?.code ?? ''}`" width="720px" @update:model-value="dryRunOpen = $event">
       <div class="dry-run-bar">
-        <el-select v-model="dryRunCaseId" placeholder="选择案例" filterable style="width: 300px">
+        <el-select v-model="dryRunCaseId" placeholder="选择AI分析" filterable style="width: 300px">
           <el-option v-for="c in cases" :key="c.id" :label="`${c.name}（id ${c.id}）`" :value="c.id" />
         </el-select>
         <el-button type="primary" :loading="dryRunRunning" @click="runDryRun">试算</el-button>
@@ -532,11 +539,11 @@ async function handleApprove(evidenceRef: string, note: string): Promise<void> {
           :closable="false"
           show-icon
           :title="dryRunResult.matched ? '命中' : '未命中'"
-          :description="`规则 ${dryRunResult.rule_code} v${dryRunResult.rule_version}（${dryRunResult.rule_status}）对案例 #${dryRunResult.case_id}`"
+          :description="`规则 ${dryRunResult.rule_code} v${dryRunResult.rule_version}（${dryRunResult.rule_status}）对AI分析 #${dryRunResult.case_id}`"
         />
         <div class="dry-run-output mono">{{ JSON.stringify(dryRunResult.detail, null, 2) }}</div>
       </template>
-      <p v-else class="hint">纯函数试算：对该案例当前指标/结论跑引擎，零 LLM、零落库、不影响任何结果。</p>
+      <p v-else class="hint">纯函数试算：对该AI分析当前指标/结论跑引擎，零 LLM、零落库、不影响任何结果。</p>
     </el-dialog>
 
     <AdminApproveDialog

@@ -39,29 +39,27 @@ const router = createRouter({
           meta: { title: 'OCR 校验', context: '客户数据上传 / OCR 校验' },
         },
         {
+          // AI-analysis-page（卡 2）：单页五 Tab（指标/八大系统/疾病风险/专业解读/结构化干预）
+          path: 'ai-analysis',
+          component: () => import('@/views/AiAnalysisView.vue'),
+          meta: { title: 'AI 分析', context: 'AI 辅助分析 / AI 分析' },
+        },
+        {
+          // 旧五页路由退役 → 重定向到新页对应 Tab（保留 caseId 等查询参数）
           path: 'state-overview',
-          component: () => import('@/views/StateOverviewView.vue'),
-          meta: { title: '系统总览', context: 'AI 辅助分析 / 系统总览' },
+          redirect: (to) => ({ path: '/ai-analysis', query: { ...to.query, tab: 'systems' } }),
         },
         {
           path: 'abnormal-indicators',
-          component: () => import('@/views/AbnormalIndicatorsView.vue'),
-          meta: { title: '异常指标', context: 'AI 辅助分析 / 异常指标' },
-        },
-        {
-          path: 'ai-analysis',
-          component: () => import('@/views/AiAnalysisView.vue'),
-          meta: { title: 'AI 分析解读', context: 'AI 辅助分析 / AI 分析解读' },
+          redirect: (to) => ({ path: '/ai-analysis', query: { ...to.query, tab: 'indicators' } }),
         },
         {
           path: 'risk',
-          component: () => import('@/views/RiskAnalysisView.vue'),
-          meta: { title: '疾病风险', context: 'AI 辅助分析 / 疾病风险' },
+          redirect: (to) => ({ path: '/ai-analysis', query: { ...to.query, tab: 'risk' } }),
         },
         {
           path: 'interventions',
-          component: () => import('@/views/InterventionsView.vue'),
-          meta: { title: '干预总览', context: '结构化干预 / 五大干预总览' },
+          redirect: (to) => ({ path: '/ai-analysis', query: { ...to.query, tab: 'interventions' } }),
         },
         {
           path: 'customer-intake',

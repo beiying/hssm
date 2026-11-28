@@ -2,7 +2,7 @@
 import { computed, onActivated, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { deleteOcrTask, listMyOcrTasks } from '@/api/ocr'
+import { cancelOcrTask, deleteOcrTask, listMyOcrTasks } from '@/api/ocr'
 import EmptyState from '@/components/EmptyState.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusBadge, { type StateKey } from '@/components/StatusBadge.vue'
@@ -95,6 +95,20 @@ function openReview(taskId: number): void {
 
 const deletingTaskId = ref<number | null>(null)
 
+/** 取消排队中的任务（僵尸 pending 出口，与 AI 任务取消同语义；历史留痕可再删除） */
+async function handleCancelTask(task: OcrTaskListItem): Promise<void> {
+  deletingTaskId.value = task.id
+  try {
+    await cancelOcrTask(task.id)
+    ElMessage.success('已取消该排队任务')
+    await load()
+  } catch {
+    // 409（非 pending）/404 由拦截器统一提示
+  } finally {
+    deletingTaskId.value = null
+  }
+}
+
 async function handleDeleteTask(task: OcrTaskListItem): Promise<void> {
   try {
     await ElMessageBox.confirm(
@@ -150,7 +164,7 @@ onActivated(() => {
           v-model="caseFilter"
           clearable
           filterable
-          placeholder="全部案例"
+          placeholder="全部AI分析"
           class="sel-case"
         >
           <el-option v-for="c in cases" :key="c.id" :label="c.name" :value="c.id" />
@@ -166,7 +180,7 @@ onActivated(() => {
 
     <div v-else class="hssm-card table-card" v-loading="loading">
       <div class="t-head">
-        <span class="th grow">客户 / 案例</span><span class="th w-file">报告文件</span>
+        <span class="th grow">客户 / AI分析</span><span class="th w-file">报告文件</span>
         <span class="th w-status">状态</span><span class="th w-time">时间</span>
         <span class="th w-op">操作</span>
       </div>
@@ -194,6 +208,14 @@ onActivated(() => {
           >
             删除
           </a>
+          <a
+            v-if="t.status === 'pending'"
+            class="a-link"
+            :class="{ disabled: deletingTaskId === t.id }"
+            @click="handleCancelTask(t)"
+          >
+            取消
+          </a>
         </span>
       </div>
       <EmptyState
@@ -201,7 +223,7 @@ onActivated(() => {
         title="暂无待校验任务"
         :desc="
           customerFilter != null || caseFilter != null || filter === 'waiting_review'
-            ? '当前筛选条件下没有任务，可切换「全部」或清除客户/案例筛选'
+            ? '当前筛选条件下没有任务，可切换「全部」或清除客户/AI分析筛选'
             : '在客户详情上传检测报告后，解析完成的任务会出现在这里'
         "
       />
@@ -306,6 +328,7 @@ onActivated(() => {
   color: var(--hssm-state-imbalance);
 }
 
+.a-link.disabled,
 .a-link.del.disabled {
   opacity: 0.5;
   pointer-events: none;

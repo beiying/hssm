@@ -84,6 +84,12 @@ export async function retryOcrTask(taskId: number): Promise<OcrTaskDetail> {
   return data
 }
 
+/** 取消排队中的任务（仅 pending；僵尸遗留出口，与 AI 任务取消同语义） */
+export async function cancelOcrTask(taskId: number): Promise<OcrTaskDetail> {
+  const { data } = await http.post<OcrTaskDetail>(`/ocr/tasks/${taskId}/cancel`)
+  return data
+}
+
 /** 删除上传记录（任务级）：级联文件+指标行+存储字节；已进入可计算状态的任务 409 */
 export async function deleteOcrTask(taskId: number): Promise<{ deleted: string }> {
   const { data } = await http.delete<{ deleted: string }>(`/ocr/tasks/${taskId}`)

@@ -3,29 +3,20 @@ import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
-  Apple,
   ChatDotRound,
   CircleCheck,
-  Cpu,
   Document,
   DocumentChecked,
   Files,
-  FirstAidKit,
-  Food,
-  Grid,
   List,
   MagicStick,
-  Monitor,
   Odometer,
   Reading,
   Setting,
   SwitchButton,
-  Timer,
-  TrendCharts,
   Upload,
   User,
   UserFilled,
-  Warning,
 } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 
@@ -92,24 +83,10 @@ const navGroups: NavGroup[] = [
     ],
   },
   {
+    // AI-analysis-page（卡 2）：五页收敛单页五 Tab，侧栏收敛单项
     title: 'AI 辅助分析',
     items: [
-      { label: '异常指标', icon: Warning, to: '/abnormal-indicators' },
-      { label: '系统总览', icon: Monitor, to: '/state-overview' },
-      { label: '疾病风险', icon: TrendCharts, to: '/risk' },
-      { label: 'AI 分析解读', icon: MagicStick, to: '/ai-analysis' },
-    ],
-  },
-  {
-    title: '结构化干预',
-    items: [
-      // G8：六项同页（/interventions），子项带分组锚点
-      { label: '干预总览', icon: Grid, to: '/interventions' },
-      { label: '临床干预', icon: FirstAidKit, to: '/interventions', query: { group: 'clinical' } },
-      { label: '生活方式', icon: Apple, to: '/interventions', query: { group: 'lifestyle' } },
-      { label: '营养补充', icon: Food, to: '/interventions', query: { group: 'nutrition' } },
-      { label: '物理修复', icon: Cpu, to: '/interventions', query: { group: 'physical_recovery' } },
-      { label: '精准抗衰', icon: Timer, to: '/interventions', query: { group: 'precision_antiaging' } },
+      { label: 'AI 分析', icon: MagicStick, to: '/ai-analysis' },
     ],
   },
   {
@@ -127,14 +104,7 @@ function isActive(item: NavItem): boolean {
   if (item.to === '/') return route.path === '/'
   // 管理总览（/admin）有子路由：仅精确匹配才高亮，不随 /admin/* 子页联动
   if (item.to === '/admin') return route.path === '/admin'
-  const onPage = route.path === item.to || route.path.startsWith(`${item.to}/`)
-  // 同页多锚点（结构化干预六项）：仅 query.group 匹配或均无 group 时高亮
-  if (onPage && item.to === '/interventions') {
-    const group = route.query.group
-    if (item.query?.group) return group === item.query.group
-    return group === undefined
-  }
-  return onPage
+  return route.path === item.to || route.path.startsWith(`${item.to}/`)
 }
 
 function handleNav(item: NavItem): void {

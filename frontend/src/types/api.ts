@@ -65,6 +65,7 @@ export type OcrStatus =
   | 'confirmed'
   | 'calculable'
   | 'failed'
+  | 'cancelled'
 
 export interface OcrTaskBrief {
   id: number
@@ -275,6 +276,8 @@ export interface SystemStateItem {
   doctor_final_reason: string | null
   doctor_final_by: number | null
   doctor_final_at: string | null
+  /** 结论来源：ai=三引擎 AI 分析 / rule_engine=规则引擎期 / null=未计算 */
+  source: string | null
 }
 
 export interface StateExecutionBrief {
@@ -312,6 +315,7 @@ export const OCR_STATUS_LABELS: Record<OcrStatus, string> = {
   confirmed: '已确认',
   calculable: '可计算',
   failed: '解析失败',
+  cancelled: '已取消',
 }
 
 export const INDICATOR_FLAG_LABELS: Record<IndicatorFlag, string> = {
@@ -420,6 +424,13 @@ export interface AiAnalysisTaskBrief {
   rule_set_version: string | null
   knowledge_version: string | null
   is_demo: boolean
+  /** AI-triple-engine：任务类型（explanation 旧解释流 / full_analysis 三引擎） */
+  analysis_type: string
+  /** 三阶段进度：state / decision / knowledge / done（进行中才有值） */
+  stage: string | null
+  /** 确定性健康评分（仅 full_analysis 成功任务；D15 登记演示公式） */
+  score: number | null
+  score_formula_version: string | null
   created_at: string
 }
 
@@ -430,6 +441,28 @@ export interface CaseAiAnalysis {
   latest_task: AiAnalysisTaskBrief | null
   current_version: AiAnalysisVersion | null
   tasks: AiAnalysisTaskBrief[]
+}
+
+/** full_analysis 三阶段进度（编排层 State→Decision→Knowledge 顺序） */
+export const AI_STAGE_LABELS: Record<string, string> = {
+  state: '系统状态推导',
+  decision: '风险与干预决策',
+  knowledge: '专业解读生成',
+  done: '完成',
+}
+
+export const AI_ANALYSIS_TYPE_FULL = 'full_analysis'
+
+/** 健康评分等级带（后端 scoring.py 同口径：≥90 优秀 / 80~89 良好 / 70~79 一般 / <70 需关注） */
+export const SCORE_BANDS: { min: number; label: string }[] = [
+  { min: 90, label: '优秀' },
+  { min: 80, label: '良好' },
+  { min: 70, label: '一般' },
+  { min: 0, label: '需关注' },
+]
+
+export function scoreBandLabel(score: number): string {
+  return SCORE_BANDS.find((b) => score >= b.min)?.label ?? '需关注'
 }
 
 export interface DoctorReviewPayload {
@@ -449,8 +482,8 @@ export type RiskStatus =
   | 'need_further_examination'
   | 'need_doctor_review'
 
-/** 演示等级值域（D06 转正时替换） */
-export type RiskLevel = 'elevated' | 'no_elevation'
+/** 风险四级（AI-triple-engine：迁移 0012 已将存量 elevated 映射为 high，输入别名在后端归一） */
+export type RiskLevel = 'high' | 'moderate' | 'low' | 'no_elevation'
 
 export const RISK_STATUS_LABELS: Record<RiskStatus, string> = {
   assessed: '已评估',
@@ -461,8 +494,18 @@ export const RISK_STATUS_LABELS: Record<RiskStatus, string> = {
 }
 
 export const RISK_LEVEL_LABELS: Record<RiskLevel, string> = {
-  elevated: '升高',
+  high: '升高',
+  moderate: '中度升高',
+  low: '轻度升高',
   no_elevation: '未升高',
+}
+
+/** 风险四级 → 徽标配色（high 红 / moderate 橙 / low 黄 / no_elevation 绿，颜色+文字双通道） */
+export const RISK_LEVEL_BADGE_STATES: Record<RiskLevel, 'risk' | 'imbalance' | 'subhealth' | 'stable'> = {
+  high: 'risk',
+  moderate: 'imbalance',
+  low: 'subhealth',
+  no_elevation: 'stable',
 }
 
 export const RISK_REJECT_REASON_LABELS: Record<string, string> = {
@@ -533,6 +576,8 @@ export interface RiskResultItem {
   doctor_final_by: number | null
   doctor_final_at: string | null
   is_demo: boolean
+  /** 结论来源：ai=三引擎 AI 分析 / rule_engine=规则引擎期 / null=未计算 */
+  source: string | null
 }
 
 export interface RiskExecutionBrief {
@@ -667,6 +712,8 @@ export interface InterventionCategoryResult {
   doctor_final_by: number | null
   doctor_final_at: string | null
   is_demo: boolean
+  /** 结论来源：ai=三引擎 AI 分析 / rule_engine=规则引擎期 / null=未计算 */
+  source: string | null
 }
 
 export interface InterventionExecutionBrief {

@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { listCases } from '@/api/cases'
 import { listCustomers } from '@/api/customers'
 import { listCaseFiles, uploadReport } from '@/api/files'
-import { retryOcrTask } from '@/api/ocr'
+import { cancelOcrTask, deleteOcrTask, retryOcrTask } from '@/api/ocr'
 import EmptyState from '@/components/EmptyState.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { usePageContext } from '@/composables/usePageContext'
@@ -40,6 +40,7 @@ const statusMeta: Record<OcrStatus, { label: string; tag: 'info' | 'warning' | '
   confirmed: { label: '已确认', tag: 'success' },
   calculable: { label: '可计算', tag: 'success' },
   failed: { label: '解析失败', tag: 'danger' },
+  cancelled: { label: '已取消', tag: 'info' },
 }
 
 const counts = computed(() => {
@@ -103,7 +104,7 @@ function stopPoll(): void {
 
 async function handleFiles(list: FileList | File[]): Promise<void> {
   if (caseId.value === null) {
-    ElMessage.warning('请先选择客户与分析案例')
+    ElMessage.warning('请先选择客户与AI分析')
     return
   }
   const valid: File[] = []
@@ -146,6 +147,44 @@ function onPick(event: Event): void {
 
 function goReview(taskId: number): void {
   void router.push(`/ocr-review/${taskId}`)
+}
+
+const taskBusyId = ref<number | null>(null)
+
+async function cancelPending(taskId: number): Promise<void> {
+  taskBusyId.value = taskId
+  try {
+    await cancelOcrTask(taskId)
+    ElMessage.success('已取消该排队任务（历史留痕，可删除清理）')
+    await loadFiles()
+  } catch {
+    // 409/404 由拦截器统一提示
+  } finally {
+    taskBusyId.value = null
+  }
+}
+
+async function removeTask(f: (typeof files.value)[number]): Promise<void> {
+  const taskId = f.ocr_task?.id
+  if (taskId === undefined) return
+  const ok = await ElMessageBox.confirm(
+    `删除「${f.original_filename}」的上传记录？` +
+      '将一并删除该任务的报告文件、指标行与存储字节（审计留痕），不可恢复；' +
+      '已进入可计算状态的任务不可删除。',
+    '删除上传记录',
+    { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' },
+  ).then(() => true, () => false)
+  if (!ok) return
+  taskBusyId.value = taskId
+  try {
+    await deleteOcrTask(taskId)
+    ElMessage.success('已删除该上传记录')
+    await loadFiles()
+  } catch {
+    // 409（calculable 禁删）等由拦截器统一提示
+  } finally {
+    taskBusyId.value = null
+  }
 }
 
 async function retry(taskId: number): Promise<void> {
@@ -193,7 +232,7 @@ onBeforeUnmount(stopPoll)
   <div class="upload-page">
     <PageHeader
       title="报告上传"
-      subtitle="选择客户与案例 → 上传检测报告 → 解析完成后进入 OCR 校验"
+      subtitle="选择客户与AI分析 → 上传检测报告 → 解析完成后进入 OCR 校验"
     >
       <template #actions>
         <el-select
@@ -212,7 +251,7 @@ onBeforeUnmount(stopPoll)
         <el-select
           v-model="caseId"
           filterable
-          placeholder="选择分析案例"
+          placeholder="选择AI分析"
           class="sel-case"
           :disabled="customerId === null"
         >
@@ -229,8 +268,8 @@ onBeforeUnmount(stopPoll)
     <template v-if="currentCase === null">
       <div class="hssm-card">
         <EmptyState
-          title="请选择客户与分析案例"
-          desc="上传的报告必须挂到具体分析案例；新客户请从「客户信息」建档向导开始"
+          title="请选择客户与AI分析"
+          desc="上传的报告必须挂到具体AI分析；新客户请从「客户信息」建档向导开始"
         >
           <el-button type="primary" @click="goIntake">前往客户信息建档</el-button>
         </EmptyState>
@@ -292,26 +331,34 @@ onBeforeUnmount(stopPoll)
           <span class="fd op">
             <template v-if="f.ocr_task?.status === 'waiting_review' || f.ocr_task?.status === 'confirmed'">
               <a class="a-link" @click="goReview(f.ocr_task!.id)">进入 OCR 校验 →</a>
+              <a class="a-link del" :class="{ disabled: taskBusyId === f.ocr_task!.id }" @click="removeTask(f)">删除</a>
             </template>
             <template v-else-if="f.ocr_task?.status === 'calculable'">
               <a class="a-link" @click="goReview(f.ocr_task!.id)">查看校验 →</a>
             </template>
             <template v-else-if="f.ocr_task?.status === 'failed'">
               <a class="a-link" @click="retry(f.ocr_task!.id)">重试解析</a>
+              <a class="a-link del" :class="{ disabled: taskBusyId === f.ocr_task!.id }" @click="removeTask(f)">删除</a>
+            </template>
+            <template v-else-if="f.ocr_task?.status === 'pending'">
+              <a class="a-link" :class="{ disabled: taskBusyId === f.ocr_task!.id }" @click="cancelPending(f.ocr_task!.id)">取消排队</a>
+            </template>
+            <template v-else-if="f.ocr_task?.status === 'cancelled'">
+              <a class="a-link del" :class="{ disabled: taskBusyId === f.ocr_task!.id }" @click="removeTask(f)">删除</a>
             </template>
             <template v-else>—</template>
           </span>
         </div>
         <EmptyState
           v-if="files.length === 0 && !loadingFiles"
-          title="本案例暂无上传报告"
+          title="本次AI分析暂无上传报告"
           desc="从上方拖拽或选择文件开始；上传后解析自动开始（异步，约数秒）"
         />
       </div>
     </template>
 
     <footer class="page-footer">
-      上传必须挂到分析案例 · 解析由 OCR 引擎异步处理（演示态 is_demo，验收待 D01，不宣称识别准确率）·
+      上传必须挂到AI分析 · 解析由 OCR 引擎异步处理（演示态 is_demo，验收待 D01，不宣称识别准确率）·
       状态变为「待校验」后点击「进入 OCR 校验」逐行核对并确认。
     </footer>
   </div>
@@ -339,6 +386,16 @@ onBeforeUnmount(stopPoll)
 .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .size { width: 90px; color: var(--hssm-text-secondary, #758394); }
 .status { width: 100px; }
+
+.a-link.del {
+  color: var(--hssm-state-risk, #d9534f);
+  margin-left: 10px;
+}
+
+.a-link.del.disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
 .op { width: 150px; }
 .a-link { color: var(--hssm-primary, #0db5a7); font-size: 13px; cursor: pointer; }
 .a-link:hover { text-decoration: underline; }

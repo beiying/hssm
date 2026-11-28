@@ -1,0 +1,675 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { Cpu, Timer } from '@element-plus/icons-vue'
+import { getCaseInterventions } from '@/api/interventions'
+import EmptyState from '@/components/EmptyState.vue'
+import StatusBadge, { type StateKey } from '@/components/StatusBadge.vue'
+import {
+  INTERVENTION_CATEGORY_LABELS,
+  INTERVENTION_DOCTOR_STATUS_LABELS,
+  INTERVENTION_EMPTY_REASON_LABELS,
+  INTERVENTION_PRIORITY_LABELS,
+  type CaseInterventionsResult,
+  type InterventionCategoryKey,
+  type InterventionCategoryResult,
+  type InterventionItem,
+} from '@/types/api'
+
+const props = defineProps<{
+  caseId: number | null
+  refreshToken: number
+}>()
+
+/** P09 布局：Row1 临床+生活方式 / Row2 营养+复查(有数据时) / Row3 物理+抗衰空态卡 */
+const ROW1: InterventionCategoryKey[] = ['clinical', 'lifestyle']
+const EMPTY_CATEGORIES: InterventionCategoryKey[] = [
+  'physical_recovery',
+  'precision_antiaging',
+]
+
+const loading = ref(false)
+const result = ref<CaseInterventionsResult | null>(null)
+const drawerItem = ref<{ item: InterventionItem; category: InterventionCategoryResult } | null>(null)
+const expandedCodes = ref<Set<string>>(new Set())
+
+const drawerVisible = computed({
+  get: () => drawerItem.value !== null,
+  set: (value: boolean) => {
+    if (!value) drawerItem.value = null
+  },
+})
+
+const calculated = computed(() => result.value?.calculated === true)
+const aiSource = computed(
+  () => result.value?.categories.some((c) => c.source === 'ai') ?? false,
+)
+
+const categoryBy = (key: InterventionCategoryKey): InterventionCategoryResult | undefined =>
+  result.value?.categories.find((c) => c.category === key)
+
+const reviews = computed(() => result.value?.review_recommendations ?? [])
+const recommendedCount = computed(
+  () => result.value?.categories.filter((c) => c.status === 'recommended').length ?? 0,
+)
+const itemCount = computed(
+  () => result.value?.categories.reduce((sum, c) => sum + c.items.length, 0) ?? 0,
+)
+
+/** 优先级业务命名徽标配色（颜色+文字双通道） */
+function priorityClass(label: string): string {
+  if (label === 'priority') return 'pr-priority'
+  if (label === 'recommended') return 'pr-recommended'
+  return 'pr-optional'
+}
+
+function categoryBadgeState(c: InterventionCategoryResult): StateKey {
+  if (c.status === 'recommended') return 'subhealth'
+  return 'unassessed'
+}
+
+function categoryBadgeLabel(c: InterventionCategoryResult): string {
+  if (c.status === 'recommended') return `推荐 ${c.items.length} 条`
+  if (c.status === 'no_recommendation') return '暂无推荐'
+  return '未计算'
+}
+
+function emptyReasonText(c: InterventionCategoryResult): string {
+  if (c.empty_reason_text) return c.empty_reason_text
+  if (c.empty_reason) return INTERVENTION_EMPTY_REASON_LABELS[c.empty_reason]
+  return '暂无推荐'
+}
+
+function doctorLine(c: InterventionCategoryResult): string {
+  if (!c.doctor_final_status) return ''
+  return `医生复核：${INTERVENTION_DOCTOR_STATUS_LABELS[c.doctor_final_status]}（历史留痕，只读）`
+}
+
+function relatedRefLabel(ref: string): string {
+  if (ref.startsWith('risk:')) return `关联风险：${ref.slice(5)}`
+  if (ref.startsWith('system:')) return `关联系统：${ref.slice(7)}`
+  return ref
+}
+
+function expanded(code: string): boolean {
+  return expandedCodes.value.has(code)
+}
+
+function toggleReason(code: string): void {
+  const next = new Set(expandedCodes.value)
+  if (next.has(code)) next.delete(code)
+  else next.add(code)
+  expandedCodes.value = next
+}
+
+/** 抽屉「冲突检查」：本条目作为高优先级方抑制了哪些条目 */
+function conflictsOf(item: InterventionItem): string[] {
+  const category = drawerItem.value?.category
+  if (!category) return []
+  return category.conflict_suppressed
+    .filter((f) => f.conflict_with === item.definition_code)
+    .map((f) => `${f.name}（${f.rule_code}）`)
+}
+
+async function load(): Promise<void> {
+  if (props.caseId === null) return
+  loading.value = true
+  try {
+    result.value = await getCaseInterventions(props.caseId)
+    expandedCodes.value = new Set()
+    drawerItem.value = null
+  } finally {
+    loading.value = false
+  }
+}
+
+watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: true })
+</script>
+
+<template>
+  <div v-loading="loading" class="iv-tab">
+    <template v-if="!calculated">
+      <div class="hssm-card">
+        <EmptyState
+          title="尚无干预结论"
+          desc="结构化干预由三引擎 AI 分析产出（五类建议 + 合法空态）：点击页头「AI 分析」启动分析"
+        />
+      </div>
+    </template>
+
+    <template v-else>
+      <div class="hssm-card exec-bar">
+        <span class="exec-item">
+          结论来源：<span class="num">{{ aiSource ? '三引擎 AI 分析' : '规则引擎（历史计算）' }}</span>
+        </span>
+        <span class="exec-item">
+          推荐类别：<span class="num">{{ recommendedCount }} / 5</span>
+        </span>
+        <span class="exec-item">
+          条目：<span class="num">{{ itemCount }} 条</span>
+        </span>
+        <span v-if="result?.is_demo" class="demo-mark">演示态</span>
+      </div>
+
+      <el-alert type="info" :closable="false" class="top-note">
+        <template #title>
+          干预优先级采用业务命名（优先 / 建议 / 可选），不使用 P0/P1/P2 ·
+          商品 / 服务映射仅可关联医生已确认的建议，不改变医学优先级（当前
+          {{ result?.product_services_count ?? 0 }} 条主数据，D08 未交付空态）
+        </template>
+      </el-alert>
+
+      <div class="grid">
+        <!-- Row1：临床干预 + 生活方式 -->
+        <div
+          v-for="key in ROW1"
+          :key="key"
+          class="hssm-card cat-card"
+        >
+          <template v-if="categoryBy(key)">
+            <div class="card-top">
+              <span class="cat-name">{{ INTERVENTION_CATEGORY_LABELS[key] }}</span>
+              <span class="badge-wrap">
+                <span v-if="categoryBy(key)!.source === 'ai'" class="badge-source">AI</span>
+                <StatusBadge
+                  :state="categoryBadgeState(categoryBy(key)!)"
+                  :label="categoryBadgeLabel(categoryBy(key)!)"
+                />
+              </span>
+            </div>
+
+            <template v-if="categoryBy(key)!.status === 'recommended'">
+              <div
+                v-for="item in categoryBy(key)!.items"
+                :key="item.definition_code"
+                class="iv-item"
+              >
+                <div class="item-head">
+                  <span class="item-title">{{ item.name }}</span>
+                  <span class="pr-tag" :class="priorityClass(item.priority_label)">
+                    {{ INTERVENTION_PRIORITY_LABELS[item.priority_label] }}
+                  </span>
+                </div>
+                <p
+                  class="item-reason"
+                  :class="{ expanded: expanded(item.definition_code) }"
+                >
+                  {{ item.reason }}
+                </p>
+                <a
+                  class="toggle-link"
+                  @click="toggleReason(item.definition_code)"
+                >
+                  {{ expanded(item.definition_code) ? '收起' : '展开全文' }}
+                </a>
+                <div class="item-meta">
+                  <span>
+                    {{ item.rule_code ? `依据 ${item.rule_code}` : 'AI 分析结论（非规则命中）' }}
+                  </span>
+                  <span>禁忌：{{ item.contraindication_text ? '有（未触发，见详情）' : '未声明' }}</span>
+                  <span v-if="item.require_review" class="review-flag">需人工审核</span>
+                  <a class="a-link" @click="drawerItem = { item, category: categoryBy(key)! }">详情</a>
+                </div>
+              </div>
+            </template>
+            <p v-else class="empty-text">{{ emptyReasonText(categoryBy(key)!) }}</p>
+
+            <p v-if="categoryBy(key)!.filtered.length" class="filtered-line">
+              已按禁忌过滤 {{ categoryBy(key)!.filtered.length }} 条（追溯可查，不进入推荐）
+            </p>
+            <div v-if="doctorLine(categoryBy(key)!)" class="doctor-line">
+              {{ doctorLine(categoryBy(key)!) }}
+            </div>
+          </template>
+        </div>
+
+        <!-- Row2：营养补充 + 复查建议（复查仅历史数据时有；AI 路径不产出） -->
+        <div class="hssm-card cat-card">
+          <template v-if="categoryBy('nutrition')">
+            <div class="card-top">
+              <span class="cat-name">营养补充</span>
+              <span class="badge-wrap">
+                <span v-if="categoryBy('nutrition')!.source === 'ai'" class="badge-source">AI</span>
+                <StatusBadge
+                  :state="categoryBadgeState(categoryBy('nutrition')!)"
+                  :label="categoryBadgeLabel(categoryBy('nutrition')!)"
+                />
+              </span>
+            </div>
+            <template v-if="categoryBy('nutrition')!.status === 'recommended'">
+              <div
+                v-for="item in categoryBy('nutrition')!.items"
+                :key="item.definition_code"
+                class="iv-item"
+              >
+                <div class="item-head">
+                  <span class="item-title">{{ item.name }}</span>
+                  <span class="pr-tag" :class="priorityClass(item.priority_label)">
+                    {{ INTERVENTION_PRIORITY_LABELS[item.priority_label] }}
+                  </span>
+                </div>
+                <p
+                  class="item-reason"
+                  :class="{ expanded: expanded(item.definition_code) }"
+                >
+                  {{ item.reason }}
+                </p>
+                <a class="toggle-link" @click="toggleReason(item.definition_code)">
+                  {{ expanded(item.definition_code) ? '收起' : '展开全文' }}
+                </a>
+                <div class="item-meta">
+                  <span>
+                    {{ item.rule_code ? `依据 ${item.rule_code}` : 'AI 分析结论（非规则命中）' }}
+                  </span>
+                  <span>禁忌：{{ item.contraindication_text ? '有（未触发，见详情）' : '未声明' }}</span>
+                  <span v-if="item.require_review" class="review-flag">需人工审核</span>
+                  <a class="a-link" @click="drawerItem = { item, category: categoryBy('nutrition')! }">详情</a>
+                </div>
+              </div>
+            </template>
+            <p v-else class="empty-text">{{ emptyReasonText(categoryBy('nutrition')!) }}</p>
+
+            <p v-if="categoryBy('nutrition')!.filtered.length" class="filtered-line">
+              已按禁忌过滤 {{ categoryBy('nutrition')!.filtered.length }} 条（追溯可查，不进入推荐）
+            </p>
+            <div v-if="doctorLine(categoryBy('nutrition')!)" class="doctor-line">
+              {{ doctorLine(categoryBy('nutrition')!) }}
+            </div>
+          </template>
+        </div>
+
+        <div v-if="reviews.length" class="hssm-card cat-card review-card">
+          <div class="card-top">
+            <span class="cat-name">复查建议</span>
+            <StatusBadge
+              :state="reviews.length ? 'subhealth' : 'unassessed'"
+              :label="`${reviews.length} 条`"
+            />
+          </div>
+          <div v-for="r in reviews" :key="r.code" class="iv-item">
+            <div class="item-head">
+              <span class="item-title">{{ r.name }}</span>
+              <span class="pr-tag" :class="priorityClass(r.priority_label)">
+                {{ INTERVENTION_PRIORITY_LABELS[r.priority_label] }}
+              </span>
+            </div>
+            <p class="item-reason expanded">{{ r.period_demo }}</p>
+            <div class="item-meta">
+              <span>{{ relatedRefLabel(r.related_ref) }}</span>
+              <span>依据 <span class="num">{{ r.code }}</span></span>
+              <span v-if="r.is_demo" class="demo-mark">周期示意</span>
+            </div>
+          </div>
+          <p class="card-foot-note">
+            规则引擎期留痕（AI 分析路径不产出复查建议，历史数据如实保留）；周期数字为演示示意，非正式标准。
+          </p>
+        </div>
+
+        <!-- Row3：物理修复 / 精准抗衰 合法空态卡 -->
+        <div
+          v-for="key in EMPTY_CATEGORIES"
+          :key="key"
+          class="hssm-card empty-cat-card"
+        >
+          <el-icon :size="30" class="empty-icon">
+            <Cpu v-if="key === 'physical_recovery'" />
+            <Timer v-else />
+          </el-icon>
+          <p class="empty-title">{{ INTERVENTION_CATEGORY_LABELS[key] }}：暂无推荐</p>
+          <p class="empty-desc">
+            {{ key === 'physical_recovery'
+              ? '物理修复批准项目白名单未交付（D07）：无批准项目时不生成推荐，空态为合法结果。'
+              : '精准抗衰项目白名单（NAD+ 等）待业务交付：不编造方案与疗效，空态为合法结果。' }}
+          </p>
+          <p v-if="categoryBy(key) && emptyReasonText(categoryBy(key)!)" class="empty-reason">
+            {{ emptyReasonText(categoryBy(key)!) }}
+          </p>
+        </div>
+      </div>
+
+      <p class="page-note">
+        恒定五类输出（无第六类）· 「无合适干预 / 存在禁忌 / 白名单未交付」为合法空态，不为页面不为空强行推荐 ·
+        AI 路径条目依据为 AI 分析结论（引用规则码经闭集校验），剂量与周期规则待 D07 交付 ·
+        商品/服务映射 {{ result?.product_services_count ?? 0 }} 条（D08 未交付空态，不改变医学优先级）·
+        医生复核归报告级审核，本页只读。
+      </p>
+    </template>
+
+    <el-drawer
+      v-model="drawerVisible"
+      :title="drawerItem ? `${drawerItem.item.name} · 干预详情` : '干预详情'"
+      size="520px"
+    >
+      <template v-if="drawerItem">
+        <div class="drawer-tag-row">
+          <el-tag size="small" type="info">
+            {{ INTERVENTION_CATEGORY_LABELS[drawerItem.item.category] }} ·
+            {{ INTERVENTION_PRIORITY_LABELS[drawerItem.item.priority_label] }}
+          </el-tag>
+          <el-tag v-if="drawerItem.item.require_review" size="small" type="warning">
+            需人工审核
+          </el-tag>
+        </div>
+
+        <el-descriptions :column="1" border size="small" class="drawer-desc">
+          <el-descriptions-item label="条目说明">
+            {{ drawerItem.item.description }}
+          </el-descriptions-item>
+          <el-descriptions-item label="适用条件">
+            {{ drawerItem.item.matched_condition_text }}
+          </el-descriptions-item>
+          <el-descriptions-item label="禁忌">
+            {{
+              drawerItem.item.contraindication_text
+                ? `${drawerItem.item.contraindication_text}（本次未触发；触发时条目被过滤并留痕）`
+                : '无（本条目未声明禁忌；禁忌规则库待 D07 交付）'
+            }}
+          </el-descriptions-item>
+          <el-descriptions-item label="冲突检查">
+            {{
+              conflictsOf(drawerItem.item).length
+                ? `已抑制冲突条目：${conflictsOf(drawerItem.item).join('、')}`
+                : '无冲突'
+            }}
+          </el-descriptions-item>
+          <el-descriptions-item label="审核要求">
+            {{
+              drawerItem.item.require_review
+                ? '医生确认后方可加入方案'
+                : '无强制人工复核条件（仍须经报告级医生审核）'
+            }}
+          </el-descriptions-item>
+          <el-descriptions-item label="依据">
+            <template v-if="drawerItem.item.rule_code">
+              <span class="num">{{ drawerItem.item.rule_code }}</span>
+              （{{ drawerItem.item.rule_name }} · 版本
+              <span class="num">{{ drawerItem.item.rule_version }}</span>）
+            </template>
+            <template v-else>
+              {{ drawerItem.item.rule_name }}（引用规则码经闭集校验）
+            </template>
+          </el-descriptions-item>
+          <el-descriptions-item label="理由">
+            {{ drawerItem.item.reason }}
+          </el-descriptions-item>
+        </el-descriptions>
+
+        <p class="drawer-note">
+          「无合适干预 / 证据不足 / 需医生判断」为合法空态：无依据不强行推荐，禁忌存在时不推荐。
+          医生复核归报告级审核（发布门禁 + 审核意见留痕），本页只读。
+        </p>
+      </template>
+    </el-drawer>
+  </div>
+</template>
+
+<style scoped>
+.iv-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 320px;
+}
+
+.top-note {
+  border-radius: var(--hssm-radius-sm, 8px);
+}
+
+.exec-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 18px;
+  padding: 14px 20px;
+  font-size: 12px;
+  color: var(--hssm-text-secondary);
+}
+
+.exec-item .num {
+  color: var(--hssm-text-primary);
+  font-weight: 600;
+}
+
+.demo-mark {
+  background: var(--hssm-state-unassessed-tint);
+  color: var(--hssm-state-unassessed);
+  font-size: 10px;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(340px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cat-card {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cat-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--hssm-text-primary);
+}
+
+.badge-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.badge-source {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--hssm-primary-tint);
+  color: var(--hssm-primary);
+}
+
+.iv-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--hssm-border);
+}
+
+.iv-item:last-of-type {
+  border-bottom: none;
+}
+
+.item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.item-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--hssm-text-primary);
+}
+
+/* 优先级徽标：颜色+文字双通道（优先=风险橙 / 建议=亚健康黄 / 可选=主色青） */
+.pr-tag {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.pr-priority {
+  background: var(--hssm-state-risk-tint);
+  color: var(--hssm-state-risk);
+}
+
+.pr-recommended {
+  background: var(--hssm-state-subhealth-tint);
+  color: var(--hssm-state-subhealth);
+}
+
+.pr-optional {
+  background: var(--hssm-primary-tint);
+  color: var(--hssm-primary);
+}
+
+.item-reason {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--hssm-text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.item-reason.expanded {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+
+.toggle-link {
+  font-size: 11px;
+  color: var(--hssm-primary);
+  cursor: pointer;
+  align-self: flex-start;
+}
+
+.item-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 11px;
+  color: var(--hssm-text-muted);
+}
+
+.item-meta .num {
+  color: var(--hssm-text-primary);
+}
+
+.review-flag {
+  background: var(--hssm-state-subhealth-tint);
+  color: var(--hssm-state-subhealth);
+  font-size: 10px;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.empty-text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--hssm-text-secondary);
+}
+
+.filtered-line {
+  margin: 0;
+  font-size: 11px;
+  color: var(--hssm-text-muted);
+}
+
+.doctor-line {
+  font-size: 12px;
+  color: var(--hssm-text-primary);
+}
+
+.card-foot-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--hssm-text-muted);
+  border-top: 1px solid var(--hssm-border);
+  padding-top: 8px;
+}
+
+/* 物理修复 / 精准抗衰 合法空态卡（P09 Row3） */
+.empty-cat-card {
+  padding: 22px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.empty-icon {
+  color: var(--hssm-text-muted);
+}
+
+.empty-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--hssm-text-primary);
+}
+
+.empty-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--hssm-text-secondary);
+}
+
+.empty-reason {
+  margin: 0;
+  font-size: 11px;
+  color: var(--hssm-text-muted);
+}
+
+.page-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--hssm-text-muted);
+}
+
+.a-link {
+  color: var(--hssm-primary);
+  cursor: pointer;
+}
+
+.a-link:hover {
+  text-decoration: underline;
+}
+
+.drawer-tag-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.drawer-desc {
+  margin-bottom: 14px;
+}
+
+.drawer-note {
+  margin: 12px 0 0;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--hssm-text-muted);
+}
+</style>

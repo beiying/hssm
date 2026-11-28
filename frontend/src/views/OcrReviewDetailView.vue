@@ -181,12 +181,14 @@ async function loadTask(): Promise<void> {
   }
 }
 
-/** G9 联动：任务取得计算资格后，跳转该案例的异常指标标记页 */
+/** G9 联动：任务取得计算资格后，跳转该案例的 AI 分析页指标 Tab */
 function goAbnormalIndicators(): void {
   const caseId = file.value?.analysis_case_id
   void router.push({
-    path: '/abnormal-indicators',
-    ...(caseId ? { query: { caseId: String(caseId) } } : {}),
+    path: '/ai-analysis',
+    ...(caseId
+      ? { query: { caseId: String(caseId), tab: 'indicators' } }
+      : { query: { tab: 'indicators' } }),
   })
 }
 

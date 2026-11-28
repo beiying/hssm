@@ -14,6 +14,8 @@ STATUS_WAITING_REVIEW = "waiting_review"
 STATUS_CONFIRMED = "confirmed"
 STATUS_CALCULABLE = "calculable"
 STATUS_FAILED = "failed"
+# 手动取消（仅 pending 可取消：与 AI 任务同语义，为队列消息丢失的僵尸任务提供出口）
+STATUS_CANCELLED = "cancelled"
 
 
 class OcrTask(Base):

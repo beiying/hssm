@@ -63,12 +63,13 @@ export function useCaseReport(pageContextPrefix: string) {
     return value ? value.slice(0, 16).replace('T', ' ') : '—'
   }
 
-  /** 门禁 target 路由 → 入口文案（未过状态门禁空态与门禁面板共用） */
+  /** 门禁 target 路由 → 入口文案（AI-triple-engine 新判据：/ocr-review 与 /ai-analysis；旧 target 经重定向兼容） */
   function gateTargetLabel(target: string): string {
-    if (target === '/state-overview') return '系统总览'
-    if (target === '/ai-analysis') return 'AI 分析解读'
+    if (target === '/ocr-review') return 'OCR 校验'
+    if (target === '/ai-analysis') return 'AI 分析'
+    if (target === '/state-overview') return '八大系统'
     if (target === '/risk') return '疾病风险'
-    return '结构化干预'
+    return '相关页面'
   }
 
   function goTarget(target: string): void {

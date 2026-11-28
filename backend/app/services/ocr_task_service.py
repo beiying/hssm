@@ -10,6 +10,7 @@ from app.models.ocr_indicator import OcrIndicator
 from app.models.ocr_task import (
     OcrTask,
     STATUS_CALCULABLE,
+    STATUS_CANCELLED,
     STATUS_FAILED,
     STATUS_PARSING,
     STATUS_PENDING,
@@ -96,6 +97,28 @@ def retry_task(db: Session, task: OcrTask) -> OcrTask:
     db.commit()
     db.refresh(task)
     dispatch(db, task)
+    db.refresh(task)
+    return task
+
+
+def cancel_task(db: Session, task: OcrTask) -> OcrTask:
+    """取消：仅 pending 任务（与 AI 任务取消同语义）。
+
+    为队列消息丢失的僵尸 pending（redis 无持久化 + 服务重启遗留）提供出口：
+    取消仅改状态留痕，不删数据；需要清理走任务级删除（calculable 仍禁删）。
+    parsing 及之后的状态不可取消——解析在 worker 进程内执行，DB 改状态无法中止。
+    """
+    if task.status != STATUS_PENDING:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "conflict",
+                "message": "仅排队中的任务可以取消（解析中/已完成任务请等待或删除）",
+            },
+        )
+    task.status = STATUS_CANCELLED
+    task.finished_at = datetime.now(UTC)
+    db.commit()
     db.refresh(task)
     return task
 

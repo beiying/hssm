@@ -43,7 +43,7 @@ const form = ref({ name: '', case_date: today as string, notes: '' })
 
 const rules: FormRules = {
   name: [
-    { required: true, message: '请输入案例名称', trigger: 'blur' },
+    { required: true, message: '请输入AI分析名称', trigger: 'blur' },
     { max: 200, message: '名称不超过 200 字', trigger: 'blur' },
   ],
 }
@@ -148,7 +148,7 @@ async function handleCreateCase(): Promise<void> {
       case_date: form.value.case_date,
       notes: form.value.notes.trim() || null,
     })
-    ElMessage.success('分析案例创建成功')
+    ElMessage.success('AI分析创建成功')
     dialogVisible.value = false
     await loadAll()
   } catch {
@@ -182,11 +182,11 @@ function goReview(taskId: number): void {
 }
 
 function goStateOverview(caseId: number): void {
-  void router.push({ path: '/state-overview', query: { caseId: String(caseId) } })
+  void router.push({ path: '/ai-analysis', query: { caseId: String(caseId), tab: 'systems' } })
 }
 
 function goAiAnalysis(caseId: number): void {
-  void router.push({ path: '/ai-analysis', query: { caseId: String(caseId) } })
+  void router.push({ path: '/ai-analysis', query: { caseId: String(caseId), tab: 'interpretation' } })
 }
 
 async function retryFile(file: ReportFile): Promise<void> {
@@ -220,11 +220,11 @@ onMounted(() => {
     <template v-if="customer && !loadError">
       <PageHeader
         title="客户详情"
-        subtitle="客户档案 · 分析案例 · 报告记录（数据范围：本人创建）"
+        subtitle="客户档案 · AI分析 · 报告记录（数据范围：本人创建）"
       >
         <template #actions>
           <el-button type="primary" size="large" @click="openCreateDialog">
-            <el-icon class="btn-icon"><Plus /></el-icon>新建分析案例
+            <el-icon class="btn-icon"><Plus /></el-icon>新建AI分析
           </el-button>
           <el-button size="large" @click="filesDialogVisible = true">
             <el-icon class="btn-icon"><Upload /></el-icon>上传报告
@@ -252,7 +252,7 @@ onMounted(() => {
             <span class="v num">{{ formatDate(customer.birth_date) }}</span>
           </div>
           <div class="kv">
-            <span class="k">案例数</span>
+            <span class="k">AI分析数</span>
             <span class="v num">{{ customer.case_count }}</span>
           </div>
           <div class="kv">
@@ -273,7 +273,7 @@ onMounted(() => {
       <div class="split">
         <div class="hssm-card case-card">
           <div class="table-head">
-            <span class="th grow">案例名称</span><span class="th w-date">案例日期</span>
+            <span class="th grow">AI分析名称</span><span class="th w-date">AI分析日期</span>
             <span class="th w-status">状态</span><span class="th w-note">备注</span>
             <span class="th w-op">操作</span>
           </div>
@@ -292,16 +292,16 @@ onMounted(() => {
             <span class="td w-note">{{ c.notes ?? '—' }}</span>
             <span class="td w-op">
               <a class="a-link" @click="goStateOverview(c.id)">进入分析</a>
-              <a class="a-link" @click="goAiAnalysis(c.id)">AI 解读</a>
+              <a class="a-link" @click="goAiAnalysis(c.id)">专业解读</a>
             </span>
           </div>
           <EmptyState
             v-if="cases.length === 0"
-            title="暂无分析案例"
-            desc="点击右上角「新建分析案例」创建第一个案例"
+            title="暂无AI分析"
+            desc="点击右上角「新建AI分析」创建第一个AI分析"
           />
           <p class="table-note">
-            点击「进入分析」打开该案例的系统总览：报告上传 → OCR 校验 →
+            点击「进入分析」打开该AI分析的系统总览：报告上传 → OCR 校验 →
             八大系统状态计算（G4，演示规则）
           </p>
         </div>
@@ -366,12 +366,12 @@ onMounted(() => {
     @update:model-value="handleFilesChanged"
   />
 
-  <el-dialog v-model="dialogVisible" title="新建分析案例" width="480px">
+  <el-dialog v-model="dialogVisible" title="新建AI分析" width="480px">
     <el-form ref="formRef" :model="form" :rules="rules" label-position="top" hide-required-asterisk>
-      <el-form-item label="案例名称" prop="name">
+      <el-form-item label="AI分析名称" prop="name">
         <el-input v-model="form.name" maxlength="200" placeholder="例如：2026 年度体检分析" />
       </el-form-item>
-      <el-form-item label="案例日期">
+      <el-form-item label="AI分析日期">
         <el-date-picker v-model="form.case_date" type="date" value-format="YYYY-MM-DD" />
       </el-form-item>
       <el-form-item label="备注">

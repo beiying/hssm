@@ -254,6 +254,27 @@ def retry_ocr_task(
     return OcrTaskOut.model_validate(task)
 
 
+@router.post("/tasks/{task_id}/cancel", response_model=OcrTaskOut)
+def cancel_ocr_task(
+    task_id: int,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> OcrTaskOut:
+    """取消排队中的任务（仅 pending；僵尸遗留出口，与 AI 任务取消同语义）。"""
+    task = _get_task_for_user(db, current_user, task_id)
+    task = ocr_task_service.cancel_task(db, task)
+    audit.record(
+        db,
+        event_type=audit.EVENT_OCR_TASK_CANCELLED,
+        user_id=current_user.id,
+        entity_type="ocr_task",
+        entity_id=task.id,
+        request=request,
+    )
+    return OcrTaskOut.model_validate(task)
+
+
 @router.delete("/tasks/{task_id}")
 def delete_ocr_task(
     task_id: int,
