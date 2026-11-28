@@ -231,7 +231,8 @@ onMounted(async () => {
     />
 
     <div class="hssm-card steps-card">
-      <el-steps :active="step" align-center finish-status="success">
+      <!-- EP 的 active 为 0 基索引：step 从 1 起算，须减 1，否则第 1 步时高亮落在第 2 步 -->
+      <el-steps :active="step - 1" align-center finish-status="success">
         <el-step title="新建客户" description="基础档案" />
         <el-step title="新建AI分析" description="本次检测" />
         <el-step title="完成并上传" description="进入报告上传" />

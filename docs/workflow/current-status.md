@@ -12,6 +12,7 @@
 - **再追加（用户需求·「去上传 →」改「上传报告」并移到「新建AI分析」之后）**：推荐列表行变为「客户名 · 性别 … 〔新建AI分析〕上传报告」——客户名区域改为静态文本（原整行可点，现两个操作各有明确按钮，避免误触），`.match-go` 由文字链接改为文字样式 button（主色、悬停下划线）。**验证**：`vue-tsc -b` 退出码 0 + build 通过；Playwright **12/12 先 RED（11/12）后 GREEN**（新增行内按钮顺序 `["新建AI分析","上传报告"]` 且无「去上传」断言；「上传报告」仍落 `/report-upload?customerId=11&caseId=13`）；回归 15/15、8/8；截图 `existing-new-ai-list.png` 已更新。
 - **三追加（用户需求·「上传报告」按钮样式与「新建AI分析」一致）**：描边样式抽成共用 `.match-btn`，两按钮同挂（`match-new`/`match-upload` 仅作语义钩子；上传按钮类名由 `match-go` 改为 `match-upload`）。**验证**：`vue-tsc -b` 退出码 0 + build 通过；Playwright **13/13 先 RED 后 GREEN**（新增两按钮计算样式逐项一致断言：边框/圆角/底色/文字色/字号/行高/内边距；一次瞬时超时重跑全过）；回归 15/15、8/8；截图已更新。
 - **四追加（用户需求·客户列表与客户信息页「上传报告」默认选中第一个 AI 分析；覆盖第一轮「单案例才带 caseId」口径）**：客户列表 `goUpload` 与客户信息页 `pickExisting` 统一为「有 AI 分析则带第一个（列表按创建时间倒序=最近一次）的 `caseId`，没有则只带 `customerId`」。**验证（真实运行，先 RED 后 GREEN）**：`vue-tsc -b` 退出码 0 + build 通过；`verify-upload-link` **11/11**（mock `case_count=2` 时 URL 带 caseId=13 且上传页已预选；mock 案例列表为空时仅带 customerId + 空态）、`verify-existing-new-ai` **14/14**（新增 mock 案例列表 2 条场景断言 caseId=13）；回归 15/15、8/8、35/35（`verify-rename` 一次瞬时超时重跑全过）。**脚本纠错（如实）**：案例列表接口实为 `GET /api/v1/cases?customer_id=N`，此前两份脚本按 `/customers/{id}/cases` 写的 mock 正则从未生效——第一轮「无案例」场景是靠旧逻辑「`case_count≠1` 即不带 caseId」蒙对的，本轮改正则后该场景在旧代码下会真失败（RED 已验证），现由正确 mock 覆盖；第一轮三张晋升截图按当前行为重拍覆盖。
+- **五追加（用户要求「仍挂着的处理一下」，用户审核通过已提交）**：①**向导步骤条高亮错位修复**——`el-steps :active` 由 1 基 `step` 改为 0 基 `step - 1`；Playwright `verify-steps` **3/3 先 RED（0/3：第 1 步显示 FPW、第 3 步 FFF）后 GREEN**（PWW / FPW / FFP；注意 EP 设 `finish-status="success"` 后已完成步类名为 `is-success` 而非 `is-finish`，断言需兼容），截图晋升 `docs/design/exports/intake-steps-fixed-step3.png`；②**医生手册补齐**——客户列表行「新建AI分析 / 上传报告」两入口、客户信息页推荐列表与联想项入口、两页「上传报告」默认选中最近一次 AI 分析；并更正第 72 行陈旧按钮文案「下一步：创建客户」→「下一步：新建AI分析」（第二轮遗漏）；③**本地服务脱离会话**——redis / vite / uvicorn / worker 改为独立会话（Python `start_new_session=True`）运行，脚本 `/tmp/hssm-dev/{up,down}.sh`（不入库；机器重启后进程与脚本均消失，需重跑），实测进程 ppid=1、各自独立 pgid，health / 经代理登录 / worker ready 全通；此前「随会话回收」的遗留解除。`vue-tsc -b` 退出码 0 + build 通过。**未处理（非权限内或需明确批准）**：ECS 公网发版（对外部署，需用户批准单独起卡：迁移 0012 + pydantic-ai 镜像 + 新 dist）、数据库密码轮换（需 RDS 权限）、RDS 域名坏 IP（阿里云侧）。
 
 ## 2026-11-28 客户列表操作列新增「上传报告」入口（用户需求随做随记，用户审核通过已提交）
 
@@ -260,7 +261,7 @@
 - 当前任务卡：docs/tasks/AI-analysis-page.md（**已关闭：11-28 用户审核通过并提交**，完成定义 6/6）；下一卡按需另起（ECS 发版候选）
 - 工程完成度：G1～G11 关闭 + OCR-real-engine + Admin-console + AI 三引擎后端全链路 + **AI 分析前端单页五 Tab**（三引擎架构前后端齐备，演示态）
 - 医学批准状态：尚未提供正式规则与验收凭证（D01～D12 待核实；D13 方向已定：转正前置=业务方新版 PRD、演示态先行；D15 评分/D16 框架已登记；当前规则/知识/LLM/OCR 全部演示态——dev 实测 AI 任务 is_demo=True OR 链生效）
-- 当前分支／提交：main／11-28 三笔（第四轮「新建AI分析」入口与上传报告默认选中 ← 071ae8b 卡 2/OCR 增量 ← c3f7408 随做随记三轮，哈希见 `git log`）；代码基线 56ba33b（卡 1 后端 + V1.2）；**三引擎前后端均已入库（演示态，未推送远端）**；后端全量 464/466（2 失败=RDS DNS 解析到坏 IP 28.0.0.60 的假失败，直连好 IP 172.16.3.179 重跑通过）
+- 当前分支／提交：main／11-28 四笔（第五轮挂起项处理：步骤条修复+手册补齐 ← bfde09a 第四轮「新建AI分析」入口与上传报告默认选中 ← 071ae8b 卡 2/OCR 增量 ← c3f7408 随做随记三轮，哈希见 `git log`）；代码基线 56ba33b（卡 1 后端 + V1.2）；**三引擎前后端均已入库（演示态，未推送远端）**；后端全量 464/466（2 失败=RDS DNS 解析到坏 IP 28.0.0.60 的假失败，直连好 IP 172.16.3.179 重跑通过）
 
 ## 2026-10-26 DeepSeek LLM Provider 接入（G6 真实 LLM；用户提供密钥拍板；待用户复核）
 
