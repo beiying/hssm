@@ -135,7 +135,7 @@ async function submitCase(): Promise<void> {
   if (createdCustomer.value === null) return
   const f = caseForm.value
   if (!f.name.trim()) {
-    ElMessage.warning('请填写案例名称')
+    ElMessage.warning('请填写AI分析名称')
     return
   }
   if (!f.case_date) {
@@ -150,7 +150,7 @@ async function submitCase(): Promise<void> {
       case_date: f.case_date,
       notes: f.notes.trim() || null,
     })
-    ElMessage.success('分析案例已创建')
+    ElMessage.success('AI分析已创建')
     step.value = 3
   } catch {
     // 拦截器提示
@@ -204,13 +204,13 @@ onMounted(async () => {
   <div class="intake-page">
     <PageHeader
       title="客户信息"
-      subtitle="新客户建档 · 一位客户完整分析的起点：建档 → 新建案例 → 上传报告 → OCR 校验"
+      subtitle="新客户建档 · 一位客户完整分析的起点：建档 → 新建AI分析 → 上传报告 → OCR 校验"
     />
 
     <div class="hssm-card steps-card">
       <el-steps :active="step" align-center finish-status="success">
         <el-step title="新建客户" description="基础档案" />
-        <el-step title="新建分析案例" description="本次检测" />
+        <el-step title="新建AI分析" description="本次检测" />
         <el-step title="完成并上传" description="进入报告上传" />
       </el-steps>
     </div>
@@ -220,7 +220,7 @@ onMounted(async () => {
       <div class="hssm-card existing-card">
         <div class="card-title">已有客户？继续分析</div>
         <p class="existing-desc">
-          老客户复查或二次分析无需重新建档：搜索已有客户，进入报告上传选择其案例继续。
+          老客户复查或二次分析无需重新建档：搜索已有客户，进入报告上传选择其AI分析继续。
         </p>
         <el-input v-model="searchKeyword" placeholder="搜索客户姓名 / 手机号" clearable />
         <div class="match-list">
@@ -239,7 +239,7 @@ onMounted(async () => {
             未找到匹配客户；确认姓名或在「客户列表」查看全部。
           </p>
         </div>
-        <p class="existing-hint">提示：从「客户列表」进入详情可查看该客户全部历史案例。</p>
+        <p class="existing-hint">提示：从「客户列表」进入详情可查看该客户全部历史AI分析。</p>
       </div>
 
       <!-- 向导主卡 -->
@@ -298,7 +298,7 @@ onMounted(async () => {
           </el-form>
           <div class="btn-row">
             <el-button type="primary" size="large" :loading="creatingCustomer" @click="submitCustomer">
-              下一步：创建客户
+              下一步：新建AI分析
             </el-button>
           </div>
         </template>
@@ -314,9 +314,10 @@ onMounted(async () => {
             </span>
           </div>
           <el-divider />
-          <div class="card-title">新建分析案例</div>
-          <el-form label-width="90px" label-position="left" class="intake-form">
-            <el-form-item label="案例名称" required>
+          <div class="card-title">新建AI分析</div>
+          <!-- 标签列 100px：「AI分析名称」+必填星号在 90px 内会折行 -->
+          <el-form label-width="100px" label-position="left" class="intake-form">
+            <el-form-item label="AI分析名称" required>
               <el-input v-model="caseForm.name" maxlength="200" placeholder="如：2026 年 10 月健康分析" />
             </el-form-item>
             <el-form-item label="检测日期" required>
@@ -335,7 +336,7 @@ onMounted(async () => {
           <div class="btn-row">
             <el-button size="large" @click="step = 1">上一步</el-button>
             <el-button type="primary" size="large" :loading="creatingCase" @click="submitCase">
-              创建案例，去上传报告
+              创建AI分析，去上传报告
             </el-button>
           </div>
         </template>
@@ -356,15 +357,15 @@ onMounted(async () => {
             </template>
           </el-result>
           <p class="done-note">
-            下一步：上传检测报告（PDF/JPG/PNG/Excel，挂到本案例）→ OCR 校验逐行确认 → 系统总览计算。
-            也可稍后从侧栏「报告上传」进入（客户与案例已就绪）。
+            下一步：上传检测报告（PDF/JPG/PNG/Excel，挂到本次AI分析）→ OCR 校验逐行确认 → 系统总览计算。
+            也可稍后从侧栏「报告上传」进入（客户与AI分析已就绪）。
           </p>
         </template>
       </div>
     </div>
 
     <footer class="page-footer">
-      客户与案例仅创建人可见（数据隔离）· 问卷信息模块待业务输入（D03）后并入本页 · 建档与案例创建全程审计留痕。
+      客户与AI分析仅创建人可见（数据隔离）· 问卷信息模块待业务输入（D03）后并入本页 · 建档与AI分析创建全程审计留痕。
     </footer>
   </div>
 </template>

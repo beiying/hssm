@@ -335,7 +335,7 @@ def dry_run(
     if db.get(AnalysisCase, case_id) is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail={"code": "not_found", "message": f"案例 {case_id} 不存在"},
+            detail={"code": "not_found", "message": f"AI分析 {case_id} 不存在"},
         )
     condition = row.condition or {}
     detail: dict[str, Any]

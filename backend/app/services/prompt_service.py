@@ -251,7 +251,7 @@ def dry_run(
     row = _get_version(db, key, version)
     case = db.get(AnalysisCase, case_id)
     if case is None:
-        raise _not_found(f"案例 {case_id} 不存在")
+        raise _not_found(f"AI分析 {case_id} 不存在")
 
     from app.ai.service import build_context  # 局部导入避免 ai.service ↔ 本模块环
 

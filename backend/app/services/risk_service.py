@@ -148,7 +148,7 @@ def calculate_case_risk(
             status_code=status.HTTP_409_CONFLICT,
             detail={
                 "code": "conflict",
-                "message": "该案例尚无状态计算结果：请先在「系统总览」执行状态计算，"
+                "message": "该AI分析尚无状态计算结果：请先在「系统总览」执行状态计算，"
                 "再计算疾病风险",
             },
         )
@@ -390,7 +390,7 @@ def doctor_review_risk(
             status_code=status.HTTP_409_CONFLICT,
             detail={
                 "code": "conflict",
-                "message": "该案例尚未执行风险计算，请先计算后再填写医生复核结论",
+                "message": "该AI分析尚未执行风险计算，请先计算后再填写医生复核结论",
             },
         )
 

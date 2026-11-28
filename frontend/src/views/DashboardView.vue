@@ -115,7 +115,8 @@ function pendingFeature(name: string): void {
 }
 
 function createCustomer(): void {
-  void router.push({ path: '/customers', query: { create: '1' } })
+  // 新建客户统一走建档向导（与列表页「新建客户」、侧栏「客户信息」同页）
+  void router.push('/customer-intake')
 }
 
 function genderLabel(gender: string | null): string {
@@ -226,7 +227,7 @@ onMounted(() => {
       <div class="hssm-card table-card">
         <div class="table-head">
           <span class="th">姓名</span><span class="th">性别</span>
-          <span class="th grow">最近分析案例</span><span class="th">案例状态</span>
+          <span class="th grow">最近AI分析</span><span class="th">AI分析状态</span>
           <span class="th">操作</span>
         </div>
         <div
@@ -270,7 +271,7 @@ onMounted(() => {
 
     <p class="page-note">
       除「我的客户数 / 本周新增」及最近客户表为真实数据外，本页其余指标均为示例数据（对应统计
-      API 待 G2+ 实现，G1 仅客户 / 案例数据模型）· 不展示机构经营、疗效统计、死亡率、再入院率等
+      API 待 G2+ 实现，G1 仅客户 / AI分析数据模型）· 不展示机构经营、疗效统计、死亡率、再入院率等
       V1 范围外指标
     </p>
   </div>

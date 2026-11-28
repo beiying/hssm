@@ -94,7 +94,7 @@ def _build_input_snapshot(db: Session, case: AnalysisCase) -> dict[str, Any]:
     tasks = _calculable_tasks(db, case.id)
     if not tasks:
         raise OrchestratorError(
-            "案例下无可计算数据：请先上传报告并完成 OCR 校验（确认后存在有效"
+            "该AI分析下无可计算数据：请先上传报告并完成 OCR 校验（确认后存在有效"
             "映射的任务才可分析）"
         )
     rows = db.execute(
@@ -190,7 +190,7 @@ def run_full_analysis(db: Session, task: AiAnalysisTask) -> None:
         raise OrchestratorError(f"任务 {task.id} 非 full_analysis 类型")
     case = db.get(AnalysisCase, task.case_id)
     if case is None:
-        raise OrchestratorError(f"案例 {task.case_id} 不存在")
+        raise OrchestratorError(f"AI分析 {task.case_id} 不存在")
 
     snapshot = _build_input_snapshot(db, case)
     task.input_snapshot = snapshot

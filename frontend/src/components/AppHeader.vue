@@ -62,7 +62,7 @@ function handleUserCommand(cmd: string): void {
       <el-input
         v-model="keyword"
         class="search"
-        placeholder="搜索客户 / 案例"
+        placeholder="搜索客户 / AI分析"
         :prefix-icon="Search"
         @keyup.enter="handleSearch"
       />

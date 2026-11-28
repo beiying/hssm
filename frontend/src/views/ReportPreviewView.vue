@@ -78,7 +78,7 @@ onMounted(async () => {
           v-if="hasCases"
           v-model="selectedCaseId"
           filterable
-          placeholder="选择分析案例"
+          placeholder="选择AI分析"
           class="case-select"
         >
           <el-option
@@ -108,7 +108,7 @@ onMounted(async () => {
 
     <template v-if="!hasCases">
       <div class="hssm-card">
-        <EmptyState title="暂无分析案例" desc="报告按案例生成：请先创建客户与分析案例">
+        <EmptyState title="暂无AI分析" desc="报告按AI分析生成：请先创建客户与AI分析">
           <el-button type="primary" @click="goCustomers">前往客户列表</el-button>
         </EmptyState>
       </div>

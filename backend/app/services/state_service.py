@@ -160,7 +160,7 @@ def calculate_case_state(
             status_code=status.HTTP_409_CONFLICT,
             detail={
                 "code": "conflict",
-                "message": "案例下无可计算数据：请先上传报告并完成 OCR 校验（确认后存在有效映射的任务才可计算）",
+                "message": "该AI分析下无可计算数据：请先上传报告并完成 OCR 校验（确认后存在有效映射的任务才可计算）",
             },
         )
 
@@ -309,7 +309,7 @@ def set_doctor_final(
             status_code=status.HTTP_409_CONFLICT,
             detail={
                 "code": "conflict",
-                "message": "该案例尚未执行状态计算，请先计算后再填写医生最终结论",
+                "message": "该AI分析尚未执行状态计算，请先计算后再填写医生最终结论",
             },
         )
 

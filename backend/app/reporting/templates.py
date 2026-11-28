@@ -73,7 +73,7 @@ def _customer_section(c: dict) -> str:
 <h2>一、客户基本信息与数据来源</h2>
 <table>
   <tr><th>客户</th><td>{_e(c['name'])}</td><th>性别</th><td>{_e(c['gender'] or '—')}</td></tr>
-  <tr><th>案例</th><td>{_e(c['case_name'])}</td><th>检测日期</th><td>{_e(c['case_date'])}</td></tr>
+  <tr><th>AI分析</th><td>{_e(c['case_name'])}</td><th>检测日期</th><td>{_e(c['case_date'])}</td></tr>
 </table>
 <p class="note">数据来源：</p>
 <table>{rows}</table>

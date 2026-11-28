@@ -189,7 +189,7 @@ def _gate_state_and_risk(db: Session, case_id: int) -> None:
             status_code=status.HTTP_409_CONFLICT,
             detail={
                 "code": "conflict",
-                "message": "该案例尚无状态计算结果：请先在「系统总览」执行状态计算，"
+                "message": "该AI分析尚无状态计算结果：请先在「系统总览」执行状态计算，"
                 "再计算干预建议",
             },
         )
@@ -204,7 +204,7 @@ def _gate_state_and_risk(db: Session, case_id: int) -> None:
             status_code=status.HTTP_409_CONFLICT,
             detail={
                 "code": "conflict",
-                "message": "该案例尚无疾病风险计算结果：请先在「疾病风险」执行风险"
+                "message": "该AI分析尚无疾病风险计算结果：请先在「疾病风险」执行风险"
                 "计算，再计算干预建议",
             },
         )
@@ -382,7 +382,7 @@ def doctor_review_intervention(
             status_code=status.HTTP_409_CONFLICT,
             detail={
                 "code": "conflict",
-                "message": "该案例尚未执行干预计算，请先计算后再填写医生复核结论",
+                "message": "该AI分析尚未执行干预计算，请先计算后再填写医生复核结论",
             },
         )
 

@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { Plus, Search } from '@element-plus/icons-vue'
-import { createCustomer, listCustomers } from '@/api/customers'
+import { listCustomers } from '@/api/customers'
 import { listCases } from '@/api/cases'
 import EmptyState from '@/components/EmptyState.vue'
 import PageHeader from '@/components/PageHeader.vue'
@@ -42,25 +41,6 @@ const pagedRows = computed(() => {
   const start = (currentPage.value - 1) * pageSize
   return rows.value.slice(start, start + pageSize)
 })
-
-const dialogVisible = ref(false)
-const creating = ref(false)
-const formRef = ref<FormInstance>()
-const form = ref({
-  name: '',
-  gender: null as Gender | null,
-  birth_date: null as string | null,
-  phone: '',
-  notes: '',
-})
-
-const rules: FormRules = {
-  name: [
-    { required: true, message: '请输入客户姓名', trigger: 'blur' },
-    { max: 100, message: '姓名不超过 100 字', trigger: 'blur' },
-  ],
-  phone: [{ max: 30, message: '联系方式不超过 30 字', trigger: 'blur' }],
-}
 
 function applyFilters(items: Customer[]): Customer[] {
   return items.filter((c) => {
@@ -113,35 +93,21 @@ function handlePageChange(page: number): void {
   void loadCustomers()
 }
 
-function openCreateDialog(): void {
-  form.value = { name: '', gender: null, birth_date: null, phone: '', notes: '' }
-  dialogVisible.value = true
-}
-
-async function handleCreate(): Promise<void> {
-  const valid = await formRef.value?.validate().catch(() => false)
-  if (!valid) return
-  creating.value = true
-  try {
-    await createCustomer({
-      name: form.value.name.trim(),
-      gender: form.value.gender,
-      birth_date: form.value.birth_date,
-      phone: form.value.phone.trim() || null,
-      notes: form.value.notes.trim() || null,
-    })
-    ElMessage.success('客户创建成功')
-    dialogVisible.value = false
-    await loadCustomers()
-  } catch {
-    // 错误提示由 http 拦截器统一处理
-  } finally {
-    creating.value = false
-  }
+/** 新建客户统一走建档向导（与侧栏「客户信息」同页）：新建客户 → 新建AI分析 → 上传报告 */
+function goCreateCustomer(): void {
+  void router.push('/customer-intake')
 }
 
 function goDetail(row: Row): void {
   void router.push(`/customers/${row.customer.id}`)
+}
+
+/** 沿建档向导 pickExisting 口径：单案例客户直带 caseId 落到该案例；
+ * 多案例/无案例只带 customerId，到上传页页头再选案例（避免误传到错误案例） */
+function goUpload(row: Row): void {
+  const query: Record<string, string> = { customerId: String(row.customer.id) }
+  if (row.customer.case_count === 1 && row.latestCase) query.caseId = String(row.latestCase.id)
+  void router.push({ path: '/report-upload', query })
 }
 
 function genderLabel(gender: string | null): string {
@@ -172,21 +138,13 @@ function formatDate(value: string | null): string {
   return value ? value.slice(0, 10) : '—'
 }
 
-// 头部全局搜索 / Dashboard 新建入口通过 query 传入
+// 头部全局搜索通过 query 传入
 watch(
   () => route.query.search,
   (value) => {
     keyword.value = typeof value === 'string' ? value : ''
     currentPage.value = 1
     void loadCustomers()
-  },
-  { immediate: true }
-)
-
-watch(
-  () => route.query.create,
-  (value) => {
-    if (value === '1' && !dialogVisible.value) openCreateDialog()
   },
   { immediate: true }
 )
@@ -203,7 +161,7 @@ onMounted(() => {
       subtitle="数据范围：本人创建的客户（机构内共享可见范围未实现）"
     >
       <template #actions>
-        <el-button type="primary" size="large" @click="openCreateDialog">
+        <el-button type="primary" size="large" @click="goCreateCustomer">
           <el-icon class="btn-icon"><Plus /></el-icon>新建客户
         </el-button>
       </template>
@@ -225,8 +183,8 @@ onMounted(() => {
         placeholder="状态：全部"
         clearable
       >
-        <el-option label="已创建（有案例）" value="has_case" />
-        <el-option label="无案例" value="no_case" />
+        <el-option label="已创建（有AI分析）" value="has_case" />
+        <el-option label="无AI分析" value="no_case" />
       </el-select>
       <el-date-picker
         v-model="dateRange"
@@ -245,8 +203,8 @@ onMounted(() => {
       <div class="table-head">
         <span class="th w-name">姓名</span><span class="th w-gender">性别</span>
         <span class="th w-age">年龄</span><span class="th w-phone">联系方式</span>
-        <span class="th w-count">案例数</span><span class="th grow">最近分析案例</span>
-        <span class="th w-status">案例状态</span><span class="th w-date">创建时间</span>
+        <span class="th w-count">AI分析数</span><span class="th grow">最近AI分析</span>
+        <span class="th w-status">AI分析状态</span><span class="th w-date">创建时间</span>
         <span class="th w-op">操作</span>
       </div>
 
@@ -273,7 +231,10 @@ onMounted(() => {
           <template v-else>—</template>
         </span>
         <span class="td num w-date">{{ formatDate(row.customer.created_at) }}</span>
-        <span class="td w-op"><a class="a-link" @click.stop="goDetail(row)">详情</a></span>
+        <span class="td w-op">
+          <a class="a-link" @click.stop="goDetail(row)">详情</a>
+          <a class="a-link" @click.stop="goUpload(row)">上传报告</a>
+        </span>
       </div>
 
       <EmptyState
@@ -293,39 +254,6 @@ onMounted(() => {
         @current-change="handlePageChange"
       />
     </div>
-
-    <el-dialog v-model="dialogVisible" title="新建客户" width="480px">
-      <el-form ref="formRef" :model="form" :rules="rules" label-position="top" hide-required-asterisk>
-        <el-form-item label="姓名" prop="name">
-          <el-input v-model="form.name" maxlength="100" placeholder="必填" />
-        </el-form-item>
-        <el-form-item label="性别">
-          <el-select v-model="form.gender" placeholder="可不选" clearable>
-            <el-option label="男" value="male" />
-            <el-option label="女" value="female" />
-            <el-option label="其他" value="other" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="出生日期">
-          <el-date-picker
-            v-model="form.birth_date"
-            type="date"
-            value-format="YYYY-MM-DD"
-            placeholder="可不选"
-          />
-        </el-form-item>
-        <el-form-item label="联系方式" prop="phone">
-          <el-input v-model="form.phone" maxlength="30" placeholder="可不填" />
-        </el-form-item>
-        <el-form-item label="备注">
-          <el-input v-model="form.notes" type="textarea" :rows="2" placeholder="可不填" />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="creating" @click="handleCreate">创建</el-button>
-      </template>
-    </el-dialog>
   </div>
 </template>
 
@@ -407,10 +335,11 @@ onMounted(() => {
 .w-gender { width: 48px; }
 .w-age { width: 48px; }
 .w-phone { width: 110px; }
-.w-count { width: 56px; }
+.w-count { width: 72px; }
 .w-status { width: 84px; }
 .w-date { width: 96px; }
-.w-op { width: 48px; }
+.w-op { width: 96px; }
+.w-op .a-link + .a-link { margin-left: 10px; }
 
 .table-row {
   height: 41px;

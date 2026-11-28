@@ -129,7 +129,7 @@ async function openDryRun(key: string): Promise<void> {
 
 async function runDryRun(): Promise<void> {
   if (!dryRunVersion.value || !dryRunCaseId.value) {
-    ElMessage.warning('请选择版本与案例')
+    ElMessage.warning('请选择版本与AI分析')
     return
   }
   dryRunRunning.value = true
@@ -191,7 +191,7 @@ async function handleApprove(evidenceRef: string, note: string): Promise<void> {
       :closable="false"
       show-icon
       title="改模板不发版：新建版本 → 试运行预览 → 激活生效"
-      description="试运行会对所选案例真实调用一次当前 Provider（在线 Provider 时为一次真实 API 调用），结果不落任务表、仅审计留痕。"
+      description="试运行会对所选AI分析真实调用一次当前 Provider（在线 Provider 时为一次真实 API 调用），结果不落任务表、仅审计留痕。"
     />
 
     <div v-loading="loading" class="prompt-list">
@@ -283,7 +283,7 @@ async function handleApprove(evidenceRef: string, note: string): Promise<void> {
         <el-select v-model="dryRunVersion" placeholder="选择版本" style="width: 140px">
           <el-option v-for="v in dryRunVersionOptions" :key="v.id" :label="`v${v.version}（${v.status}）`" :value="v.version" />
         </el-select>
-        <el-select v-model="dryRunCaseId" placeholder="选择案例" filterable style="width: 280px">
+        <el-select v-model="dryRunCaseId" placeholder="选择AI分析" filterable style="width: 280px">
           <el-option v-for="c in cases" :key="c.id" :label="`${c.name}（id ${c.id}）`" :value="c.id" />
         </el-select>
         <el-button type="primary" :loading="dryRunRunning" @click="runDryRun">执行</el-button>
@@ -295,7 +295,7 @@ async function handleApprove(evidenceRef: string, note: string): Promise<void> {
         />
         <div class="dry-run-output mono">{{ JSON.stringify(dryRunResult.output, null, 2) }}</div>
       </template>
-      <p v-else class="hint">试运行不落任务表、只写审计；输出已过禁词与完整性校验（在线 Provider）。案例须已有状态计算结果。</p>
+      <p v-else class="hint">试运行不落任务表、只写审计；输出已过禁词与完整性校验（在线 Provider）。AI分析须已有状态计算结果。</p>
     </el-dialog>
 
     <AdminApproveDialog

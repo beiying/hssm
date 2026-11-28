@@ -81,7 +81,7 @@ def start_full_analysis(
             status_code=status.HTTP_409_CONFLICT,
             detail={
                 "code": "conflict",
-                "message": "案例下无可计算数据：请先上传报告并完成指标校验，"
+                "message": "该AI分析下无可计算数据：请先上传报告并完成指标校验，"
                 "再启动 AI 分析",
             },
         )
@@ -98,7 +98,7 @@ def start_full_analysis(
             status_code=status.HTTP_409_CONFLICT,
             detail={
                 "code": "conflict",
-                "message": "该案例已有进行中的 AI 分析任务，请等待完成或取消后再重新分析",
+                "message": "该AI分析已有进行中的分析任务，请等待完成或取消后再重新分析",
             },
         )
 
@@ -133,7 +133,7 @@ def start_analysis(db: Session, user: User, case: AnalysisCase) -> AiAnalysisTas
             status_code=status.HTTP_409_CONFLICT,
             detail={
                 "code": "conflict",
-                "message": "该案例尚无状态计算结果：请先在「系统总览」执行状态计算，"
+                "message": "该AI分析尚无状态计算结果：请先在「系统总览」执行状态计算，"
                 "再启动 AI 分析",
             },
         )
@@ -150,7 +150,7 @@ def start_analysis(db: Session, user: User, case: AnalysisCase) -> AiAnalysisTas
             status_code=status.HTTP_409_CONFLICT,
             detail={
                 "code": "conflict",
-                "message": "该案例已有进行中的 AI 分析任务，请等待完成或取消后再重新分析",
+                "message": "该AI分析已有进行中的分析任务，请等待完成或取消后再重新分析",
             },
         )
 
@@ -339,7 +339,7 @@ def build_context(db: Session, task: AiAnalysisTask) -> dict[str, Any]:
         .limit(1)
     )
     if execution is None:  # 门禁后理论不可达；防御性兜底
-        raise RuntimeError(f"案例 {task.case_id} 缺少状态计算结果，无法组装 AI 上下文")
+        raise RuntimeError(f"AI分析 {task.case_id} 缺少状态计算结果，无法组装 AI 上下文")
 
     results = {
         row.system: row

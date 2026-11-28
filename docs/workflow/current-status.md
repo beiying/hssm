@@ -1,8 +1,50 @@
 # HSSM 当前开发状态（每轮必须更新）
 
-- 最近更新时间：2026-11-23（**卡 1 AI-triple-engine 后端全链路实现完成并提交 56ba33b**（与基线 V1.2 同批，经用户审核；评分解禁 D15 升格登记）；11-22：三引擎设计定稿 + P16 原型 + 任务卡/登记落盘；11-20：Admin-console 公网同步部署收官；10-31：G11 关闭公网可用）
+- 最近更新时间：2026-11-28（**三轮随做随记已审核提交：客户列表「上传报告」入口 / 新建客户入口统一走向导 / 「分析案例」文案统一为「AI分析」**；11-23：卡 2 AI-analysis-page 前端单页五 Tab 实现完成（待用户审核）、卡 1 后端全链路已提交 56ba33b；11-22：三引擎设计定稿 + P16 原型；11-20：Admin-console 公网部署收官；10-31：G11 关闭公网可用）
 
-## 2026-11-23 卡 1 AI-triple-engine 后端全链路实现完成（待用户审核提交）
+## 2026-11-28 客户列表操作列新增「上传报告」入口（用户需求随做随记，用户审核通过已提交）
+
+- **需求**：客户列表页操作栏增加「上传报告」，点击进入该客户的报告上传页。
+- **拍板（brainstorming 单问，用户选推荐项）**：案例预选口径沿建档向导 `pickExisting`——案例数为 1 的客户直带 `caseId` 落到该案例；多案例/无案例只带 `customerId`，到上传页页头再选案例（避免多案例时没留意就传到错误案例；与「客户信息」页「去继续分析」现有行为一致）。
+- **实现（纯前端，零后端零迁移零新 API，仅 `views/CustomersView.vue` 三处）**：新增 `goUpload(row)`（`case_count === 1 && latestCase` 才附带 `caseId`，数据取自行内已加载的最近案例，零新增请求）；操作列加 `.a-link`「上传报告」（`@click.stop`，与同格「详情」同为全站行内主色文字操作）；`.w-op` 48→96px + 相邻链接 10px 间距。
+- **验证（真实运行，先 RED 后 GREEN）**：`npm run build` 通过（`vue-tsc -b` 退出码 0）；Playwright（临时目录重装 `/tmp/hssm-pw`，channel=chrome，`addInitScript` 注入登录态、无需种子页）对 vite 5173 + dev 库 **13/13 全过**——RED 基线先确认操作列仅 `["详情"]`；GREEN：操作列两项+96px 无溢出、单案例真实数据（e2e_doctor 客户 11/案例 13）落 `/report-upload?customerId=11&caseId=13` 且上传页客户/案例已预选（信息条就绪）、多案例与无案例分支经**网络层改写 `case_count`/案例列表响应**覆盖（零写库）均只带 customerId、客户已选、案例待选占位+引导空态、「详情」回归仍落 `/customers/11`；截图三张目检全过，晋升 `docs/design/exports/customers-upload-link-{list,upload-single,upload-multi}.png`。
+- **过程如实**：首轮脚本 `waitForURL` 正则漏查询串（`/report-upload$` 匹配不到带 `?` 的地址）误报超时——日志已显示实际导航到正确 URL，属脚本缺陷；次轮两条 FAIL 为上传页 `onMounted` 异步回填前读下拉框文本的时序问题（单案例场景因先等信息条未踩到），改为显式等待客户名出现（等不到即判失败）后 13/13。
+- **边界与遗留**：无案例客户点「上传报告」落到上传页引导空态（文案「新客户请从『客户信息』建档向导开始」对老客户略不贴切，属上传页既有文案未动）；真实浏览器点击体验待用户复核；原型 hssm-v1.pen 未同步本改动，如需对齐由用户在 Pencil 手动处理（沿先例登记）。
+- **同日追加（用户需求·新建客户入口统一走向导 + 向导按钮文案，用户审核通过已提交）**：①列表页「新建客户」由页内弹窗改为跳转建档向导 `/customer-intake`（与侧栏「客户信息」同页）；②brainstorming 单问拍板**全站统一走向导、移除旧弹窗**——工作台「新建客户」由 `/customers?create=1` 改为直跳向导，列表页 el-dialog 表单/rules/handleCreate/openCreateDialog/`?create=1` watcher 及随之未用的 import 一并删除（净 −70 行；旧弹窗只建客户不建案例属断头路）；③向导第 1 步按钮「下一步：创建客户」→「下一步：新建AI分析」（仅按钮文案；步骤条与第二步标题「新建分析案例」、按钮「创建案例，去上传报告」未动，术语是否统一待用户定）。**验证（真实运行）**：build 通过（vue-tsc 退出码 0，noUnusedLocals 兜底）；Playwright **8/8 先 RED（2/8）后 GREEN**——列表页按钮落向导且 el-dialog=0、侧栏「客户信息」同落点、工作台按钮落向导、`/customers?create=1` 不再弹窗、`?search=` 回填回归、按钮文案新旧断言；上一轮「上传报告」13/13 回归重跑通过；截图晋升 `exports/intake-entry-step1.png`。**过程如实**：删弹窗状态块时一次 Edit 范围写错，误吞 hasActiveFilter 函数体/pagedRows/applyFilters 函数头，读回后精确还原并经 `git diff -U0` 核对该区域零 hunk。**观察（未动，待拍板）**：向导步骤条 `:active="step"` 为 1 基而 EP `active` 为 0 基，停在第 1 步时高亮落在第 2 步「新建分析案例」（既有问题，建议改 `step - 1`）。
+
+## 2026-11-28 「分析案例/案例」用户可见文案统一为「AI分析」（用户需求随做随记，用户审核通过已提交；5 个与卡 2 交织的文件除外）
+
+- **需求与口径**：用户三次明确「分析案例统一改为 AI分析」。口径：实体文案一律「AI分析」（不带空格，按用户写法）；既有动作「AI 分析」（侧栏项/页头按钮，带空格）不动；两者同句时改写去重（如「该AI分析已有进行中的分析任务」）；「本案例」形态改「本次AI分析」。
+- **范围（改 25 文件 109 处）**：前端 16 文件 68 处（向导/客户详情/客户列表/上传/预览/发布/AI 分析页/OCR 列表/工作台/全局搜索/H5 报告标签/上传对话框/管理台两页）+ 后端 8 文件 17 处用户可见文案（接口报错 message、任务错误文案、PDF 模板「案例」表头）+ 医生操作手册 24 处（含「其他入口」一句按今日新建客户走向导如实更正）。**不改**：代码标识符/接口路径/DB 字段、代码注释、发给 LLM 的上下文键名（`案例名`/`案例输入`）、OpenAPI 描述、PRD 基线、.pen 原型。
+- **方式**：显式映射表脚本 `/tmp/hssm-pw/rename_case.py`（108 条 old→new，先空跑核对每条命中次数=109 处全符再写盘），不做正则批量替换；应用后 grep 前端非注释残留 0、手册残留 0。连带两处列宽：客户列表 `.w-count` 56→72px（「AI分析数」）；向导第 2 步表单 `label-width` 90→100px（「AI分析名称」+必填星号在 90px 内折行，截图发现后修）。
+- **前端验证（真实运行）**：`vue-tsc -b` 退出码 0 + `npm run build` 通过；Playwright 逐页扫描 **35/35 先 RED（3/33）后 GREEN**——10 个页面（工作台/客户列表/详情/向导/上传两态/OCR 列表/AI 分析/预览/发布）可见文本 + placeholder + title 无「案例」残留（dev 库案例名「三引擎端到端案例」属用户数据，扫描前剔除）、关键新文案齐全、表头/标签不溢出；向导第 2 步经网络层 mock 建档 POST（零写库）断言新文案 + 标签单行（32px=行高）；前两轮回归重跑 13/13、8/8（旧脚本按新文案同步期望）。截图四张晋升 `docs/design/exports/term-ai-analysis-{customers,detail,intake-step2,ocr-list}.png`。
+- **后端测试（真实运行，如实）**：全量 pytest 后台 **1431s（23:51）跑完：464 通过 / 2 失败**（`test_migration_0012.py` 升降级两用例）。**2 失败为基础设施假失败**：单独重跑报 `psycopg.OperationalError: server closed the connection unexpectedly`，`dig` 实查 RDS 域名当前解析到**新坏 IP 28.0.0.60**（10-28 登记问题的又一坏记录，此前为 .23/.130）；仅对测试进程以 `DATABASE_URL` 直连好 IP 172.16.3.179 重跑该文件 **2/2 通过（26.9s）**。结论：本轮后端无回归；未再跑第二遍全量（机器负载 20/12 核、全量约 24 分钟），干净 466 基线留提交前用好 IP 补跑。另：后台命令经 `| tail` 管道掩盖了 pytest 退出码（通知显示 0），结果须以输出为准。
+- **安全卫生（如实）**：排障时一条提取主机名的 `sed` 写错，致 `backend/.env` 的数据库连接串（含密码）被回显到本轮会话转录；密码未写入任何仓库文件，建议轮换该数据库密码（沿「转录脱敏」先例登记）。
+- **过程如实**：同名冲突澄清问题被用户中止（要求直接改）；验证脚本三处自身缺陷（必现文案写在不可见的第 1 步、未填姓名被前置校验拦截、旧脚本期望旧文案）均为脚本问题非产品缺陷；高负载下 `networkidle` 超时两次，改 `domcontentloaded`+元素等待。
+- **提交范围（11-28 用户确认后提交）**：仅含三轮独占文件——后端 8 文件、前端 9 文件（CustomersView/DashboardView/CustomerIntakeView/ReportPreviewView/ReportPublishView/AdminPromptsView/AppHeader/ReportFilesDialog/ReportSections）、医生手册、8 张证据截图、本状态文档。**`CustomerDetailView`/`ReportUploadView`/`OcrReviewListView`/`AiAnalysisView`/`AdminRulesView` 五文件的文案改动落在卡 2 未提交代码内无法干净拆分，连同 `components/analysis/*` 留在工作区随卡 2 提交——HEAD 内术语暂未完全统一属预期**；提交后的树未单独构建（工作区整体 build 通过，独占文件不依赖卡 2 未提交代码）。
+- **遗留/观察**：①实体「AI分析」与动作「AI 分析」同名，AI 分析页选择器「选择AI分析」与按钮「AI 分析」并排，需用户目检确认可接受；②手册既有陈旧页名（「系统总览」「AI 分析解读」等卡 2 已退役页面）与后端提示语中的同名页名未动（非本轮范围）；③向导步骤条 `:active` 1 基/0 基错位（上一轮已登记）；④原型 .pen 未同步。
+
+## 2026-11-23 卡 2 AI-analysis-page 前端单页五 Tab 实现完成（待用户审核）
+
+- **实现（纯前端·零后端零迁移零新 API，2 增 1 重写 4 删 8 改）**：
+  - **单页五 Tab** `/ai-analysis`（Tab 走 `?tab=`，默认八大系统，P16 原型落地）：页头案例选择 + 「AI 分析」主按钮（MagicStick 图标；门禁=指标校验完成+无进行中任务，未确认禁用带 tooltip；进行中显示 State→Decision→Knowledge 三阶段 el-steps 进度卡，3s 轮询完成自动刷新各 Tab；失败显示错误+重试；进行中可取消）+ 演示数据标注；信息条（模型 deepseek-chat·任务 #·生成时间·「结论由 AI 产生，须经医生审核」+演示态）；页脚红线说明常驻
+  - **八大系统 Tab**（新内容）：评分卡（71 分+等级 tag+四段色带带游标+结论分布+演示公式 demo-v1 说明「代码确定性推导 LLM 不打分·同结论必同分」）+ 八系统卡网格（AI 来源小标、无数据系统「无法评估·证据不足」空态、命中=引用 N 条规则码）+ 每卡「AI 依据与引用」抽屉（AI 结论对比面板+①引用规则码闭集+②输入指标标准化值+③该系统三维解释含引用折叠；历史医生结论只读展示）
+  - **指标 Tab**：G9 内容原样迁入（六态筛选/医生标注对话框保留——设计明示指标层机制不动/State 联动 chip 改页内切 Tab）；**疾病风险 Tab**：四级标签（高/中/轻度/未升高，与后端 risk_templates 词表一致；徽标配色 high红/moderate橙/low黄/no_elevation绿+文字双通道）、来源感知信息条与追溯抽屉（AI 行显示引用规则码+「无引擎命中明细」说明，规则期行保留命中表）；**专业解读 Tab**：24 解释按系统分组+引用折叠+客户话术草稿只读折叠+「只读视图·医生审核归报告级」提示；**结构化干预 Tab**：五类卡+空态原因+详情抽屉，复查建议卡仅有数据时显示（AI 路径 0 条实测隐藏，规则期留痕数据如实保留）
+  - **医生分块操作全面移除**（拍板⑥：分块确认被否，报告级审核保留）：状态医生结论填写/风险医生复核/干预医生复核/解读采纳·存疑·编辑四类对话框不再渲染，后端端点未动（doctor-final 留痕数据只读展示）
+  - **旧路由退役重定向**（保留 caseId）：/state-overview→?tab=systems、/abnormal-indicators→?tab=indicators、/risk→?tab=risk、/interventions→?tab=interventions；侧栏「AI 辅助分析」+「结构化干预」两组九项收敛为「AI 辅助分析 / AI 分析」单项（interventions 锚点高亮特判随之删除）；跨页引用同步：客户详情两入口（进入分析→systems/专业解读→interpretation）、OCR 详情「前往异常指标标记」→tab=indicators、报告门禁 gateTargetLabel 更新（/ocr-review、/ai-analysis 新判据）
+  - **类型与 API 层**：RiskLevel 四级+RISK_LEVEL_BADGE_STATES、AiTaskBrief +analysis_type/stage/score/score_formula_version、三结果项 +source、AI_STAGE_LABELS/SCORE_BANDS/scoreBandLabel；api/aiAnalysis.ts start 改指新 `POST /cases/{id}/ai-analysis`（旧 /start 已 410）
+  - **遗留①关闭**：AdminRulesView RISK_ACTIONS 词表两级→四级+两拒答态（high/moderate/low/no_elevation/need_further_examination/need_doctor_review），admin 表单模式建四级规则不再依赖 JSON 模式
+- **验证（真实运行）**：
+  - `npm run build` 通过（vue-tsc 严格 0 错误；删临时种子页后复建再次通过）
+  - **dev 库 Playwright（channel=chrome，注入登录态）DOM 断言 25/25 全过 + 截图六张目检全过并晋升 `docs/design/exports/card2-*.png`**：主页面（侧栏单项高亮/页头按钮/信息条/评分卡 71·一般·demo-v1·色带游标/八卡含 AI 标注与空态/页脚红线）、指标 Tab（筛选/表/标注入口/State 联动 chip）、风险 Tab（三级实测标签 DLP 轻度·HUA 中度·GLU 未升高+引用规则码）、专业解读（24 解释 50 引用/证据不足固定文案如实展示/只读零医生按钮）、干预（3 类推荐 8 条目+两空态卡+复查卡隐藏）、抽屉（规则码 MET-FPG-ELEV+输入指标+三维解释）；四条旧路由重定向实测 URL 落点正确（caseId 保留）；「无分块医生操作」以全页文本断言（采纳/医生复核零出现）
+- **诚实性与边界**：新一轮「AI 分析」启动/轮询/失败重试链路未实测（需 redis+dramatiq+真实 DeepSeek，沿卡 1 e2e 已覆盖后端链路；按钮只读态门禁已核实）；规则引擎期案例降级展示分支（source='rule_engine'）未目检（e2e_doctor 名下仅案例 13；代码按 source 切换文案）；真实浏览器人工体验（输入法/悬停）待用户复核
+- **过程排障（如实）**：Chrome `--headless=new --screenshot` 与 `--virtual-time-budget` 在本机不兼容——同参数 `--dump-dom` 落正确页面而 screenshot 停在登录首帧（对照实验：种子页内联脚本在 screenshot 模式未执行，页面停在初始文本）；改用 Playwright（临时目录安装，channel=chrome 复用系统 Chrome）完成全部验证。期间「二次登录致旧 token 失效」假线索经后端日志排除（零 401）。教训：截图验证遇静默异常时先做同参数 dump-dom 对照，再换工具，勿反复重拍
+- **遗留**：①ECS 公网发版待做（迁移 0012 + pydantic-ai 镜像 + 本卡 dist，归部署卡）②P16 侧栏「sparkles」图标以 MagicStick 落地（EP 图标集无同名，与原「AI 分析解读」一致）③hssm-v1.pen 侧栏组件需用户在 Pencil 手动同步收敛（沿 P12 先例登记）④**dev 库脏数据**：案例 9 僵尸任务 7（11-15 explanation 类型 pending，redis 队列消息丢失遗留）阻塞该案例新分析——用户可在新页面点「取消」自行解除（占用卡已可见）；同类风险（redis 无持久化 + 服务重启丢队列 → DB 任务行恒 pending）已具出口，ECS 若遇同形态同法处置
+- **用户实测反馈追加修复（同日）**：案例 9 点「AI 分析」409 但页面无进行中状态——①根因=上述僵尸任务阻塞门禁 ②页面 bug=inFlight 只看 full_analysis 类型。修复：inFlightTask 全类型口径（与后端门禁一致）+ 非 full 类型通用占用卡（任务号/创建时间/说明+取消按钮）+ 取消/轮询 watch 改挂 inFlightTask；合成僵尸任务于案例 13 Playwright 实测占用卡/按钮禁用/取消解堵全过（测试行 DELETE 零残留，截图 `card2-stale-task-banner.png` 晋升，build 复验通过）
+- **用户需求追加（同日·OCR 任务取消与删除，前后端小增量）**：报告上传页文件排在「排队中」无出口（用户名下 31/32/33 三条 11-15 僵尸 pending，同任务 7 现象）——①后端新增 `POST /ocr/tasks/{id}/cancel`（仅 pending 可取消→cancelled+finished_at+审计 `ocr_task_cancelled`；parsing 及之后 409 如实拒——worker 进程内解析无法经 DB 中止；cancelled 可删不可重试），status 列为 String 无需迁移；②前端：OcrStatus+cancelled 标签「已取消」、上传页文件行操作扩为「pending→取消排队 / failed→重试+删除 / waiting·confirmed·cancelled→删除（ElMessageBox 确认，calculable 无删除入口）」、OCR 校验列表 pending 行加「取消」；③验证：TDD 5 项新增先 RED 后 GREEN（僵尸 pending 模拟用直改库）+ **全量 466/466 真实全绿（17:52，机器四服务并行所致时长）** + npm build 通过 + 端点冒烟（bogus id 404=路由与归属门禁在）；④服务重启：案例 9 AI 分析成功后（任务 10 succeeded score 71——用户浏览器端到端真实 DeepSeek 全程走通）uvicorn+worker 已重启加载新代码，vite 热更新无需重启
+- **下一建议**：用户继续浏览器点验（上传页三条僵尸可就地「取消排队」或「删除」后重新上传；案例 9 已可查看完整 AI 分析结果）；审核后提交；ECS 发版卡按需另起
+
+## 2026-11-23 卡 1 AI-triple-engine 后端全链路实现完成（已提交 56ba33b）
 
 - **实现（六模块后端 + 迁移 0012 + 端点退役，前端零改动）**：
   - **编排层** `app/ai/orchestrator.py`：输入快照（指标+文字描述+性别年龄，去标识 D11）→ 规则全量语料（三类 active 序列化 + 闭集 + 演示码子集）→ 知识按系统预检索（引用接地快照编号化）→ 三段顺序 State→Decision→Knowledge → 每段「runner 执行→Pydantic 解析→契约墙（枚举/条数/闭集/互斥）→禁词→违规带纠正重试一次→仍败 failed」→ 评分确定性推导 → **全部校验过后统一落库**；护栏：轮次 16/token 预算 400k（超限 failed 如实记录）
@@ -202,12 +244,12 @@
 - **根因**：RDS 域名（pgm-bp13928zyj015s2s.pg.rds.aliyuncs.com）间歇解析到坏 IP（本轮 28.0.0.23，此前轮次 28.0.0.130——同一登记问题的不同坏记录）；uvicorn 对坏 IP 的同步 DB 连接挂起，耗尽线程池/阻塞事件循环，**进程假死但不崩溃**。
 - **修复（零代码）**：沿 G3/G4/G6/G7 先例，以 `DATABASE_URL` 直连好 IP 172.16.3.179 重启 uvicorn+dramatiq；验证 /health ok、经 vite 代理登录 200、案例列表 10 条正常。
 - **注意**：该 override 仅作用于当前运行实例，`backend/.env` 仍是域名 URL——后续自行重启服务若 DNS 又轮换到坏 IP 会复发；彻底解决归 G11 部署（或把 .env 主机名改为 IP，用户拍板）。另：当日机器高负载（20+）来自其他应用（DevEco/Lark 等），与本服务无关。
-- 当前仓库状态：卡 1 AI-triple-engine 后端全链路**实现完成**（全量 461/461 + dev 真实 DeepSeek 端到端全通）待用户审核提交；11-22 设计定稿产物同批待提交；Admin-console 已收官（1365f07）
-- 当前能力关卡：G10（**已关闭**）；G11（**已关闭**，内测公网可用——**待发版 0012**）；正式生产部署/HTTPS/OSS/备份监控留后续卡
-- 当前任务卡：docs/tasks/AI-triple-engine.md（**实现完成待审核**，完成定义 8/8）；卡 2 AI-analysis-page（前端单页五 Tab）按需另起
-- 工程完成度：G1～G11 关闭 + OCR-real-engine + Admin-console + **AI 三引擎后端全链路**（前端卡 2 未做，旧五页已自动显示 AI 结论）
+- 当前仓库状态：**11-28 三轮随做随记已审核提交（上传报告入口 / 新建客户走向导 / 文案统一 AI分析）——其中与卡 2 交织的 5 个前端文件（CustomerDetailView/ReportUploadView/OcrReviewListView/AiAnalysisView/AdminRulesView）的文案改动仍在工作区，随卡 2 一并提交**；卡 2 AI-analysis-page 前端单页五 Tab + 11-23 OCR 任务取消/删除增量**实现完成待用户审核提交**；卡 1 后端已提交（56ba33b）；Admin-console 已收官（1365f07）
+- 当前能力关卡：G10（**已关闭**）；G11（**已关闭**，内测公网可用——**待发版 0012+新 dist**）；正式生产部署/HTTPS/OSS/备份监控留后续卡
+- 当前任务卡：docs/tasks/AI-analysis-page.md（**实现完成待审核**，完成定义 6/6）；下一卡按需另起（ECS 发版候选）
+- 工程完成度：G1～G11 关闭 + OCR-real-engine + Admin-console + AI 三引擎后端全链路 + **AI 分析前端单页五 Tab**（三引擎架构前后端齐备，演示态）
 - 医学批准状态：尚未提供正式规则与验收凭证（D01～D12 待核实；D13 方向已定：转正前置=业务方新版 PRD、演示态先行；D15 评分/D16 框架已登记；当前规则/知识/LLM/OCR 全部演示态——dev 实测 AI 任务 is_demo=True OR 链生效）
-- 当前分支／提交：main／56ba33b（卡 1 AI-triple-engine 后端实现 + 基线 V1.2 同批；含 11-22 设计定稿产物）
+- 当前分支／提交：main／11-28 随做随记三轮提交（哈希见 `git log`）；代码基线 56ba33b（卡 1 后端 + V1.2）；**卡 2 前端 + OCR 取消/删除增量 + 交织 5 文件文案改动未提交待审**；后端全量 464/466（2 失败=RDS DNS 解析到坏 IP 28.0.0.60 的假失败，直连好 IP 172.16.3.179 重跑通过）
 
 ## 2026-10-26 DeepSeek LLM Provider 接入（G6 真实 LLM；用户提供密钥拍板；待用户复核）
 

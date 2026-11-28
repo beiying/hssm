@@ -68,7 +68,7 @@ const filledCategories = computed(() =>
         <span class="kv-label">客户</span><span>{{ content.customer.name }}</span>
         <span class="kv-label">性别</span><span>{{ content.customer.gender ?? '—' }}</span>
         <span class="kv-label">检测日期</span><span>{{ content.customer.case_date }}</span>
-        <span class="kv-label">案例</span><span>{{ content.customer.case_name }}</span>
+        <span class="kv-label">AI分析</span><span>{{ content.customer.case_name }}</span>
       </div>
       <div class="r-sources">
         <span class="kv-label">数据来源：</span>

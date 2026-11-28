@@ -91,7 +91,7 @@ function validate(file: File): boolean {
 
 async function handleFiles(list: FileList | File[]): Promise<void> {
   if (selectedCaseId.value == null) {
-    ElMessage.warning('请先选择案例（无案例请先在页面中新建）')
+    ElMessage.warning('请先选择AI分析（无AI分析请先在页面中新建）')
     return
   }
   const valid = Array.from(list).filter(validate)
@@ -170,10 +170,10 @@ function formatTime(value: string): string {
   <el-dialog v-model="visible" title="报告上传与解析" width="920px" top="6vh">
     <div class="dialog-body">
       <div class="case-row">
-        <span class="label">归属案例</span>
+        <span class="label">归属AI分析</span>
         <el-select
           v-model="selectedCaseId"
-          placeholder="选择案例"
+          placeholder="选择AI分析"
           style="width: 280px"
           @change="refresh"
         >
@@ -184,7 +184,7 @@ function formatTime(value: string): string {
             :value="c.id"
           />
         </el-select>
-        <span class="hint">文件与 OCR 任务挂接在所选案例下，全程可追溯</span>
+        <span class="hint">文件与 OCR 任务挂接在所选AI分析下，全程可追溯</span>
       </div>
 
       <div
