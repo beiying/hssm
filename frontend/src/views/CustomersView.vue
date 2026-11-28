@@ -98,15 +98,19 @@ function goCreateCustomer(): void {
   void router.push('/customer-intake')
 }
 
+/** 老客户新建 AI 分析：直达建档向导第 2 步（客户已存在，跳过新建客户） */
+function goCreateAiAnalysis(row: Row): void {
+  void router.push({ path: '/customer-intake', query: { customerId: String(row.customer.id) } })
+}
+
 function goDetail(row: Row): void {
   void router.push(`/customers/${row.customer.id}`)
 }
 
-/** 沿建档向导 pickExisting 口径：单案例客户直带 caseId 落到该案例；
- * 多案例/无案例只带 customerId，到上传页页头再选案例（避免误传到错误案例） */
+/** 上传报告：有 AI 分析则默认选中第一个（列表按创建时间倒序，第一个即最近一次）；没有则只带客户、到上传页再建 */
 function goUpload(row: Row): void {
   const query: Record<string, string> = { customerId: String(row.customer.id) }
-  if (row.customer.case_count === 1 && row.latestCase) query.caseId = String(row.latestCase.id)
+  if (row.latestCase) query.caseId = String(row.latestCase.id)
   void router.push({ path: '/report-upload', query })
 }
 
@@ -233,6 +237,7 @@ onMounted(() => {
         <span class="td num w-date">{{ formatDate(row.customer.created_at) }}</span>
         <span class="td w-op">
           <a class="a-link" @click.stop="goDetail(row)">详情</a>
+          <a class="a-link" @click.stop="goCreateAiAnalysis(row)">新建AI分析</a>
           <a class="a-link" @click.stop="goUpload(row)">上传报告</a>
         </span>
       </div>
@@ -338,7 +343,7 @@ onMounted(() => {
 .w-count { width: 72px; }
 .w-status { width: 84px; }
 .w-date { width: 96px; }
-.w-op { width: 96px; }
+.w-op { width: 160px; }
 .w-op .a-link + .a-link { margin-left: 10px; }
 
 .table-row {

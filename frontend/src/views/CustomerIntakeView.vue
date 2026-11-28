@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { createCase, listCases } from '@/api/cases'
 import { createCustomer, listCustomers } from '@/api/customers'
@@ -9,13 +9,17 @@ import { usePageContext } from '@/composables/usePageContext'
 import type { AnalysisCase, Customer } from '@/types/api'
 
 /** P14 客户信息建档（G 向导流程）：新建客户 → 新建分析案例 → 去上传报告。
- * 右侧「已有客户」入口：老客户二次分析不走重复建档，直接带上下文进上传页。 */
+ * 右侧「已有客户」入口：老客户二次分析不走重复建档，直接带上下文进上传页。
+ * 列表页「新建AI分析」入口：?customerId= 指向已有客户时跳过第 1 步直达第 2 步。 */
 
 const router = useRouter()
+const route = useRoute()
 const { setContext } = usePageContext()
 
 type Step = 1 | 2 | 3
 const step = ref<Step>(1)
+// 老客户直达路径（?customerId=）：第 2 步不显示「上一步」（没有上一步，回退会落到空白建档表单）
+const forExistingCustomer = ref(false)
 
 const creatingCustomer = ref(false)
 const creatingCase = ref(false)
@@ -161,11 +165,32 @@ async function submitCase(): Promise<void> {
 
 function resetAll(): void {
   step.value = 1
+  forExistingCustomer.value = false
   createdCustomer.value = null
   createdCase.value = null
   customerForm.value = { name: '', gender: '', birth_date: '', phone: '', notes: '' }
   caseForm.value = { name: '', case_date: '', notes: '' }
   matchedExisting.value = null
+}
+
+/** 以已有客户直接进入第 2 步新建AI分析（列表页入口与本页「已有客户」两处入口共用） */
+function startForExisting(customer: Customer): void {
+  createdCustomer.value = customer
+  forExistingCustomer.value = true
+  step.value = 2
+}
+
+/** 列表页「新建AI分析」入口：?customerId= 命中已有客户 → 以该客户直接进入第 2 步。
+ * 客户取自挂载时已加载的列表（零新增请求）；未命中（已删除/无权）停留第 1 步并提示。 */
+function enterForExistingCustomer(): void {
+  const id = Number(route.query.customerId)
+  if (!Number.isInteger(id) || id <= 0) return
+  const customer = customers.value.find((c) => c.id === id)
+  if (!customer) {
+    ElMessage.warning('客户不存在或无权访问，请从第一步开始建档')
+    return
+  }
+  startForExisting(customer)
 }
 
 function goUpload(customerId: number, caseId?: number): void {
@@ -181,13 +206,10 @@ function goCustomerDetail(): void {
   }
 }
 
+/** 上传报告：有 AI 分析则默认选中第一个（列表按创建时间倒序，第一个即最近一次）；没有则只带客户、到上传页再建 */
 async function pickExisting(customer: Customer): Promise<void> {
   const result = await listCases(customer.id)
-  if (result.items.length === 1) {
-    goUpload(customer.id, result.items[0].id)
-    return
-  }
-  goUpload(customer.id)
+  goUpload(customer.id, result.items[0]?.id)
 }
 
 onMounted(async () => {
@@ -197,6 +219,7 @@ onMounted(async () => {
   } catch {
     // 拦截器提示；已有客户入口呈空态
   }
+  enterForExistingCustomer()
 })
 </script>
 
@@ -224,17 +247,15 @@ onMounted(async () => {
         </p>
         <el-input v-model="searchKeyword" placeholder="搜索客户姓名 / 手机号" clearable />
         <div class="match-list">
-          <button
-            v-for="c in matchedCustomers"
-            :key="c.id"
-            class="match-item"
-            type="button"
-            @click="pickExisting(c)"
-          >
-            <span class="match-name">{{ c.name }}</span>
-            <span class="match-sub">{{ genderLabel(c.gender) }}<template v-if="c.phone"> · {{ c.phone }}</template></span>
-            <span class="match-go">去上传 →</span>
-          </button>
+          <!-- 行容器=div，客户信息为静态文本；两个平级 button：新建AI分析 → 上传报告（不嵌套，HTML 合法） -->
+          <div v-for="c in matchedCustomers" :key="c.id" class="match-item">
+            <div class="match-main">
+              <span class="match-name">{{ c.name }}</span>
+              <span class="match-sub">{{ genderLabel(c.gender) }}<template v-if="c.phone"> · {{ c.phone }}</template></span>
+            </div>
+            <button type="button" class="match-btn match-new" @click="startForExisting(c)">新建AI分析</button>
+            <button type="button" class="match-btn match-upload" @click="pickExisting(c)">上传报告</button>
+          </div>
           <p v-if="matchedCustomers.length === 0" class="existing-hint">
             未找到匹配客户；确认姓名或在「客户列表」查看全部。
           </p>
@@ -262,6 +283,8 @@ onMounted(async () => {
                     <div class="sug-row">
                       <span class="sug-name">{{ item.customer.name }}</span>
                       <span class="sug-sub">{{ suggestionSub(item.customer) }}</span>
+                      <!-- .stop：不触发联想项自身的「选中回填表单」 -->
+                      <button type="button" class="sug-new" @click.stop="startForExisting(item.customer)">新建AI分析</button>
                     </div>
                   </template>
                 </el-autocomplete>
@@ -334,7 +357,7 @@ onMounted(async () => {
             </el-form-item>
           </el-form>
           <div class="btn-row">
-            <el-button size="large" @click="step = 1">上一步</el-button>
+            <el-button v-if="!forExistingCustomer" size="large" @click="step = 1">上一步</el-button>
             <el-button type="primary" size="large" :loading="creatingCase" @click="submitCase">
               创建AI分析，去上传报告
             </el-button>
@@ -386,18 +409,24 @@ onMounted(async () => {
 .existing-card { width: 380px; flex-shrink: 0; display: flex; flex-direction: column; }
 .existing-desc { color: var(--hssm-text-secondary, #758394); font-size: 12px; line-height: 1.7; margin: 0 0 12px; }
 .match-list { margin-top: 10px; flex: 1; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
-.match-item { display: flex; align-items: center; gap: 8px; border: 1px solid var(--hssm-border, #e5eaf0); border-radius: 8px; background: #fff; padding: 8px 10px; cursor: pointer; font-size: 13px; text-align: left; }
+/* 行容器只负责边框/底色；客户信息为静态文本，右侧两个平级文字/描边按钮 */
+.match-item { display: flex; align-items: center; gap: 8px; border: 1px solid var(--hssm-border, #e5eaf0); border-radius: 8px; background: #fff; padding: 4px 6px 4px 10px; font-size: 13px; }
 .match-item:hover { border-color: var(--hssm-primary, #0db5a7); background: rgba(13, 181, 167, 0.04); }
-.match-name { font-weight: 600; }
-.match-sub { color: var(--hssm-text-secondary, #758394); font-size: 12px; }
-.match-go { margin-left: auto; color: var(--hssm-primary, #0db5a7); font-size: 12px; white-space: nowrap; }
+.match-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 13px; }
+.match-name { font-weight: 600; white-space: nowrap; }
+.match-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--hssm-text-secondary, #758394); font-size: 12px; }
+/* 两个操作按钮共用描边样式（match-new / match-upload 仅作语义钩子） */
+.match-btn { flex-shrink: 0; border: 1px solid var(--hssm-primary, #0db5a7); border-radius: 6px; background: #fff; color: var(--hssm-primary, #0db5a7); font-family: inherit; font-size: 12px; line-height: 20px; padding: 2px 8px; white-space: nowrap; cursor: pointer; transition: background-color 0.15s ease, color 0.15s ease; }
+.match-btn:hover { background: var(--hssm-primary, #0db5a7); color: #fff; }
 .existing-hint { color: var(--hssm-text-muted, #9aa6b2); font-size: 11px; margin: 10px 0 0; }
 .name-col { width: 100%; }
 /* el-autocomplete 根元素与 el-date-picker 同理不携带 scoped data-v，宽度经 :deep 钉住 */
 .name-col :deep(.el-autocomplete) { width: 100%; }
 .sug-row { display: flex; align-items: center; gap: 10px; line-height: 20px; }
-.sug-name { font-weight: 600; }
-.sug-sub { color: var(--hssm-text-secondary, #758394); font-size: 12px; }
+.sug-name { font-weight: 600; white-space: nowrap; }
+.sug-sub { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--hssm-text-secondary, #758394); font-size: 12px; }
+.sug-new { flex-shrink: 0; margin-left: 6px; border: 1px solid var(--hssm-primary, #0db5a7); border-radius: 6px; background: #fff; color: var(--hssm-primary, #0db5a7); font-family: inherit; font-size: 12px; line-height: 18px; padding: 1px 7px; white-space: nowrap; cursor: pointer; transition: background-color 0.15s ease, color 0.15s ease; }
+.sug-new:hover { background: var(--hssm-primary, #0db5a7); color: #fff; }
 .match-alert { margin-top: 8px; }
 .alert-link { padding: 0 2px; }
 .page-footer { margin-top: 16px; color: var(--hssm-text-secondary, #9aa6b2); font-size: 12px; border-top: 1px solid var(--hssm-border, #e5eaf0); padding-top: 8px; }

@@ -1,11 +1,22 @@
 # HSSM 当前开发状态（每轮必须更新）
 
-- 最近更新时间：2026-11-28（**三轮随做随记已审核提交：客户列表「上传报告」入口 / 新建客户入口统一走向导 / 「分析案例」文案统一为「AI分析」**；11-23：卡 2 AI-analysis-page 前端单页五 Tab 实现完成（**11-28 用户审核通过已提交**）、卡 1 后端全链路已提交 56ba33b；11-22：三引擎设计定稿 + P16 原型；11-20：Admin-console 公网部署收官；10-31：G11 关闭公网可用）
+- 最近更新时间：2026-11-28（**三轮随做随记已审核提交：客户列表「上传报告」入口 / 新建客户入口统一走向导 / 「分析案例」文案统一为「AI分析」；第四轮「新建AI分析」直达向导第 2 步（客户列表入口 + 客户信息页推荐列表/联想列表入口）与两页「上传报告」默认选中第一个 AI 分析，已审核提交**；11-23：卡 2 AI-analysis-page 前端单页五 Tab 实现完成（**11-28 用户审核通过已提交**）、卡 1 后端全链路已提交 56ba33b；11-22：三引擎设计定稿 + P16 原型；11-20：Admin-console 公网部署收官；10-31：G11 关闭公网可用）
+
+## 2026-11-28 客户列表操作列新增「新建AI分析」入口，直达建档向导第 2 步（用户需求随做随记，用户审核通过已提交；含同日追加的推荐/联想列表入口、上传报告默认选中第一个）
+
+- **需求**：操作栏「上传报告」前加「新建AI分析」，点击进入侧栏「客户信息」对应页面并自动进入第 2 步「新建AI分析」。
+- **实现（纯前端，零后端零迁移零新 API；2 文件）**：`CustomersView.vue` 新增 `goCreateAiAnalysis(row)` → `/customer-intake?customerId=`，操作列顺序 详情·新建AI分析·上传报告，`.w-op` 96→160px；`CustomerIntakeView.vue` 新增 `enterForExistingCustomer()`（挂载加载客户列表后，`?customerId` 命中已有客户 → `createdCustomer`=该客户、`step=2`、`forExistingCustomer=true`；客户取自已加载列表，零新增请求），该路径下第 2 步隐藏「上一步」（没有上一步，回退会落到空白建档表单易误建重复客户），`resetAll` 复位标记；未命中（已删除/无权）warning「客户不存在或无权访问，请从第一步开始建档」并停留第 1 步。第 2 步提交仍走既有 `createCase({ customer_id: createdCustomer.id })`，第 3 步「去上传报告」带 customerId + 新 caseId。
+- **验证（真实运行，先 RED 后 GREEN）**：`vue-tsc -b` 退出码 0 + `npm run build` 通过；Playwright **15/15**（RED 基线 1/2）——操作列三项顺序 + 160px 无溢出、点击落 `/customer-intake?customerId=11` 且第 2 步可见/显示客户名/无第 1 步按钮/无「上一步」、**mock `POST /cases` 断言 `customer_id=11`** 并进入第 3 步、「去上传报告」落 `/report-upload?customerId=11&caseId=…`（全程零写库）、不存在 customerId 停留第 1 步并提示、回归无 query 仍从第 1 步开始且正常流第 2 步保留「上一步」；回归重跑 13/13、8/8、35/35（`verify-rename` 一次 `networkidle` 瞬时超时，重跑全过）；截图晋升 `docs/design/exports/new-ai-entry-{list,step2}.png`。
+- **边界与遗留**：①向导页内带 `customerId` 状态时点侧栏「客户信息」属同路由复用，`onMounted` 不重跑，页面保持当前步骤（既有同路由行为，未处理）；②第 2 步顶部标签「客户已建档」对老客户同样成立，未改；③向导步骤条高亮错位（`:active` 1 基/0 基，前两轮已登记）在直达第 2 步时更显眼——停在第 2 步时高亮落在第 3 步，一行可修，待拍板；④原型 .pen 未同步。
+- **同日追加（用户需求·客户信息页「已有客户？继续分析」推荐列表 + 姓名联想列表每项加「新建AI分析」）**：两处点击均以该客户直接进入第 2 步。**实现（仅 `CustomerIntakeView.vue`）**：抽出共用 `startForExisting(customer)`（上一轮列表页入口改走它）；推荐列表行由单个 `<button>` 改为 `div` 行容器 + 平级两个 button（主体「去上传」行为不变 / 右侧「新建AI分析」小按钮，避免嵌套 button 的非法 HTML），`.match-sub` 加省略号防长手机号溢出；联想项行尾加「新建AI分析」小按钮（`@click.stop` 不触发联想项自身的选中回填；popper 传送至 body 但插槽元素带 scoped 属性，样式仍走 scoped）。**验证（真实运行，先 RED 后 GREEN）**：`vue-tsc -b` 退出码 0 + `npm run build` 通过；Playwright **11/11**（RED 基线 2/3）——两处每项有按钮、行不溢出、页面无嵌套 button、两处点击均同页进入第 2 步且显示该客户、无「上一步」、回归主体「去上传」仍落 `/report-upload?customerId=11&caseId=13`、回归点联想项主体仍回填并警示停留第 1 步；四份回归 15/13/8/35 全过；截图晋升 `docs/design/exports/existing-new-ai-{list,suggest}.png`。
+- **再追加（用户需求·「去上传 →」改「上传报告」并移到「新建AI分析」之后）**：推荐列表行变为「客户名 · 性别 … 〔新建AI分析〕上传报告」——客户名区域改为静态文本（原整行可点，现两个操作各有明确按钮，避免误触），`.match-go` 由文字链接改为文字样式 button（主色、悬停下划线）。**验证**：`vue-tsc -b` 退出码 0 + build 通过；Playwright **12/12 先 RED（11/12）后 GREEN**（新增行内按钮顺序 `["新建AI分析","上传报告"]` 且无「去上传」断言；「上传报告」仍落 `/report-upload?customerId=11&caseId=13`）；回归 15/15、8/8；截图 `existing-new-ai-list.png` 已更新。
+- **三追加（用户需求·「上传报告」按钮样式与「新建AI分析」一致）**：描边样式抽成共用 `.match-btn`，两按钮同挂（`match-new`/`match-upload` 仅作语义钩子；上传按钮类名由 `match-go` 改为 `match-upload`）。**验证**：`vue-tsc -b` 退出码 0 + build 通过；Playwright **13/13 先 RED 后 GREEN**（新增两按钮计算样式逐项一致断言：边框/圆角/底色/文字色/字号/行高/内边距；一次瞬时超时重跑全过）；回归 15/15、8/8；截图已更新。
+- **四追加（用户需求·客户列表与客户信息页「上传报告」默认选中第一个 AI 分析；覆盖第一轮「单案例才带 caseId」口径）**：客户列表 `goUpload` 与客户信息页 `pickExisting` 统一为「有 AI 分析则带第一个（列表按创建时间倒序=最近一次）的 `caseId`，没有则只带 `customerId`」。**验证（真实运行，先 RED 后 GREEN）**：`vue-tsc -b` 退出码 0 + build 通过；`verify-upload-link` **11/11**（mock `case_count=2` 时 URL 带 caseId=13 且上传页已预选；mock 案例列表为空时仅带 customerId + 空态）、`verify-existing-new-ai` **14/14**（新增 mock 案例列表 2 条场景断言 caseId=13）；回归 15/15、8/8、35/35（`verify-rename` 一次瞬时超时重跑全过）。**脚本纠错（如实）**：案例列表接口实为 `GET /api/v1/cases?customer_id=N`，此前两份脚本按 `/customers/{id}/cases` 写的 mock 正则从未生效——第一轮「无案例」场景是靠旧逻辑「`case_count≠1` 即不带 caseId」蒙对的，本轮改正则后该场景在旧代码下会真失败（RED 已验证），现由正确 mock 覆盖；第一轮三张晋升截图按当前行为重拍覆盖。
 
 ## 2026-11-28 客户列表操作列新增「上传报告」入口（用户需求随做随记，用户审核通过已提交）
 
 - **需求**：客户列表页操作栏增加「上传报告」，点击进入该客户的报告上传页。
-- **拍板（brainstorming 单问，用户选推荐项）**：案例预选口径沿建档向导 `pickExisting`——案例数为 1 的客户直带 `caseId` 落到该案例；多案例/无案例只带 `customerId`，到上传页页头再选案例（避免多案例时没留意就传到错误案例；与「客户信息」页「去继续分析」现有行为一致）。
+- **拍板（brainstorming 单问，用户选推荐项）**：案例预选口径沿建档向导 `pickExisting`——案例数为 1 的客户直带 `caseId` 落到该案例；多案例/无案例只带 `customerId`，到上传页页头再选案例（避免多案例时没留意就传到错误案例；与「客户信息」页「去继续分析」现有行为一致）。**（该口径已被同日「四追加」覆盖：有 AI 分析即默认选中第一个）**
 - **实现（纯前端，零后端零迁移零新 API，仅 `views/CustomersView.vue` 三处）**：新增 `goUpload(row)`（`case_count === 1 && latestCase` 才附带 `caseId`，数据取自行内已加载的最近案例，零新增请求）；操作列加 `.a-link`「上传报告」（`@click.stop`，与同格「详情」同为全站行内主色文字操作）；`.w-op` 48→96px + 相邻链接 10px 间距。
 - **验证（真实运行，先 RED 后 GREEN）**：`npm run build` 通过（`vue-tsc -b` 退出码 0）；Playwright（临时目录重装 `/tmp/hssm-pw`，channel=chrome，`addInitScript` 注入登录态、无需种子页）对 vite 5173 + dev 库 **13/13 全过**——RED 基线先确认操作列仅 `["详情"]`；GREEN：操作列两项+96px 无溢出、单案例真实数据（e2e_doctor 客户 11/案例 13）落 `/report-upload?customerId=11&caseId=13` 且上传页客户/案例已预选（信息条就绪）、多案例与无案例分支经**网络层改写 `case_count`/案例列表响应**覆盖（零写库）均只带 customerId、客户已选、案例待选占位+引导空态、「详情」回归仍落 `/customers/11`；截图三张目检全过，晋升 `docs/design/exports/customers-upload-link-{list,upload-single,upload-multi}.png`。
 - **过程如实**：首轮脚本 `waitForURL` 正则漏查询串（`/report-upload$` 匹配不到带 `?` 的地址）误报超时——日志已显示实际导航到正确 URL，属脚本缺陷；次轮两条 FAIL 为上传页 `onMounted` 异步回填前读下拉框文本的时序问题（单案例场景因先等信息条未踩到），改为显式等待客户名出现（等不到即判失败）后 13/13。
@@ -244,12 +255,12 @@
 - **根因**：RDS 域名（pgm-bp13928zyj015s2s.pg.rds.aliyuncs.com）间歇解析到坏 IP（本轮 28.0.0.23，此前轮次 28.0.0.130——同一登记问题的不同坏记录）；uvicorn 对坏 IP 的同步 DB 连接挂起，耗尽线程池/阻塞事件循环，**进程假死但不崩溃**。
 - **修复（零代码）**：沿 G3/G4/G6/G7 先例，以 `DATABASE_URL` 直连好 IP 172.16.3.179 重启 uvicorn+dramatiq；验证 /health ok、经 vite 代理登录 200、案例列表 10 条正常。
 - **注意**：该 override 仅作用于当前运行实例，`backend/.env` 仍是域名 URL——后续自行重启服务若 DNS 又轮换到坏 IP 会复发；彻底解决归 G11 部署（或把 .env 主机名改为 IP，用户拍板）。另：当日机器高负载（20+）来自其他应用（DevEco/Lark 等），与本服务无关。
-- 当前仓库状态：**11-28 用户审核通过两笔提交——c3f7408（三轮随做随记：上传报告入口 / 新建客户走向导 / 文案统一 AI分析）+ 第二笔（卡 2 AI-analysis-page 前端单页五 Tab + 11-23 OCR 任务取消/删除增量 + 交织 5 文件文案统一）；提交后工作区干净**；卡 1 后端已提交（56ba33b）；Admin-console 已收官（1365f07）
+- 当前仓库状态：**11-28 用户审核通过两笔提交——c3f7408（三轮随做随记：上传报告入口 / 新建客户走向导 / 文案统一 AI分析）+ 071ae8b（卡 2 AI-analysis-page 前端单页五 Tab + 11-23 OCR 任务取消/删除增量 + 交织 5 文件文案统一）；第四轮「新建AI分析」直达向导第 2 步（客户列表入口 + 客户信息页推荐列表/联想列表入口）与两页「上传报告」默认选中第一个 AI 分析，已审核提交（工作区干净）**；卡 1 后端已提交（56ba33b）；Admin-console 已收官（1365f07）
 - 当前能力关卡：G10（**已关闭**）；G11（**已关闭**，内测公网可用——**待发版 0012+新 dist**）；正式生产部署/HTTPS/OSS/备份监控留后续卡
 - 当前任务卡：docs/tasks/AI-analysis-page.md（**已关闭：11-28 用户审核通过并提交**，完成定义 6/6）；下一卡按需另起（ECS 发版候选）
 - 工程完成度：G1～G11 关闭 + OCR-real-engine + Admin-console + AI 三引擎后端全链路 + **AI 分析前端单页五 Tab**（三引擎架构前后端齐备，演示态）
 - 医学批准状态：尚未提供正式规则与验收凭证（D01～D12 待核实；D13 方向已定：转正前置=业务方新版 PRD、演示态先行；D15 评分/D16 框架已登记；当前规则/知识/LLM/OCR 全部演示态——dev 实测 AI 任务 is_demo=True OR 链生效）
-- 当前分支／提交：main／11-28 两笔（c3f7408 随做随记三轮 + 卡 2/OCR 增量第二笔，哈希见 `git log`）；代码基线 56ba33b（卡 1 后端 + V1.2）；**三引擎前后端均已入库（演示态，未推送远端）**；后端全量 464/466（2 失败=RDS DNS 解析到坏 IP 28.0.0.60 的假失败，直连好 IP 172.16.3.179 重跑通过）
+- 当前分支／提交：main／11-28 三笔（第四轮「新建AI分析」入口与上传报告默认选中 ← 071ae8b 卡 2/OCR 增量 ← c3f7408 随做随记三轮，哈希见 `git log`）；代码基线 56ba33b（卡 1 后端 + V1.2）；**三引擎前后端均已入库（演示态，未推送远端）**；后端全量 464/466（2 失败=RDS DNS 解析到坏 IP 28.0.0.60 的假失败，直连好 IP 172.16.3.179 重跑通过）
 
 ## 2026-10-26 DeepSeek LLM Provider 接入（G6 真实 LLM；用户提供密钥拍板；待用户复核）
 
