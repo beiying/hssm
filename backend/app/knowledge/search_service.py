@@ -1,19 +1,20 @@
 """知识检索服务（G5）：查询向量化 → pgvector 余弦相似度 top-k → 证据素材组装。
 
-仅做证据素材检索：不产生任何医学结论、不调用 LLM、无外部网络调用。
-相似度低于阈值的 chunk 视为无匹配（返回空列表，不伪造结果）。
+仅做证据素材检索：不产生任何医学结论、不调用 LLM。
+相似度低于阈值的 chunk 视为无匹配（返回空列表，不伪造结果）；阈值来自配置
+KNOWLEDGE_MIN_SCORE（默认 0.1 按 local_hash 标定，真实 embedding 须重标）。
+混嵌防护：只召回 embedding_provider == 当前 Provider 名的文档——切换 Provider /
+模型后旧向量不参与召回，直至全量重嵌入（Knowledge-embedding 卡 B）。
 """
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.knowledge.provider import EMBEDDING_DIM, EmbeddingProvider, get_embedding_provider
 from app.knowledge.vector_type import VectorColumn, vector_literal
 from app.models.knowledge_chunk import KnowledgeChunk
 from app.models.knowledge_document import KnowledgeDocument
 from app.schemas.knowledge import KnowledgeDocumentOut, KnowledgeSearchItem
-
-# 演示检索最低余弦相似度：低于该值的命中不返回（避免「牵强命中」伪造相关性）
-MIN_SCORE = 0.1
 
 DOC_STATUS_ACTIVE = "active"
 
@@ -24,9 +25,15 @@ def search_chunks(
     top_k: int,
     system: str | None = None,
     provider: EmbeddingProvider | None = None,
+    min_score: float | None = None,
 ) -> list[KnowledgeSearchItem]:
-    """查询文本 → 向量 → 余弦距离 top-k → 组装携带来源元数据的素材 chunk。"""
+    """查询文本 → 向量 → 余弦距离 top-k → 组装携带来源元数据的素材 chunk。
+
+    min_score=None 取配置 KNOWLEDGE_MIN_SCORE；显式传入（如 0.0）用于阈值标定
+    时观察被阈值滤掉的低分分布。
+    """
     provider = provider or get_embedding_provider()
+    threshold = get_settings().knowledge_min_score if min_score is None else min_score
     query_vector = provider.embed_texts([query])[0]
 
     # <=> 为 pgvector 余弦距离（0=同向，1=正交，2=反向）；return_type=Float 保证
@@ -42,7 +49,8 @@ def search_chunks(
         .join(KnowledgeDocument, KnowledgeChunk.document_id == KnowledgeDocument.id)
         .where(
             KnowledgeDocument.status == DOC_STATUS_ACTIVE,
-            score >= MIN_SCORE,
+            KnowledgeDocument.embedding_provider == provider.name,
+            score >= threshold,
         )
         .order_by(distance)
         .limit(top_k)
@@ -96,6 +104,7 @@ def list_documents(db: Session) -> list[KnowledgeDocumentOut]:
             evidence_level=doc.evidence_level,
             status=doc.status,
             is_demo=doc.is_demo,
+            embedding_provider=doc.embedding_provider,
             chunk_count=int(chunk_count),
             created_at=doc.created_at,
         )

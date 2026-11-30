@@ -33,18 +33,24 @@
 6. 回归：默认 `local_hash` 下全量 pytest 基线不变（含 G5 检索测试）。
 
 ## 完成定义
-[ ] 读过现有源码且避免重复代码（复用 Protocol / 工厂 / citation_snapshot 不动）
-[ ] API/数据模型/前端实际可用（重嵌入端点 + ai-config + admin 两页）
-[ ] 迁移 0013 测试库通过（升级 + 回滚）
-[ ] 相关 pytest 实际运行并有结果（新增 + 全量基线）
-[ ] dev 库真实 embedding：配置国内模型 → 全量重嵌入 → 阈值标定记录
-[ ] 安全和医学边界复核（密钥不入库不入日志 / 失败不回落 / D11 登记）
-[ ] `docs/workflow/current-status.md` 已更新
-[ ] 本轮停止，卡 A（Knowledge-evidence-mode）不自动开工
+[x] 读过现有源码且避免重复代码（复用 Protocol / 工厂 / citation_snapshot 不动）
+[x] API/数据模型/前端实际可用（重嵌入端点 + ai-config + admin 两页）
+[x] 迁移 0013 测试库通过（升级 + 回滚）
+[x] 相关 pytest 实际运行并有结果（新增 + 全量基线）
+[x] dev 库真实 embedding：配置国内模型 → 全量重嵌入 → 阈值标定记录（**2026-11-30 完成**：百炼 `text-embedding-v4`，13 篇 / 49 块 / 0 失败 / 11s；标定 `KNOWLEDGE_MIN_SCORE=0.5`，分布见下）
+[x] 安全和医学边界复核（密钥不入库不入日志 / 失败不回落 / D11 登记）
+[x] `docs/workflow/current-status.md` 已更新
+[x] 本轮停止，卡 A（Knowledge-evidence-mode）不自动开工
 
 ## 验证结果
-- 实际命令：（实施后填写）
-- 真实输出摘要：（实施后填写）
-- 未运行项与原因：（实施后填写）
-- 修改文件／API／数据表：（实施后填写）
-- 新阻塞、下一建议：（实施后填写）
+- 实际命令（2026-11-29/30，backend 目录，带 `DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib`）：
+  - TDD 分批：`uv run pytest tests/test_openai_compatible_embedding.py tests/test_knowledge_provider.py`（RED=ModuleNotFoundError → GREEN 22）；`tests/test_migration_0013.py tests/test_knowledge_embedding_provider.py` + 回归 `test_knowledge_api / test_admin_knowledge / test_ai_corpus / test_migration_0012`（RED 5 → GREEN 36）；`tests/test_knowledge_reembed.py` + `test_admin_console`（RED 7 → GREEN 34，含 `needs_reembed` RED→GREEN 16）；`tests/test_cli_calibrate.py`（RED argparse → GREEN 2）；缺配置快速失败（RED 200 → GREEN，定向 66）
+  - 全量：`uv run pytest -q -p no:cacheprovider` **两次**（第一次 497 通过 / 6 warning / 944s，退出码 0；第二次为最终代码含「缺配置快速失败」改动，**498 通过 / 6 warning / 1624s，退出码 0**）
+  - 前端：`npx vue-tsc -b`（退出码 0）+ `npm run build`（通过）；Playwright `/tmp/hssm-pw/verify-embedding-admin.mjs` **28/28**（真实登录 e2e_admin；ai-config / 重嵌入 / 知识列表网络层 mock，零写库；含「徽标未被列宽裁切」「表格无横向溢出」布局回归）
+  - dev 库：`uv run alembic upgrade head`（0012 → 0013_embedding_provider，13 篇全部回填 local_hash）；`uv run python -m app.cli calibrate-knowledge --top-k 5`（local_hash 基线：相关最低 top1 0.141 / 无关最高 0.088，默认 0.1 居中）
+  - **dev 真实 embedding（2026-11-30，用户在 `backend/.env` 配置百炼 `text-embedding-v4` + `EMBEDDING_BATCH_SIZE=20`）**：真实接口冒烟 2 条（1024 维、L2 归一、0.45s）→ api / worker 重启 → ai-config `pending_reembed_count=13` → `POST /admin/knowledge/re-embed` **13 篇 / 49 块 / 0 失败 / 11s** → 落库核对（13 篇全部 `openai_compatible:text-embedding-v4`，49 块 1024 维、L2=1.0、稠密）→ 审计 `knowledge_reembedded` 落库 → `calibrate-knowledge --top-k 10` 真实标定 → 写 `KNOWLEDGE_MIN_SCORE=0.5` → 重启生效 → 医生侧真实检索：相关 0.760/0.689/0.686、无关空（证据不足）、卡 A 查询形态「代谢 尿酸:480 μmol/L」0.702/0.693/0.652；ai-config 阈值 0.5 / 需重嵌入 0；Playwright 截真实状态卡晋升 `docs/design/exports/embedding-card-real-reembedded.png`
+- 真实输出摘要：后端新增 **34 项**——33 项先 RED 后 GREEN（Provider 15 含 `EMBEDDING_BATCH_SIZE` 配置 / 混嵌与阈值 6 / 重嵌入与 ai-config 8 / 迁移 2 / CLI 2）+ 验收 1 全链路接线 1 项（MockTransport 桩的真实 Provider 类接入服务层与检索层走完「导入→混嵌排除→重嵌入翻回」，补充覆盖、首次即通过）；全量 497 → 498（最终生产代码，其后仅加配置项与测试、定向 38/38）；Playwright 28/28；截图晋升 `docs/design/exports/embedding-{card-local-hash,card-pending,card-invalid,reembed-confirm,knowledge-badge,card-real-reembedded}.png`
+- **阈值标定记录（真实 embedding，百炼 text-embedding-v4，dev 13 篇合成演示文档 / 49 块）**：相关查询 5 条 top1 **0.707～0.834**、第三名 ≥0.634；无关查询 5 条 top1 **0.222～0.349**；弱相关边界探测（八系统各一条）top1 0.56～0.81、第三名 0.44～0.51；泛问句「体检报告怎么看」top1 0.719（语义假阳性，任何阈值挡不住，属向量检索固有风险，正式 query 为「系统名 + 指标」形态不会出现）。**选定 0.5**：距无关最高 0.15、距相关第三名 0.13；弱相关查询只保留更贴题的前 1～2 条（医学场景宁可证据不足）。**注意**：标定语料为合成演示文档，卡 A 落地真实文献与「系统名 + 指标:值」query 后须用 `calibrate-knowledge` 重标。
+- 未运行项与原因：无（dev 真实重嵌入与标定已于 2026-11-30 完成）
+- 修改文件／API／数据表：后端 `app/knowledge/openai_compatible_embedding.py`（新）/ `provider.py` / `search_service.py` / `app/core/config.py` / `app/models/knowledge_document.py` / `app/schemas/knowledge.py` / `app/services/admin_knowledge_service.py` / `app/api/v1/admin.py` / `app/audit/logger.py` / `app/cli.py` / `migrations/versions/0013_embedding_provider.py`（新）/ `tests/conftest.py`（钉 EMBEDDING_* 与 KNOWLEDGE_MIN_SCORE）+ 5 个新测试文件；前端 `types/api.ts` / `api/admin.ts` / `AdminHomeView.vue` / `AdminKnowledgeView.vue`；部署 `deploy/env.prod.example`；文档 医生手册第八节 / blockers D11 实施注记。API：新增 `POST /api/v1/admin/knowledge/re-embed`（503 `embedding_unavailable` = 配置预检失败）；扩展 `GET /admin/ai-config`（`embedding_model` / `embedding_dimension` / `embedding_key_configured` / `embedding_key_masked` / `knowledge_min_score` / `pending_reembed_count`）；`GET /admin/knowledge/documents` 每项加 `needs_reembed`；`GET /knowledge/documents` 与 admin 文档接口加 `embedding_provider`。表：`knowledge_documents.embedding_provider String(60) NOT NULL DEFAULT 'local_hash'`（迁移 0013）。审计事件 `knowledge_reembedded`（meta：embedding_provider / documents / chunks / failed）
+- 新阻塞、下一建议：①**安全卫生（如实）**：为 `.env` 加注释前核对配置时，打码只处理了 `EMBEDDING_API_KEY`，第 10 行 `DEEPSEEK_API_KEY` 原文被回显到会话转录——**建议轮换 DeepSeek 密钥**（沿 11-28 数据库密码先例登记）；②RDS 域名本轮再解析到新坏 IP 28.0.0.120（既有问题，测试进程直连好 IP 处置）；③`alembic_version.version_num` 为 varchar(32)，revision id 不得超 32 字符（0013 原命名 34 字符被真实迁移拦下后缩短）；④macOS 清理 `/tmp` 把 dev 四件套脚本目录与 Playwright 临时环境一并带走（redis / vite 随之停掉），已重建 `/tmp/hssm-dev/{up,down}.sh` 并拉起四件套，`/tmp/hssm-pw` 重装（旧验证脚本已失，28/28 结果以状态文档记录为准）；⑤知识页版本列 `demo-knowledge-1` 折 3 行为既有观察项，改宽会使 1440 视口表格溢出，未动；⑥dev 库现为真实向量空间：若把 `.env` 切回 `local_hash`，13 篇会标「需重嵌入」且检索为空，直至重嵌入（混嵌防护的预期行为）；⑦下一步：用户审核提交；卡 A（Knowledge-evidence-mode）待拍板另起

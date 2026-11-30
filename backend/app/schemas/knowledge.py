@@ -64,5 +64,8 @@ class KnowledgeDocumentOut(BaseModel):
     evidence_level: str
     status: str
     is_demo: bool
+    # 向量所属嵌入空间（local_hash / openai_compatible:<模型名>）；与当前 Provider
+    # 不一致 = 需重嵌入（Knowledge-embedding 卡 B）
+    embedding_provider: str
     chunk_count: int
     created_at: datetime

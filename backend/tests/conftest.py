@@ -39,6 +39,15 @@ os.environ["OCR_WORKER_MODE"] = "inline"  # 测试不依赖 Redis/worker 进程
 os.environ["OCR_PROVIDER"] = "mock"  # 测试基线固定 mock（与 backend/.env 的引擎选择解耦；rapidocr 用例内 monkeypatch 覆盖）
 os.environ["AI_WORKER_MODE"] = "inline"  # G6：AI 任务同样 inline 执行
 os.environ["AI_PROVIDER"] = "local_demo"  # 测试基线固定演示 Provider（与 backend/.env 的 deepseek 解耦；deepseek 用例 mock httpx）
+# Knowledge-embedding（卡 B）：嵌入基线固定 local_hash 且清空真实密钥——与 backend/.env
+# 的 EMBEDDING_* 解耦，防止 dev 配置真实 Provider 后测试套件触网（真实用例用 MockTransport）
+os.environ["EMBEDDING_PROVIDER"] = "local_hash"
+os.environ["EMBEDDING_BASE_URL"] = ""
+os.environ["EMBEDDING_MODEL"] = ""
+os.environ["EMBEDDING_API_KEY"] = ""
+os.environ["EMBEDDING_DIMENSION"] = "1024"
+os.environ["EMBEDDING_BATCH_SIZE"] = "32"
+os.environ["KNOWLEDGE_MIN_SCORE"] = "0.1"
 os.environ["STORAGE_LOCAL_ROOT"] = tempfile.mkdtemp(prefix="hssm-test-storage-")
 
 import pytest

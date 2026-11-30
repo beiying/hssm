@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
-import { getAiConfig, listKnowledgeDocs, listPrompts, listRules } from '@/api/admin'
+import { getAiConfig, listKnowledgeDocs, listPrompts, listRules, reembedKnowledge } from '@/api/admin'
 import type {
   AdminAiConfig,
   AdminKnowledgeDoc,
@@ -10,7 +11,7 @@ import type {
   AdminRuleRow,
 } from '@/types/api'
 
-/** 系统管理总览：三类资产计数（演示/正式分计）+ AI Provider 现状（只读）。 */
+/** 系统管理总览：三类资产计数（演示/正式分计）+ AI Provider 现状（只读）+ 全量重嵌入入口。 */
 
 const loading = ref(false)
 const aiConfig = ref<AdminAiConfig | null>(null)
@@ -87,6 +88,45 @@ async function load(): Promise<void> {
 }
 
 onMounted(load)
+
+// ---------------- 全量重嵌入（Knowledge-embedding 卡 B） ----------------
+
+const reembedding = ref(false)
+
+/** 需重嵌入文档数：null = embedding 配置无效（当前向量空间未知），按钮不可用 */
+const pendingReembed = computed<number | null>(() => aiConfig.value?.pending_reembed_count ?? null)
+
+async function reembedAll(): Promise<void> {
+  const count = pendingReembed.value ?? 0
+  try {
+    await ElMessageBox.confirm(
+      `将对 ${count} 篇文档重新嵌入：调用真实 embedding 接口（文档分块文本外发至服务商），` +
+        '同步执行、可能需要数十秒；原地更新向量，分块与历史引用不变。继续？',
+      '全量重嵌入',
+      { type: 'warning', confirmButtonText: '开始重嵌入', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
+  reembedding.value = true
+  try {
+    const result = await reembedKnowledge()
+    const summary = `${result.documents} 篇 / ${result.chunks} 块`
+    if (result.failed.length) {
+      ElMessage.warning(
+        `重嵌入完成：${summary}；${result.failed.length} 篇失败——` +
+          `${result.failed.map((f) => `《${f.title}》`).join('、')}（可修正后重试）`,
+      )
+    } else {
+      ElMessage.success(`重嵌入完成：${summary}（${result.embedding_provider}）`)
+    }
+    await load()
+  } catch {
+    // 拦截器已提示
+  } finally {
+    reembedding.value = false
+  }
+}
 </script>
 
 <template>
@@ -143,7 +183,6 @@ onMounted(load)
         <template v-if="aiConfig">
           <div class="kv"><span>LLM Provider</span><b>{{ aiConfig.ai_provider }}</b></div>
           <div class="kv"><span>模型</span><b>{{ aiConfig.deepseek_model }}</b></div>
-          <div class="kv"><span>Embedding</span><b>{{ aiConfig.embedding_provider }}</b></div>
           <div class="kv">
             <span>API Key</span>
             <b>{{ aiConfig.deepseek_key_configured ? aiConfig.deepseek_key_masked : '未配置' }}</b>
@@ -152,8 +191,51 @@ onMounted(load)
             <span>超时 / 重试</span>
             <b>{{ aiConfig.ai_llm_timeout_seconds }}s / {{ aiConfig.ai_llm_max_retries }}</b>
           </div>
+
+          <div class="kv"><span>Embedding Provider</span><b>{{ aiConfig.embedding_provider }}</b></div>
+          <div class="kv">
+            <span>Embedding 模型 / 维度</span>
+            <b>{{ aiConfig.embedding_model || '—（内置演示嵌入）' }} / {{ aiConfig.embedding_dimension }} 维</b>
+          </div>
+          <div class="kv">
+            <span>Embedding API Key</span>
+            <b>{{ aiConfig.embedding_key_configured ? aiConfig.embedding_key_masked : '未配置' }}</b>
+          </div>
+          <div class="kv"><span>检索阈值 KNOWLEDGE_MIN_SCORE</span><b>{{ aiConfig.knowledge_min_score }}</b></div>
+          <div class="kv">
+            <span>需重嵌入文档</span>
+            <b>
+              <template v-if="pendingReembed === null">—（embedding 配置无效，当前向量空间未知）</template>
+              <template v-else>{{ pendingReembed }} 篇</template>
+            </b>
+          </div>
+          <div class="reembed-row">
+            <el-button
+              size="small"
+              type="primary"
+              plain
+              :disabled="!pendingReembed"
+              :loading="reembedding"
+              @click="reembedAll"
+            >
+              全量重嵌入
+            </el-button>
+            <span class="sub">
+              切换 Embedding Provider / 模型后执行：其他向量空间的文档在重嵌入前不参与检索召回。
+            </span>
+          </div>
+          <el-alert
+            v-if="aiConfig.embedding_provider === 'local_hash'"
+            class="embed-warn"
+            type="warning"
+            :closable="false"
+            show-icon
+            title="当前 Embedding 为 local_hash（演示级）：文献检索为词面重叠近似，不承诺语义召回"
+          />
         </template>
-        <div class="sub">配置经 backend/.env 注入；正式 embedding 接入待 D05（local_hash 为演示级）。</div>
+        <div class="sub">
+          配置经 backend/.env 注入（EMBEDDING_PROVIDER / _BASE_URL / _MODEL / _API_KEY / _DIMENSION、KNOWLEDGE_MIN_SCORE）；密钥仅存服务器。
+        </div>
       </el-card>
     </div>
 
@@ -226,13 +308,35 @@ onMounted(load)
 .kv {
   display: flex;
   justify-content: space-between;
+  gap: 12px;
   padding: 5px 0;
   font-size: 12px;
   border-bottom: 1px dashed var(--hssm-border);
 }
 
 .kv span {
+  flex: 0 0 auto;
   color: var(--hssm-text-secondary);
+}
+
+.kv b {
+  text-align: right;
+  word-break: break-all;
+}
+
+.reembed-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.reembed-row .sub {
+  margin-top: 0;
+}
+
+.embed-warn {
+  margin-top: 10px;
 }
 
 .page-note {

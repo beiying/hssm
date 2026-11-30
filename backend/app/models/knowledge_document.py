@@ -13,6 +13,9 @@ class KnowledgeDocument(Base):
     证据等级与冲突规则由 D05 交付后替换数据，表结构不变。
     content 为文档全文（Admin-console 导入写入；存量夹具文档迁移回填），
     支持后续换 embedding 时全量重分块。
+    embedding_provider 记录本文档向量所属嵌入空间 = Provider.name
+    （local_hash / openai_compatible:<模型名>）：检索只召回与当前 Provider 同名
+    的文档（混嵌防护），不等者需全量重嵌入（Knowledge-embedding 卡 B，迁移 0013）。
     """
 
     __tablename__ = "knowledge_documents"
@@ -28,6 +31,9 @@ class KnowledgeDocument(Base):
     evidence_level: Mapped[str] = mapped_column(String(20))
     status: Mapped[str] = mapped_column(String(20), default="active", index=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=True)
+    embedding_provider: Mapped[str] = mapped_column(
+        String(60), nullable=False, default="local_hash"
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

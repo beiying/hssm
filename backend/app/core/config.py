@@ -33,8 +33,21 @@ class Settings(BaseSettings):
     # PDF 页数上限：上传时超出 → 422 提示拆分
     ocr_max_pages: int = 30
     max_upload_mb: int = 20
-    # 嵌入提供方（G5）：local_hash=本地确定性演示嵌入（离线零外发）；正式 API 待 D05/部署
+    # 嵌入提供方（G5）：local_hash=本地确定性演示嵌入（离线零外发，词面重叠近似）；
+    # openai_compatible=真实语义 embedding（国内 OpenAI 兼容 /embeddings，D11 登记：
+    # 知识文本分块外发至服务商）——密钥仅存 backend/.env，不入库不入日志
     embedding_provider: str = "local_hash"
+    embedding_base_url: str = ""
+    embedding_model: str = ""
+    embedding_api_key: str = ""
+    # 向量维度必须等于 knowledge_chunks.embedding 列维度（1024）；
+    # 非 1024 维模型须另立迁移重建向量列，工厂会拒绝不等配置
+    embedding_dimension: int = 1024
+    # 单次请求的文本条数（设计默认 32）；厂商上限不同须按文档调整，如阿里百炼 20 条
+    embedding_batch_size: int = 32
+    # 知识检索最低余弦相似度（低于该值的命中不返回）：默认 0.1 按 local_hash 标定
+    # （相关 ≥0.19 / 无关 ≤0.05）；真实 embedding 分布不同，须用真实文档重新标定
+    knowledge_min_score: float = 0.1
     # AI 分析任务执行模式（G6）：queue=Dramatiq+Redis 异步；inline=进程内同步（测试）
     ai_worker_mode: str = "queue"
     # LLM 提供方（G6）：local_demo=本地确定性演示实现（离线零外发）；

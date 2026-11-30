@@ -8,6 +8,7 @@ import type {
   AdminPromptDryRunResult,
   AdminPromptSummary,
   AdminPromptVersion,
+  AdminReembedResult,
   AdminRuleDryRunResult,
   AdminRuleFamily,
   AdminRuleRow,
@@ -182,6 +183,17 @@ export async function retireKnowledgeDoc(id: number): Promise<AdminKnowledgeDoc>
   const { data } = await http.post<AdminKnowledgeDoc>(
     `/admin/knowledge/documents/${id}/retire`,
   )
+  return data
+}
+
+/**
+ * 全量重嵌入（Knowledge-embedding 卡 B）：向量空间 ≠ 当前 Provider 的文档逐篇翻新。
+ * 服务端同步执行（千级块数十秒，含退避重试），放宽本请求超时（默认 15s 不够）。
+ */
+export async function reembedKnowledge(): Promise<AdminReembedResult> {
+  const { data } = await http.post<AdminReembedResult>('/admin/knowledge/re-embed', null, {
+    timeout: 600_000,
+  })
   return data
 }
 

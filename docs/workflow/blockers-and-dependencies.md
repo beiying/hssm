@@ -109,6 +109,7 @@
 **影响**：法域确认审阅时须一并核对 embedding 服务商；测试全部离线（hash 嵌入 / MockTransport），不构成新增上线门禁
 **负责人**：待核实／业务法务
 **状态**：范围更新登记（2026-11-29）；D11 本体仍为「待核实」
+**实施注记**（2026-11-29，Knowledge-embedding 卡 B）：代码已接入 `EMBEDDING_PROVIDER=openai_compatible`（`app/knowledge/openai_compatible_embedding.py`），默认仍为 `local_hash` 零外发；真实外发仅在部署配置切换后发生（dev 验证 / ECS 发版时按本登记口径执行）
 
 ## 新增阻塞条目模板
 **编号**：  **首次发现日期**：  **信息来源/版本**：  **需要业务方回答**：  **影响关卡**：  **可否以测试夹具继续**：  **解除条件/验收凭证**：  **负责人**：  **状态**：

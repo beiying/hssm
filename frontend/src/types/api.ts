@@ -1124,7 +1124,16 @@ export interface AdminRuleDryRunResult {
 
 export interface AdminAiConfig {
   ai_provider: string
+  /** embedding 提供方设置值（local_hash / openai_compatible） */
   embedding_provider: string
+  embedding_model: string
+  embedding_dimension: number
+  embedding_key_configured: boolean
+  embedding_key_masked: string | null
+  /** 知识检索最低余弦相似度（KNOWLEDGE_MIN_SCORE） */
+  knowledge_min_score: number
+  /** 向量空间 ≠ 当前 Provider 的文档数；embedding 配置无效（如维度≠向量列）时为 null */
+  pending_reembed_count: number | null
   deepseek_model: string
   deepseek_base_url: string
   ai_llm_timeout_seconds: number
@@ -1171,8 +1180,20 @@ export interface AdminKnowledgeDoc {
   evidence_level: string
   status: string
   is_demo: boolean
+  /** 向量所属嵌入空间：local_hash / openai_compatible:<模型名>（Knowledge-embedding 卡 B） */
+  embedding_provider: string
+  /** 仅 admin 列表返回：向量空间 ≠ 当前 Provider，需全量重嵌入 */
+  needs_reembed?: boolean
   chunk_count: number
   created_at: string
+}
+
+/** POST /admin/knowledge/re-embed：全量重嵌入结果（单篇失败如实进 failed 清单） */
+export interface AdminReembedResult {
+  embedding_provider: string
+  documents: number
+  chunks: number
+  failed: { document_id: number; title: string; error: string }[]
 }
 
 export interface AdminKnowledgeChunk {

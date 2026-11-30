@@ -8,12 +8,12 @@
 import re
 
 import pypdfium2 as pdfium
+import sqlalchemy as sa
 from fastapi import HTTPException, status
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.audit import logger as audit
-from app.knowledge.provider import get_embedding_provider
+from app.knowledge.provider import EmbeddingProvider, get_embedding_provider
 from app.models.knowledge_chunk import KnowledgeChunk
 from app.models.knowledge_document import KnowledgeDocument
 from app.models.user import User
@@ -130,6 +130,7 @@ def import_document(
     if not blocks:  # 理论不可达（长度校验在前）；防御性兜底
         raise _validation_error("未产生任何内容块")
 
+    provider = get_embedding_provider()
     doc = KnowledgeDocument(
         title=meta["title"],
         source_type=meta.get("source_type") or "manual",
@@ -140,24 +141,32 @@ def import_document(
         status="active",
         is_demo=True,
         content=full_text,
+        embedding_provider=provider.name,
     )
     db.add(doc)
     db.flush()
 
-    provider = get_embedding_provider()
-    embeddings = provider.embed_texts([content for _, content in blocks])
-    for seq, ((page_no, content), vector) in enumerate(zip(blocks, embeddings), start=1):
-        db.add(
-            KnowledgeChunk(
-                document_id=doc.id,
-                seq=seq,
-                content=content,
-                section=content.split("\n", 1)[0][:100],
-                page=page_no,
-                embedding=vector,
+    try:
+        # 批处理由 Provider 内部负责（真实接口 32 条/请求）；失败整篇回滚、
+        # 不回落其他 Provider——半成品文档与块不得落库
+        embeddings = provider.embed_texts([content for _, content in blocks])
+        for seq, ((page_no, content), vector) in enumerate(
+            zip(blocks, embeddings, strict=True), start=1
+        ):
+            db.add(
+                KnowledgeChunk(
+                    document_id=doc.id,
+                    seq=seq,
+                    content=content,
+                    section=content.split("\n", 1)[0][:100],
+                    page=page_no,
+                    embedding=vector,
+                )
             )
-        )
-    db.commit()
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     db.refresh(doc)
     audit.record(
         db,
@@ -165,7 +174,12 @@ def import_document(
         user_id=user.id,
         entity_type="knowledge_document",
         entity_id=doc.id,
-        meta={"title": doc.title, "chunk_count": len(blocks), "chars": len(stripped)},
+        meta={
+            "title": doc.title,
+            "chunk_count": len(blocks),
+            "chars": len(stripped),
+            "embedding_provider": doc.embedding_provider,
+        },
     )
     return _doc_out(db, doc, chunk_count=len(blocks))
 
@@ -177,7 +191,7 @@ def _doc_out(db: Session, doc: KnowledgeDocument, chunk_count: int | None = None
     if chunk_count is None:
         chunk_count = len(
             db.scalars(
-                select(KnowledgeChunk).where(KnowledgeChunk.document_id == doc.id)
+                sa.select(KnowledgeChunk).where(KnowledgeChunk.document_id == doc.id)
             ).all()
         )
     return {
@@ -190,6 +204,7 @@ def _doc_out(db: Session, doc: KnowledgeDocument, chunk_count: int | None = None
         "evidence_level": doc.evidence_level,
         "status": doc.status,
         "is_demo": doc.is_demo,
+        "embedding_provider": doc.embedding_provider,
         "chunk_count": chunk_count,
         "created_at": doc.created_at,
     }
@@ -200,7 +215,7 @@ def get_document(db: Session, doc_id: int) -> dict:
     if doc is None:
         raise _not_found(f"知识文档 {doc_id} 不存在")
     chunks = db.scalars(
-        select(KnowledgeChunk)
+        sa.select(KnowledgeChunk)
         .where(KnowledgeChunk.document_id == doc_id)
         .order_by(KnowledgeChunk.seq)
     ).all()
@@ -235,3 +250,94 @@ def retire(db: Session, user: User, doc_id: int) -> dict:
         meta={"title": doc.title},
     )
     return _doc_out(db, doc)
+
+
+# ---------------------------------------------------------------- 全量重嵌入（Knowledge-embedding 卡 B）
+
+
+def pending_reembed_count(db: Session, provider_key: str | None = None) -> int:
+    """向量空间与当前 Provider 不一致的文档数（含已下线：再上线时不应是陈旧向量）。"""
+    key = provider_key or get_embedding_provider().name
+    return (
+        db.scalar(
+            sa.select(sa.func.count())
+            .select_from(KnowledgeDocument)
+            .where(KnowledgeDocument.embedding_provider != key)
+        )
+        or 0
+    )
+
+
+def reembed_all(
+    db: Session,
+    user: User,
+    provider: EmbeddingProvider | None = None,
+) -> dict:
+    """全量重嵌入：embedding_provider != 当前 Provider 的文档逐篇翻新。
+
+    - **原地更新块向量**（不重分块）：chunk id / seq / section / page 不变，
+      历史引用（knowledge_citations.chunk_id）不断链；
+    - 不限 status（已下线文档再上线时不应是陈旧向量）；
+    - 逐文档事务：单篇失败回滚该篇、其余继续，失败清单如实返回；
+    - 全程一个 Provider，不回落；审计挂全库事件，meta 含 Provider 名与计数。
+    """
+    provider = provider or get_embedding_provider()
+    documents = chunks_done = 0
+    failed: list[dict] = []
+    doc_ids = db.scalars(
+        sa.select(KnowledgeDocument.id)
+        .where(KnowledgeDocument.embedding_provider != provider.name)
+        .order_by(KnowledgeDocument.id)
+    ).all()
+    if doc_ids:
+        # 配置预检（Provider 约定：空列表不调用外部接口但校验配置）：缺密钥等配置
+        # 错误直接抛出，不伪装成「每篇都失败」
+        provider.embed_texts([])
+    for doc_id in doc_ids:
+        doc = db.get(KnowledgeDocument, doc_id)
+        chunk_rows = db.scalars(
+            sa.select(KnowledgeChunk)
+            .where(KnowledgeChunk.document_id == doc_id)
+            .order_by(KnowledgeChunk.seq)
+        ).all()
+        try:
+            if not chunk_rows:
+                raise RuntimeError("文档无内容块，无法重嵌入")
+            vectors = provider.embed_texts([c.content for c in chunk_rows])
+            if len(vectors) != len(chunk_rows):
+                raise RuntimeError(
+                    f"embedding 返回数量不符（期望 {len(chunk_rows)}，实得 {len(vectors)}）"
+                )
+            for chunk, vector in zip(chunk_rows, vectors, strict=True):
+                chunk.embedding = vector
+            doc.embedding_provider = provider.name
+            db.commit()
+            documents += 1
+            chunks_done += len(chunk_rows)
+        except Exception as exc:  # noqa: BLE001  单篇失败如实登记，不中断其余文档
+            db.rollback()
+            failed.append(
+                {
+                    "document_id": doc_id,
+                    "title": doc.title,
+                    "error": " ".join(str(exc).split())[:300],
+                }
+            )
+    audit.record(
+        db,
+        event_type=audit.EVENT_KNOWLEDGE_REEMBEDDED,
+        user_id=user.id,
+        entity_type="knowledge_document",
+        meta={
+            "embedding_provider": provider.name,
+            "documents": documents,
+            "chunks": chunks_done,
+            "failed": len(failed),
+        },
+    )
+    return {
+        "embedding_provider": provider.name,
+        "documents": documents,
+        "chunks": chunks_done,
+        "failed": failed,
+    }

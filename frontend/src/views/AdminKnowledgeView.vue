@@ -107,7 +107,7 @@ async function submitImport(): Promise<void> {
       form.append('evidence_level', importForm.evidence_level)
       doc = await importKnowledgeFile(form)
     }
-    ElMessage.success(`导入成功：${doc.title}（${doc.chunk_count} 块，已嵌入可检索；演示态）`)
+    ElMessage.success(`导入成功：${doc.title}（${doc.chunk_count} 块，${doc.embedding_provider} 嵌入可检索；演示态）`)
     importOpen.value = false
     await load()
   } catch {
@@ -191,11 +191,19 @@ async function handleApprove(evidenceRef: string, note: string): Promise<void> {
       :closable="false"
       show-icon
       title="支持：粘贴文本 / txt / md / PDF 文本层"
-      description="扫描件 PDF（无文本层）将被如实拒绝——不做 OCR 推测，请提供文本层 PDF 或粘贴文本。当前嵌入为 local_hash（演示级，D05 转正后可全量重嵌入）。"
+      description="扫描件 PDF（无文本层）将被如实拒绝——不做 OCR 推测，请提供文本层 PDF 或粘贴文本。导入即按当前 Embedding Provider 嵌入；向量空间与当前 Provider 不一致的文档标「需重嵌入」（不参与检索召回），在「管理总览」执行全量重嵌入。"
     />
 
     <el-table v-loading="loading" :data="docs" size="small">
-      <el-table-column prop="title" label="标题" min-width="200" show-overflow-tooltip />
+      <el-table-column prop="title" label="标题" min-width="200">
+        <template #default="{ row }">
+          <!-- flex 单元格：标题省略、徽标固定尾部不被裁（show-overflow-tooltip 会把徽标一起裁掉） -->
+          <div class="title-cell" :title="row.title">
+            <span class="title-text">{{ row.title }}</span>
+            <el-tag v-if="row.needs_reembed" size="small" type="danger" class="reembed-tag">需重嵌入</el-tag>
+          </div>
+        </template>
+      </el-table-column>
       <el-table-column prop="source_name" label="来源" min-width="130" show-overflow-tooltip />
       <el-table-column label="系统" width="90">
         <template #default="{ row }">
@@ -205,21 +213,21 @@ async function handleApprove(evidenceRef: string, note: string): Promise<void> {
       <el-table-column prop="evidence_level" label="证据等级" width="100" />
       <el-table-column prop="version" label="版本" width="90" />
       <el-table-column prop="chunk_count" label="分块" width="70" />
-      <el-table-column label="状态" width="80">
+      <el-table-column label="状态" width="88">
         <template #default="{ row }">
           <el-tag size="small" :type="row.status === 'active' ? 'success' : 'warning'">
             {{ row.status }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="演示" width="70">
+      <el-table-column label="演示" width="78">
         <template #default="{ row }">
           <el-tag size="small" :type="row.is_demo ? 'warning' : 'success'">
             {{ row.is_demo ? '演示' : '正式' }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="导入日期" width="100">
+      <el-table-column label="导入日期" width="110">
         <template #default="{ row }">{{ row.created_at.slice(0, 10) }}</template>
       </el-table-column>
       <el-table-column label="操作" width="170" fixed="right">
@@ -297,6 +305,7 @@ async function handleApprove(evidenceRef: string, note: string): Promise<void> {
         <div class="kv"><span>来源</span><b>{{ detail.source_name }}（{{ detail.source_type }}）</b></div>
         <div class="kv"><span>系统 / 等级</span><b>{{ detail.system ?? '—' }} / {{ detail.evidence_level }}</b></div>
         <div class="kv"><span>状态</span><b>{{ detail.status }} · {{ detail.is_demo ? '演示' : '正式' }} · {{ detail.chunk_count }} 块</b></div>
+        <div class="kv"><span>嵌入空间</span><b>{{ detail.embedding_provider }}</b></div>
 
         <el-collapse class="chunks">
           <el-collapse-item title="全文（content）">
@@ -322,6 +331,24 @@ async function handleApprove(evidenceRef: string, note: string): Promise<void> {
 
 .boundary {
   margin-top: 16px;
+}
+
+.title-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.title-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reembed-tag {
+  flex: 0 0 auto;
 }
 
 .mode-switch {

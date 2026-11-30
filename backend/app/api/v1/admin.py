@@ -6,12 +6,13 @@
 """
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_admin
 from app.core.config import get_settings
 from app.db.base import get_db
+from app.knowledge.provider import get_embedding_provider
 from app.models.approval_record import (
     ENTITY_INTERVENTION_RULE,
     ENTITY_KNOWLEDGE_DOCUMENT,
@@ -40,13 +41,30 @@ router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(requir
 
 
 @router.get("/ai-config")
-def ai_config(user: User = Depends(require_admin)) -> dict[str, Any]:
-    """当前 AI Provider 配置只读展示；密钥仅掩码，永不返回原文。"""
+def ai_config(
+    user: User = Depends(require_admin), db: Session = Depends(get_db)
+) -> dict[str, Any]:
+    """当前 AI Provider 配置只读展示；密钥仅掩码，永不返回原文。
+
+    Knowledge-embedding 卡 B：附 embedding 模型 / 维度 / 密钥掩码 / 检索阈值 /
+    需重嵌入文档数（维度配置无效时工厂拒绝，需重嵌入数按 None 如实返回）。
+    """
     settings = get_settings()
     key = settings.deepseek_api_key
+    embedding_key = settings.embedding_api_key
+    try:
+        pending = admin_knowledge_service.pending_reembed_count(db)
+    except ValueError:  # 配置无效（如维度≠向量列）：配置页仍须可读
+        pending = None
     return {
         "ai_provider": settings.ai_provider,
         "embedding_provider": settings.embedding_provider,
+        "embedding_model": settings.embedding_model,
+        "embedding_dimension": settings.embedding_dimension,
+        "embedding_key_configured": bool(embedding_key),
+        "embedding_key_masked": f"{embedding_key[:5]}***" if embedding_key else None,
+        "knowledge_min_score": settings.knowledge_min_score,
+        "pending_reembed_count": pending,
         "deepseek_model": settings.deepseek_model,
         "deepseek_base_url": settings.deepseek_base_url,
         "ai_llm_timeout_seconds": settings.ai_llm_timeout_seconds,
@@ -255,9 +273,18 @@ def admin_list_knowledge(
     user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> list[dict]:
+    """知识文档列表（admin）：附 needs_reembed = 向量空间 ≠ 当前 Provider
+    （Knowledge-embedding 卡 B；配置无效时当前键未知，全部按需重嵌入标注）。"""
     from app.knowledge.search_service import list_documents
 
-    return [d.model_dump() for d in list_documents(db)]
+    try:
+        current_key = get_embedding_provider().name
+    except ValueError:
+        current_key = None
+    return [
+        {**d.model_dump(), "needs_reembed": d.embedding_provider != current_key}
+        for d in list_documents(db)
+    ]
 
 
 @router.get("/knowledge/documents/{doc_id}")
@@ -277,6 +304,27 @@ def retire_knowledge(
 ) -> dict:
     """软下线：检索即排除，不硬删（引用追溯红线）。"""
     return admin_knowledge_service.retire(db, user, doc_id)
+
+
+@router.post("/knowledge/re-embed")
+def reembed_knowledge(
+    user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> dict:
+    """全量重嵌入（Knowledge-embedding 卡 B）：向量空间 ≠ 当前 Provider 的文档逐篇
+    原地翻新块向量（chunk 不变、引用不断链），逐文档事务；返回
+    {embedding_provider, documents, chunks, failed[]}，单篇失败如实进失败清单。
+    配置预检失败（如缺 EMBEDDING_API_KEY）→ 503 embedding_unavailable，未处理任何文档。"""
+    try:
+        return admin_knowledge_service.reembed_all(db, user)
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "code": "embedding_unavailable",
+                "message": f"重嵌入未执行：{exc}",
+            },
+        ) from exc
 
 
 @router.post("/knowledge/documents/{doc_id}/approve")
