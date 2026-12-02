@@ -4,7 +4,7 @@
 - 状态：设计定稿（brainstorming 多轮拍板，经用户逐项确认；同日追加「规则型文档按三类细分」并采纳）；工程未开工，待用户审核本文档
 - 前置设计：`2026-11-22-ai-triple-engine-design.md`（三引擎架构，本设计只改「依据如何进入 AI」）、`2026-11-14-admin-console-design.md`（知识导入 / 转正机制）
 - 关联登记：blockers **D13**（依据通路切换 + 「上传即正式」注记）、**D05**（来源白名单职责调整）、**D11**（embedding 外发）、**D09**（报告模板演示版标注）；AGENTS.md 第三条注记（沿 D13/D16 先例）
-- 关联任务卡：`docs/tasks/Knowledge-embedding.md`（卡 B，已起草）、`docs/tasks/Knowledge-evidence-mode.md`（卡 A，待起草）；发版并入既有挂起的 ECS 发版项
+- 关联任务卡：`docs/tasks/Knowledge-embedding.md`（卡 B，已起草）、`docs/tasks/Knowledge-evidence-mode.md`（卡 A，2026-11-30 已起草、待用户审核）；发版并入既有挂起的 ECS 发版项
 
 ## 一、背景与拍板
 
@@ -16,11 +16,11 @@
 2. **A2 双通路 + 规则型三子类**：知识库文档按 `doc_kind` 分四类——**规则型三子类**（`rule_state` 系统状态规则 / `rule_risk` 疾病风险规则 / `rule_intervention` 干预规则）每次任务**全量装载**（确定性、必被看到）并按契约段精准投喂；**文献**（`literature`）按系统**向量检索** top-k。全部片段进同一编号空间，带 `kind` 标签。（纯向量方案被否：放弃可见性保证。规则型按三类细分为同日追加拍板。）子类只用于装载分组与展示，**不做引用类型硬校验**（跨类引用医学上合法），Prompt 给倾向性引导。
 3. **风险白名单**继续取自 `risk_definitions`（它只是「必须表态的类别目录」，不含阈值依据）。
 4. **干预类别级引用**：`InterventionCategory` 新增 `citation_ids`，`recommended` 必须至少引 1 条。
-5. **Prompt v2 写成模式无关**（依据只能引用上下文实际提供的规则码或知识片段编号），回切 rule 模式无需再换 Prompt。
+5. **Prompt v2 写成模式无关**（依据只能引用上下文实际提供的规则码或知识片段编号），回切 rule 模式无需再换 Prompt。**（2026-12-01 拍板：Prompt 纳入「上传即正式」——v2 种子 `is_demo=false`、新建版本一律正式、Prompt 转正端点 410；表空回退代码默认保留）**
 6. **真实 embedding**：国内 OpenAI 兼容 embeddings 接口，选可输出 1024 维的模型（向量列免迁移）；`embedding_provider` 列 + 混嵌过滤 + 全量重嵌入入口。
 7. **演示环境全部真实 AI**：`AI_PROVIDER=deepseek`，脚本 runner 降为纯测试工具；失败如实 failed，**不静默降级**到脚本。
 8. **演示规则不导入知识库**：规则型集合初始为空，业务方后续上传阈值表 / 分级标准时标为规则型并选子类（状态 / 风险 / 干预）。
-9. **admin 上传即正式（`is_demo=false`），文档转正流程退役**——政策变更，显式登记（见第七、十一节）。
+9. **admin 上传即正式（`is_demo=false`），文档转正流程退役**——政策变更，显式登记（见第七、十一节）。**2026-12-01 扩展：Prompt 模板同政策**（新建版本即正式、v2 种子正式、Prompt 转正退役；落地形态 A）。
 10. **报告层**：结论级 `is_demo` 跟随数据真实传播；报告级保留「模板与免责声明为演示版」标注直到 D09 交付。
 11. **拆卡顺序**：卡 B（真实 embedding）→ 卡 A（知识依据模式）→ 发版。
 
@@ -47,7 +47,8 @@ POST /cases/{id}/ai-analysis → Dramatiq → orchestrator.run_full_analysis
                  → 按子类分组全量块（确定性），按段投喂：
                    State ← rule_state；Decision ← rule_risk + rule_intervention；Knowledge ← 三类
      文献：      按系统向量检索 top-k（query = 系统名 + 指标名:值，kind=literature）
-     干预文献：  无系统过滤检索 top-k 6（query = 五类名 + 前两段关键结论）
+     干预文献：  State 段之后无系统过滤检索 top-k 6（query = 五类名 + State 段非 stable 系统；
+                 2026-11-30 拍板调整，原「前两段关键结论」见第三节注记）
      编号：      规则型（状态→风险→干预）→ 各系统文献 → 干预文献，同一编号空间，chunk_id 去重
   ③ State → Decision → Knowledge：每段拿到本段依据材料；runner → 解析 → 契约墙
      （闭集 + 有结论必有引用 + 禁词）→ 违规带纠正重试一次 → 仍败 failed
@@ -61,8 +62,8 @@ POST /cases/{id}/ai-analysis → Dramatiq → orchestrator.run_full_analysis
 
 - **规则语料关闸**：`knowledge_only` 下不调 `load_rule_corpus`，`rule_codes` / `demo_rule_codes` 为空集，`rule_refs` 恒空（闭集自动满足），`rule_set_version="none"` 如实记录；`load_risk_whitelist` 保留。
 - **规则型文档全量装载（按三子类分组）**：新增 `load_rule_documents(db)`——`status=active ∧ doc_kind ∈ {rule_state, rule_risk, rule_intervention}` 的文档及其全部块，按子类分组序列化为 `{ref, kind, title, system, section, content, version, is_demo}`（`kind` 取子类值；每块内容截断 400 字，与文献片段同口径）。**按契约段投喂**：State 段只装 `rule_state`；Decision 段装 `rule_risk` + `rule_intervention`；Knowledge 段三类都给（解释可引，体量小）。升级条件沿原设计：约 100 组或 token 成本显著时改按系统 / 子类定向选取。子类**不做引用类型硬校验**（StateItem 引用风险规则、干预引用文献均合法），Prompt 给「优先引用本段对应子类」的倾向性引导。
-- **文献向量检索**：`search_chunks` 新增 `include_rule_kinds: bool = True` 参数，知识模式传 `False`（`doc_kind != literature` 的文档已全量，避免重复编号）；query = 系统名 + 本案例指标「标准名:值 单位」（截断 300 字，不再依赖规则推导「系统→指标」映射）；top-k 由 `AI_KNOWLEDGE_TOP_K` 控制（知识模式建议 8）。
-- **干预文献检索**：`search_chunks(db, query, 6, system=None, include_rule_kinds=False)`，query = 五类中文名 + State 段非 stable 系统名 + Decision 风险 assessed 码；结果按 `chunk_id` 与已编号块去重后并入编号空间，挂在 `StageContext.intervention_refs`。
+- **文献向量检索**：`search_chunks` 新增 `include_rule_kinds: bool = True` 参数，知识模式传 `False`（`doc_kind != literature` 的文档已全量，避免重复编号）；query = 系统名 + 本案例指标「标准名:值 单位」（不再依赖规则推导「系统→指标」映射；**2026-12-02 拍板：不截断**——起草时「截断 300 字」被否，上限只由 embedding 接口单条输入决定、超限如实失败不回落）；top-k 由 `AI_KNOWLEDGE_TOP_K` 控制（知识模式建议 8）。
+- **干预文献检索**：`search_chunks(db, query, 6, system=None, include_rule_kinds=False)`，query = 五类中文名 + State 段非 stable 系统名 + Decision 风险 assessed 码；结果按 `chunk_id` 与已编号块去重后并入编号空间，挂在 `StageContext.intervention_refs`。**（2026-11-30 任务卡起草时拍板调整——偏离本段原文**：原 query 依赖 Decision 段输出，而 Decision 段干预建议须引用 ≥1 条，互为前置；且规则型集合初始为空时 Decision 段只剩讲「系统」的文献，干预建议大概率只能拒答。调整为**State 段之后检索、query 去掉风险码**，Decision 与 Knowledge 段均可引用、State 段不可见；见 `docs/tasks/Knowledge-evidence-mode.md` 默认取值第 2 项）
 - **每段接收本段依据**：`knowledge_view` 不再只给 Knowledge 段；`StageContext` 新增 `rule_blocks_by_stage`（本段可见的规则型块）、`intervention_refs`、`ref_kind`；payload 在知识模式下移除 `参考规则语料` key，改为 `依据材料（citation_ids 只能引用其中的 ref；kind 标注状态规则 / 风险规则 / 干预规则 / 文献）`。
 - **is_demo OR 链自然退化**：「引用规则演示」恒为假，链 = Provider ∨ 知识引用演示（代码不动，登记说明）。
 - **脚本 runner（仅测试）**：三段脚本输出 `citation_ids`（取本段可见的规则型块与本段文献前 N 个）；「系统→指标」判定改用演示专用内置映射常量（仅 `local_demo`，不进正式链路）；`load_rules` 轨迹动作在知识模式换为 `search_knowledge`。
@@ -105,7 +106,7 @@ POST /cases/{id}/ai-analysis → Dramatiq → orchestrator.run_full_analysis
 - **规则页**：侧栏隐藏「规则管理」入口；路由与页面代码保留；`evidence_mode=knowledge_only` 时页内横幅「当前依据模式为知识库，规则表未参与分析」。
 - **总览页**：Provider 卡增加 `evidence_mode`、embedding 模型 / 维度、「N 篇文档需重嵌入」+ 重嵌入按钮、「规则型 N 篇（状态 / 风险 / 干预）」计数；告警横幅：`knowledge_only` 且 embedding 为 `local_hash`。
 - **知识导入**：新增「文档类型」两级选择——文献 / 规则型 → 子类（系统状态规则 / 疾病风险规则 / 干预规则），写入 `doc_kind`；`source_type` 保持自由文本（manual / guideline / textbook）。说明文案：规则型每次分析全量提供、按子类投喂到对应阶段、适合阈值表 / 分级标准；文献需打系统标签才会被按系统检索到。`is_demo` 由硬编码 `True` 改 `False`；嵌入分批；提示文案去掉「D05 转正后可全量重嵌入」。列表与详情按 `doc_kind` 显示徽标（文献 / 状态规则 / 风险规则 / 干预规则）。
-- **文档转正退役**：知识页「转正」按钮与对话框接线删除（`AdminApproveDialog` 组件仍供规则 / Prompt 页使用）；`POST /admin/knowledge/documents/{id}/approve` 返回 410（沿 calculate 端点退役先例）；`approval_service` 规则 / Prompt 路径不动。
+- **文档转正退役**：知识页「转正」按钮与对话框接线删除（`AdminApproveDialog` 组件仍供规则 / Prompt 页使用）；`POST /admin/knowledge/documents/{id}/approve` 返回 410（沿 calculate 端点退役先例）；`approval_service` 规则 / Prompt 路径不动。**（2026-12-01 更新——Prompt 同政策：`POST /admin/prompts/{key}/approve` 同法 410、Prompt 页转正按钮与对话框接线删除、`prompt_service.create_version` 不再继承 is_demo 一律 False；`AdminApproveDialog` 组件仅剩规则页使用；`approval_service` Prompt 分支代码仍不动；表空回退代码默认保留）**
 - **is_demo 列**保留：代码种子演示文档（现有 12 篇）仍 `is_demo=true`，由用户软下线；测试夹具不变。
 - **政策登记**（本节为规范要求的显式登记，详见第十一节）：D13 / D05 注记、AGENTS.md 第三条注记、PRD 必含清单同步。
 
@@ -123,7 +124,8 @@ POST /cases/{id}/ai-analysis → Dramatiq → orchestrator.run_full_analysis
 | 动作 | 端点 / 配置 | 说明 |
 |---|---|---|
 | 新增 | `POST /api/v1/admin/knowledge/re-embed` | 全量重嵌入（admin） |
-| 退役 | `POST /api/v1/admin/knowledge/documents/{id}/approve` | 410；规则 / Prompt 转正不动 |
+| 退役 | `POST /api/v1/admin/knowledge/documents/{id}/approve` | 410；规则转正不动 |
+| 退役 | `POST /api/v1/admin/prompts/{key}/approve` | 410（2026-12-01 拍板：Prompt 同「上传即正式」）；规则转正不动 |
 | 扩展 | `POST /admin/knowledge/documents/import*` | 新增 `doc_kind` 表单字段（默认 `literature`） |
 | 扩展 | `GET /admin/ai-config` | `evidence_mode`、embedding 模型 / 维度、需重嵌入数、规则型计数 |
 | 扩展 | 三结果 GET | `citations` 字段（含 `kind`） |
@@ -141,7 +143,7 @@ POST /cases/{id}/ai-analysis → Dramatiq → orchestrator.run_full_analysis
 
 | 登记 | 动作 | 要点 |
 |---|---|---|
-| D13 | 注记 | 依据通路切知识库（规则语料暂停，代码保留）；**「管理员上传即正式」**：知识文档正式化授权由管理员上传承担（`source_name` + `evidence_level` 上传采集），凭证转正对文档退役；「新版 PRD 前全链路演示态」对知识文档不再适用，对代码种子夹具（规则 / 演示文档 / Prompt）与报告模板（D09）继续适用 |
+| D13 | 注记 | 依据通路切知识库（规则语料暂停，代码保留）；**「管理员上传即正式」**：知识文档正式化授权由管理员上传承担（`source_name` + `evidence_level` 上传采集），凭证转正对文档退役；「新版 PRD 前全链路演示态」对知识文档不再适用，对代码种子夹具（规则 / 演示文档 / Prompt）与报告模板（D09）继续适用；**2026-12-01 更新：Prompt 移出——Prompt 模板同「上传即正式」（新建版本一律正式、v2 种子 `is_demo=false`、Prompt 转正 410），「继续演示」仅剩规则表种子 / 演示文档与报告模板（D09）** |
 | D05 | 注记 | 医学来源白名单职责 → 管理员；证据等级上传必填；冲突规则仍待医学团队 |
 | D11 | 范围更新 | 新增：知识文本分块外发至 embedding 服务商（国内）；「规则全文」项改为「规则型文档全文 + 文献片段」 |
 | D09 | 关联 | 报告模板与免责声明仍为演示版，报告级 `is_demo` 保持 True 直到 D09 交付 |

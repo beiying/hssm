@@ -1,6 +1,26 @@
 # HSSM 当前开发状态（每轮必须更新）
 
-- 最近更新时间：2026-11-30（**Knowledge-embedding 卡 B 全部完成：真实语义 embedding Provider + 混嵌防护 + 全量重嵌入 + 阈值配置化，TDD 34 项、全量 pytest 498、Playwright 28/28；dev 库已切换百炼 text-embedding-v4 真实向量（13 篇 / 49 块重嵌入）并标定 `KNOWLEDGE_MIN_SCORE=0.5`——待用户审核提交；建议轮换 DeepSeek 密钥（转录回显）**）；11-29（知识库依据模式 + 真实 embedding 设计定稿；「管理员上传即正式」政策登记；卡 B 任务卡起草——待用户审核提交）；11-28（三轮随做随记已审核提交；卡 2 AI-analysis-page 前端单页五 Tab 审核通过已提交）；11-23：卡 2 前端完成、卡 1 后端全链路已提交 56ba33b；11-22：三引擎设计定稿 + P16 原型；11-20：Admin-console 公网部署收官；10-31：G11 关闭公网可用）
+- 最近更新时间：2026-12-02（**卡 A Knowledge-evidence-mode 任务卡定稿：九项设计留白 12-01～12-02 逐项拍板——第 2 项干预文献检索提前到 State 段后（B）、第 6 项 Prompt 纳入「上传即正式」（形态 A：迁移种 v2 正式版）、第 1 项检索 query 不截断、其余六项按默认；任务卡 / 设计稿 / AGENTS.md 注记 / blockers 同步并经用户审核提交；工程未开工、待批 1**）；11-30（**卡 A Knowledge-evidence-mode 任务卡起草（设计留白九项默认取值 + 八批实施顺序）——待用户审核、工程未开工**；同日 **Knowledge-embedding 卡 B 全部完成：真实语义 embedding Provider + 混嵌防护 + 全量重嵌入 + 阈值配置化，TDD 34 项、全量 pytest 498、Playwright 28/28；dev 库已切换百炼 text-embedding-v4 真实向量（13 篇 / 49 块重嵌入）并标定 `KNOWLEDGE_MIN_SCORE=0.5`——已审核提交 2bf8776；建议轮换 DeepSeek 密钥（转录回显，用户 11-30 决定暂不处理）**）；11-29（知识库依据模式 + 真实 embedding 设计定稿；「管理员上传即正式」政策登记；卡 B 任务卡起草——待用户审核提交）；11-28（三轮随做随记已审核提交；卡 2 AI-analysis-page 前端单页五 Tab 审核通过已提交）；11-23：卡 2 前端完成、卡 1 后端全链路已提交 56ba33b；11-22：三引擎设计定稿 + P16 原型；11-20：Admin-console 公网部署收官；10-31：G11 关闭公网可用）
+
+## 2026-12-01 卡 A 审核修订：Prompt 纳入「管理员上传即正式」（拍板落地形态 A；任务卡 / 设计稿 / 登记件同步；12-02 九项全部审核通过、定稿提交）
+
+- **触发**：用户审核默认取值第 6 项（原「Prompt v2 种子 `is_demo=true`」）时拍板——「管理员上传即正式」政策不仅针对知识文档，**也针对 Prompt**；「Prompt 没有的情况 AI 分析也能工作」现状已成立（`load_active_full_analysis_prompts` 无 active 行回退 `prompts.py` 代码默认，`backend/app/services/prompt_service.py:201-236`；G6 解释两 key 同理），保留不动。
+- **落地形态（brainstorming 单问三选一，用户选 A）**：迁移 0014 种 v2 **正式版**——三 `*_system` key v2 active `is_demo=false` / v1 retired（降级反向，v1 仍 true）；`prompt_service.create_version` 不再继承 active 的 is_demo（现 L120），新建版本一律 False；`POST /admin/prompts/{key}/approve` 410 退役（`approval_service` Prompt 分支代码保留不调用，沿「关闸不拆」；规则转正不动）；`AdminPromptsView` 删转正按钮（L215）与对话框接线（L162–172 / L301）、`api/admin.ts` 删 `approvePrompt`；`is_demo` 列保留不删。否决 B（不种 v2 走代码默认：admin 总览三 key 消失、「DB 唯一事实源」口径退回）与 C（种子维持演示 + 保留转正：自相矛盾）。
+- **口径依据**：Prompt 是指令文本不含医学结论——禁词 / 契约墙 / 引用接地全在代码层不随模板可改，其 is_demo 从来不在任务 OR 链（`backend/app/ai/orchestrator.py:416-418` 只含 Provider 与引用片段）。
+- **登记件（沿 11-29 先例随拍板写入，待审核可否决）**：AGENTS.md 三第一条 11-29 注记内追加 12-01 更新（Prompt 同政策，「代码种子夹具继续演示」仅剩规则表种子与演示文档）；blockers D13 追加 2026-12-01 更新、D05 新口径句补「Prompt 转正同政策退役 410，仅规则转正保留」。
+- **12-02 追加拍板（第 1 项）**：用户否决「检索 query 截断 300 字」——**不截断，有多少字就是多少**。理由：前部偏置是静默信息丢失，违背 11-29「失败如实、不静默降级」口径；唯一真实上限是 embedding 接口单条输入长度（百炼 text-embedding-v4 单条 8192 tokens，查证厂商文档），真实案例几十至一两百项指标约一两千字远低于此，超限按卡 B 口径如实失败不回落。任务卡第 1 项与设计稿第三节已同步；「异常指标优先」留作 dev 验证见漏召回时的升级项。
+- **同步修订（未提交）**：任务卡 `docs/tasks/Knowledge-evidence-mode.md` 22 处 + 12-02 第 1 项 2 处（头部修订记录 / 目标 ② / 已有代码 Prompt 行 / 修改范围加 `prompt_service.create_version`、`AdminPromptsView`、`AGENTS.md` 注记 / 明确不做 / 默认取值 6 改写 / 批 3·6·8 / 迁移·API·UI 路径 / 门禁条 / 验收 2·6·7 / 完成定义）；设计稿第一节第 5·9 条、第七节转正退役条、第九节 API 表加一行、第十一节 D13 行加 12-01 注记；本状态文档。**顺手纠正**：验收 2 原「转正端点对管理员与医生均 410（归属校验先行保 404）」不准确——两端点 `Depends(require_admin)` 先行（`admin.py:330-357`），实为医生 403、管理员 410，已改写。
+- **12-02 审核通过**：用户逐条审完（12-02 已展开说明，含代码核实：指标字典无系统字段、is_demo 链只看解释段、证据等级默认 `demo-a`；并解释 is_demo 链的消费端——现只影响 DB 标记 / 客户话术草稿演示句 / AI 分析页「演示态」标注，`check_gate` 不看它、报告层写死演示、D09 后才有牙齿）——第 1 项改不截断、其余六项按默认，**九项设计留白全部拍板，任务卡定稿**。**本轮未动代码、未读 `.env`**。
+- **下一建议**：按八批开工卡 A，批 1 = 配置 + 迁移 0014 + 模型 / Schema（零行为变化），批间停待审核；发版另卡。
+
+## 2026-11-30 卡 A Knowledge-evidence-mode 任务卡起草（待用户审核；工程未开工）
+
+- **产物**：`docs/tasks/Knowledge-evidence-mode.md`（沿卡 B 格式；新增两节——「设计留白的默认取值」九项、「建议实施顺序」八批）；设计稿关联任务卡行同步为「已起草」。
+- **起草依据**：设计 `docs/plans/2026-11-29-knowledge-evidence-mode-design.md`（第六节归卡 B 已落地）+ 只读代码盘点（编排 / 语料 / 契约 / Prompt / Runner / 检索 / 模型 / Schema / admin / 报告 / 配置 / 迁移链 / 测试基线 498 / 前端五 Tab·admin 三页·侧栏路由·报告三视图），文件与行号已写入卡内「已有代码」。
+- **设计留白九项默认取值（请逐条审核，可否决）**：①系统→指标映射——规则关闸后为空：检索 query 改「系统名 + 全部指标（截断 300 字）」、脚本 runner 用内置演示映射、真实链路由 LLM 判断（风险：指标多时前部偏置）；②干预文献检索：设计 query 含 Decision 风险码，与「干预建议须引用 ≥1 条」互为前置——**用户 11-30 拍板 B：提前到 State 段之后检索（query 去掉风险码），Decision 与 Knowledge 段均可引用**，设计稿第二 / 三节已加注记；③is_demo OR 链须取四段 `citation_ids` 并集（设计「代码不动」不准确；rule 模式行为逐字不变）；④知识模式三段统一「依据材料」键与各段可见集合；⑤前端文案按数据自适应（开关可逆）；⑥Prompt v2 种子 `is_demo=true`；⑦`AI_KNOWLEDGE_TOP_K` 默认 3、dev 设 8；⑧证据等级前端改必填空值；⑨dev 验证用合成规则型文档、验证后软下线（真实文献重标阈值登记遗留）。
+- **实施顺序八批**（批间停待审核）：①配置 + 迁移 0014 + Schema → ②装载与检索 → ③契约 / 墙 / Prompt v2 → ④编排投喂 + Runner + 落库 → ⑤报告 → ⑥admin → ⑦医生端三 Tab → ⑧登记 + 文档 + dev 验证。
+- **如实**：上一会话 08:05 的起草被中断、磁盘无旧稿，本卡为从零起草；上一会话遗留的后台盘点代理结果与本次三路盘点交叉核对后采用；本轮未读取 `backend/.env`、未改任何代码。发版（迁移 0012～0014 + env + redis AOF）仍为独立卡。
+- **下一建议**：用户审核本卡（第 2 项已拍板 B，其余八项默认取值仍可否决）与状态文档后提交；拍板后按批开工。
 
 ## 2026-11-30 卡 B Knowledge-embedding：真实语义 embedding + 全量重嵌入（全部完成；TDD 33 项先 RED 后 GREEN + 验收接线 1 项；全量 pytest 两次全绿；Playwright 28/28；dev 真实重嵌入 + 标定完成；待用户审核提交）
 
