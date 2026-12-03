@@ -92,6 +92,21 @@
 
 ## 验证结果
 
+### 批 4 · 编排投喂 + Runner + 落库（2026-12-02 完成；TDD 先 RED 后 GREEN；定向回归 38 文件 360 全绿；待用户审核）
+
+- **实现（后端 6 改 + 测试 1 改 1 新）**：
+  - **StageContext**（`runner.py`）新字段：`evidence_mode` / `evidence_materials`（本段依据材料，`{ref, kind, title, section, content≤400, is_demo}`）/ `visible`（本段可见集，墙入参）/ `intervention_refs`（干预文献材料，State 段为空）/ `category_systems`（风险类别→定义系统）；`DEMO_SYSTEM_INDICATORS` 由演示状态规则夹具整理（仅 local_demo，不进正式链路）。
+  - **编排**（`orchestrator.py`）：`_stage_visibility`——State 见状态规则块 + 各系统文献（跨系统状态块对每个系统可见；不含风险 / 干预块与干预文献），Decision 见风险 + 干预规则块 + 全部文献 + 干预文献（不含状态块；`by_system` 按风险类别 = 风险块 ∪ 所属系统文献），Knowledge 全见；`_evidence_materials`（升序、截 400）；`_append_intervention_refs`——State 段成功后、Decision 迭代前检索干预文献（非 stable 系统：subhealth / risk / imbalance），`chunk_id` 去重、接续编号；墙 `_run_stage_with_wall` 加传 `visible=context.visible`（rule 模式 `None` 逐字不变）；`load_category_systems`（corpus）。
+  - **Runner**：脚本 runner 知识模式——`_indicators_of` 回落内置演示映射（风险类别经定义系统折算）；State 引用取本系统可见集前 3、无可见依据 → `state=null + no_rule_hit`；Risk `assessed` 引该类别可见集前 2、无依据拒答；干预 `_category` 统一组装：recommended 须带类别级引用（按 kind 优先序 `rule_intervention` → `literature`），无依据退为 `no_recommendation + no_match`；轨迹 `load_rules` → `search_knowledge`。PydanticAIRunner——知识模式不注册 `load_rules`、payload 改「依据材料」键且不另给「知识检索片段」；rule 模式两者原样。
+  - **落库** `_persist`：is_demo 链抽 `_is_demo_or_chain`，`citations_used` 取**四段并集**；State 行刷新后清空并写入 `state_citations`（含 kind）；Risk 行清空后写入本次引用（含 kind）；干预行 `citations` JSON（无引用存 NULL）；`knowledge_version` 取四段引用的文档版本（含规则型）。GET 接线：`GET /cases/{id}/state` 每系统 `citations`（按结果行分组）、`/interventions` 每类别 `citations`（行内 JSON）。
+- **验证（真实运行）**：
+  - **RED**：13 条全为功能缺失（`_stage_visibility` / `_evidence_materials` / `_append_intervention_refs` / `_is_demo_or_chain` AttributeError、`StageContext` 新字段 TypeError、`_stage_payload` 调用笔误、墙对抗用例跑成 succeeded）。
+  - **GREEN 13/13**：可见集三段分区（跨系统块 / 类别 by_system）、材料形状与截断、干预文献追加编号与去重、脚本 runner 知识模式（引用 ⊆ 可见集、无依据不下结论、轨迹换工具）与 rule 模式原样、PydanticAIRunner 工具与 payload 分模式、is_demo 并集、**端到端知识模式**（三篇合成规则型文档 + 演示文献：四表三引用含 kind、`hit_rule_codes` 恒空、`knowledge_version` 含规则型版本、轨迹无 `load_rules`、GET 三结果接口返回 `citations`）、**墙对抗**（State 引风险规则块编号 → 重试一次 → 仍败 failed，错误含「不可见」，不落引用）。**如实**：端到端首跑 1 败为断言过严——Knowledge 段解释引用出现 `rule_state`（系统视图里状态块排前、脚本取前两条，而 Knowledge 段三类规则块全可见、引用合法），断言由「== literature」放宽为「⊆ 四类」。测试笔误一处（`_stage_payload` 实例方法误作模块函数）修正。
+  - **卡 1 基线**：`test_ai_guardrails` 8 / `test_ai_full_analysis` 6 / `test_ai_evidence_loading` 7 原样通过（rule 模式逐字不变）。**定向回归 38 文件：360 / 360 全绿（19:59）一次通过**。
+  - **中间态解除**：批 2 登记的「知识模式端到端全部 no_input」随脚本 runner 内置映射落地解除；dev 真实 DeepSeek 端到端验证归批 8。
+- **修改文件**：`app/ai/{corpus,orchestrator,pydantic_agent,runner}.py`、`app/services/{state_service,intervention_service}.py`；新 `tests/test_ai_evidence_orchestration.py`，`test_knowledge_rule_kind_search._make_doc` 加 `version` 参数。
+- **下一建议**：用户审核本批后开批 5（报告：状态 / 干预段带 citations、依据段前缀扩「状态 / 干预」带 kind、is_demo 真实传播、`templates.py` 渲染、`ReportSections.vue` / `H5ReportView.vue` 改绑）。
+
 ### 批 3 · 契约 / 校验墙 / Prompt v2 种子（2026-12-02 完成；TDD 先 RED 后 GREEN；定向回归 37 文件 347 全绿；待用户审核）
 
 - **实现（后端 3 改 + 迁移 2 改 + 测试 3 改 1 新）**：

@@ -14,6 +14,7 @@ from app.models.analysis_case import AnalysisCase
 from app.models.ocr_indicator import OcrIndicator
 from app.models.ocr_task import OcrTask, STATUS_CALCULABLE
 from app.models.report_file import ReportFile
+from app.models.state_citation import StateCitation
 from app.models.state_rule import StateRule
 from app.models.state_rule_execution import StateRuleExecution
 from app.models.system_state_result import SOURCE_AI, SystemStateResult
@@ -128,6 +129,7 @@ def _system_out(
     system: str,
     result: SystemStateResult | None,
     trace: dict[str, Any] | None,
+    citations: list | None = None,
 ) -> SystemStateOut:
     trace = trace or {}
     return SystemStateOut(
@@ -140,6 +142,8 @@ def _system_out(
         inputs=trace.get("inputs", []),
         matched=trace.get("matched", []),
         suppressed=trace.get("suppressed", []),
+        # 引用快照（Knowledge-evidence-mode）：AI 行的 state_citations（含 kind）；规则期 / 无引用为空
+        citations=citations or [],
         doctor_final_state=result.doctor_final_state if result is not None else None,
         doctor_final_reason=result.doctor_final_reason if result is not None else None,
         doctor_final_by=result.doctor_final_by if result is not None else None,
@@ -254,6 +258,15 @@ def get_case_state(db: Session, case: AnalysisCase) -> CaseStateOut:
     }
     ai_rows = [r for r in results.values() if r.source == SOURCE_AI]
     trace = execution.trace if execution is not None else {}
+    # AI 行引用快照（state_citations，按结果行分组；id 序 = 编号序）
+    citations_by_result: dict[int, list] = {}
+    for cite in db.scalars(
+        select(StateCitation)
+        .join(SystemStateResult, StateCitation.state_result_id == SystemStateResult.id)
+        .where(SystemStateResult.case_id == case.id)
+        .order_by(StateCitation.id)
+    ).all():
+        citations_by_result.setdefault(cite.state_result_id, []).append(cite)
     return CaseStateOut(
         case_id=case.id,
         case_name=case.name,
@@ -276,7 +289,10 @@ def get_case_state(db: Session, case: AnalysisCase) -> CaseStateOut:
             else None
         ),
         systems=[
-            _system_out(system, results.get(system), trace.get(system))
+            _system_out(
+                system, results.get(system), trace.get(system),
+                citations=citations_by_result.get(results[system].id) if system in results else None,
+            )
             for system in SYSTEMS
         ],
     )

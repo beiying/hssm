@@ -456,6 +456,8 @@ def _category_outs(
                 filtered=ev_trace.get("filtered", []),
                 conflict_suppressed=ev_trace.get("conflict_suppressed", []),
                 hit_rule_codes=ev_trace.get("hit_rule_codes", []),
+                # 类别级引用快照（Knowledge-evidence-mode：AI 行的 intervention_results.citations）
+                citations=(row.citations or []) if row is not None else [],
                 doctor_final_status=row.doctor_final_status if row is not None else None,
                 doctor_final_reason=row.doctor_final_reason if row is not None else None,
                 doctor_final_by=row.doctor_final_by if row is not None else None,

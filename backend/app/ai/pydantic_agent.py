@@ -41,6 +41,7 @@ from app.ai.runner import (
     StageResult,
 )
 from app.core.config import get_settings
+from app.models.ai_analysis_task import EVIDENCE_KNOWLEDGE_ONLY
 
 _STAGE_MODELS = {
     STAGE_STATE: StateOutput,
@@ -112,7 +113,10 @@ class PydanticAIRunner:
             ),
             tools=[
                 self._tool_get_case_context(context),
-                self._tool_load_rules(context),
+                # 知识模式不装载规则语料 → 不注册 load_rules（依据材料随 payload 直给；
+                # search_knowledge 保留作回读）
+                *([] if context.evidence_mode == EVIDENCE_KNOWLEDGE_ONLY
+                  else [self._tool_load_rules(context)]),
                 self._tool_search_knowledge(context),
                 self._tool_compute_score(context),
             ],
@@ -209,19 +213,27 @@ class PydanticAIRunner:
     # ---------------------------------------------------------------- 组装
 
     def _stage_payload(self, stage: str, context: StageContext) -> str:
-        payload: dict[str, Any] = {
-            "案例输入": context.case_digest,
-            "参考规则语料（rule_refs 只能引用其中的 code）": context.rule_payload,
-        }
+        knowledge = context.evidence_mode == EVIDENCE_KNOWLEDGE_ONLY
+        payload: dict[str, Any] = {"案例输入": context.case_digest}
+        if knowledge:
+            # 知识模式：依据材料已按本段可见集预算好（规则型块按段分组 + 本段可见文献），
+            # 不再另给「知识检索片段」键（search_knowledge 工具保留作回读）
+            payload[
+                "依据材料（citation_ids 只能引用其中的 ref；kind 标注状态规则 / "
+                "风险规则 / 干预规则 / 文献）"
+            ] = context.evidence_materials
+        else:
+            payload["参考规则语料（rule_refs 只能引用其中的 code）"] = context.rule_payload
         if stage == STAGE_DECISION:
             payload["风险白名单（risks 每类恰好一条）"] = context.risk_whitelist
             payload["已提交的系统状态结论"] = context.prior_stages.get("state")
         if stage == STAGE_KNOWLEDGE:
             payload["已提交的系统状态结论"] = context.prior_stages.get("state")
             payload["已提交的风险与干预结论"] = context.prior_stages.get("decision")
-            payload["知识检索片段（citation_ids 只能引用其中的 ref）"] = (
-                context.knowledge_view
-            )
+            if not knowledge:
+                payload["知识检索片段（citation_ids 只能引用其中的 ref）"] = (
+                    context.knowledge_view
+                )
             payload["待解释组合（恰好覆盖，system/dimension）"] = (
                 context.supported_pairs
             )

@@ -24,6 +24,7 @@ from app.ai import runner as runner_mod
 from app.ai.contracts import (
     ContractError,
     DecisionOutput,
+    EvidenceVisibility,
     KnowledgeOutput,
     StateOutput,
     check_forbidden_texts,
@@ -35,6 +36,7 @@ from app.ai.corpus import (
     RuleCorpus,
     build_knowledge_refs,
     build_ref_snapshots,
+    load_category_systems,
     load_risk_whitelist,
     load_rule_corpus,
     load_rule_documents,
@@ -46,6 +48,7 @@ from app.ai.runner import (
     StageContext,
     StageResult,
 )
+from app.ai.provider import citation_snapshot
 from app.ai.scoring import ScoreResult, compute_score
 from app.core.config import get_settings
 from app.knowledge.search_service import search_chunks
@@ -67,10 +70,16 @@ from app.models.analysis_case import AnalysisCase
 from app.models.customer import Customer
 from app.models.intervention_result import InterventionResult
 from app.models.knowledge_citation import KnowledgeCitation
+from app.models.knowledge_document import (
+    DOC_KIND_RULE_INTERVENTION,
+    DOC_KIND_RULE_RISK,
+    DOC_KIND_RULE_STATE,
+)
 from app.models.review_recommendation import ReviewRecommendation
 from app.models.risk_citation import RiskCitation
 from app.models.risk_definition import RiskDefinition
 from app.models.risk_result import RiskResult
+from app.models.state_citation import StateCitation
 from app.models.system_state_result import SOURCE_AI, SystemStateResult
 from app.rules.engine import SYSTEM_LABELS, SYSTEMS
 from app.rules.intervention_engine import CATEGORY_LABELS
@@ -256,6 +265,106 @@ def search_intervention_literature(
     )
 
 
+def _kind_refs(refs: dict[int, dict], *kinds: str) -> set[int]:
+    return {r for r, snap in refs.items() if snap.get("kind") in kinds}
+
+
+def _stage_visibility(
+    stage: str,
+    refs: dict[int, dict],
+    ref_system: dict[int, str | None],
+    intervention_ref_nums: set[int],
+    category_systems: dict[str, str],
+) -> EvidenceVisibility:
+    """本段可见编号集（知识模式；卡 A 默认取值第 4 项）。
+
+    State：状态规则块 + 各系统文献（不含风险 / 干预规则块与干预文献）——跨系统
+    （system=None）状态块对每个系统可见；Decision：风险 + 干预规则块 + 全部文献 +
+    干预文献（不含状态规则块），by_system 按风险类别给出（风险块 ∪ 所属系统文献）；
+    Knowledge：全部。子类不做引用类型硬校验，墙只认编号。
+    """
+    literature = _kind_refs(refs, "literature")
+    per_system_lit = literature - intervention_ref_nums
+    if stage == STAGE_STATE:
+        state_blocks = _kind_refs(refs, DOC_KIND_RULE_STATE)
+        by_system = {
+            system: frozenset(
+                {r for r in state_blocks if ref_system.get(r) in (system, None)}
+                | {r for r in per_system_lit if ref_system.get(r) == system}
+            )
+            for system in SYSTEMS
+        }
+        return EvidenceVisibility(frozenset(state_blocks | per_system_lit), by_system)
+    if stage == STAGE_DECISION:
+        decision_blocks = _kind_refs(refs, DOC_KIND_RULE_RISK, DOC_KIND_RULE_INTERVENTION)
+        risk_blocks = _kind_refs(refs, DOC_KIND_RULE_RISK)
+        by_system = {
+            code: frozenset(
+                risk_blocks
+                | {r for r in per_system_lit if ref_system.get(r) == system}
+            )
+            for code, system in category_systems.items()
+        }
+        return EvidenceVisibility(frozenset(decision_blocks | literature), by_system)
+    return EvidenceVisibility(frozenset(refs), {})
+
+
+def _evidence_materials(refs: dict[int, dict], numbers) -> list[dict[str, Any]]:
+    """编号集 → 依据材料列表（升序；content 截 400 与 knowledge_view 同口径）。"""
+    return [
+        {
+            "ref": r,
+            "kind": refs[r]["kind"],
+            "title": refs[r]["title"],
+            "section": refs[r]["section"],
+            "content": str(refs[r]["quote"])[:400],
+            "is_demo": refs[r]["is_demo"],
+        }
+        for r in sorted(numbers)
+    ]
+
+
+def _append_intervention_refs(
+    db: Session,
+    refs: dict[int, dict],
+    ref_system: dict[int, str | None],
+    non_stable_systems: list[str],
+) -> list[dict[str, Any]]:
+    """干预文献检索（拍板 B：State 段之后）并追加编号：按 chunk_id 与已编号块去重，
+    接续现有编号；返回新增材料列表（Decision / Knowledge 段可见）。"""
+    seen = {snap["chunk_id"] for snap in refs.values()}
+    added: list[dict[str, Any]] = []
+    for item in search_intervention_literature(db, non_stable_systems):
+        if item.chunk_id in seen:
+            continue
+        seen.add(item.chunk_id)
+        ref = (max(refs) if refs else 0) + 1
+        refs[ref] = citation_snapshot(item.model_dump())
+        ref_system[ref] = item.system
+        added.append({"ref": ref, **_evidence_materials(refs, [ref])[0]})
+    return added
+
+
+def _is_demo_or_chain(
+    task_is_demo: bool,
+    refs: dict[int, dict],
+    citations_used: set[int],
+    referenced_codes: set[str],
+    demo_rule_codes: set[str],
+) -> bool:
+    """is_demo OR 链：Provider 演示 ∨ 任一段引用的知识片段演示 ∨ 引用规则码命中演示子集。
+
+    Knowledge-evidence-mode（默认取值第 3 项）：citations_used 取 State / Risk / 干预 /
+    解释四段 citation_ids 并集——知识模式下前三段同样引用知识片段，只看解释段会漏判；
+    rule 模式下前三段 citation_ids 恒空，集合与原先逐字相同。
+    """
+    return bool(
+        task_is_demo
+        or any(refs[r].get("is_demo") for r in citations_used)
+        or bool(referenced_codes & demo_rule_codes)
+    )
+
+
 # ---------------------------------------------------------------- 主流程
 
 
@@ -329,9 +438,30 @@ def run_full_analysis(db: Session, task: AiAnalysisTask) -> None:
         STAGE_DECISION: DecisionOutput,
         STAGE_KNOWLEDGE: KnowledgeOutput,
     }
+    # 知识模式：三段各见其可见依据（见 _stage_visibility）；rule 模式 visible=None、材料为空
+    category_systems = load_category_systems(db) if evidence.knowledge_only else {}
+    intervention_ref_nums: set[int] = set()
+    intervention_materials: list[dict[str, Any]] = []
     for stage in (STAGE_STATE, STAGE_DECISION, STAGE_KNOWLEDGE):
         task.stage = stage
         db.commit()
+        if evidence.knowledge_only:
+            if stage == STAGE_DECISION and STAGE_STATE in outputs:
+                # 干预文献：State 段之后检索（拍板 B），去重后追加编号；State 段不可见
+                non_stable = [
+                    s["system"] for s in outputs[STAGE_STATE]["systems"]
+                    if s.get("state") in ("subhealth", "risk", "imbalance")
+                ]
+                intervention_materials = _append_intervention_refs(
+                    db, refs, ref_system, non_stable
+                )
+                intervention_ref_nums = {m["ref"] for m in intervention_materials}
+            visible = _stage_visibility(
+                stage, refs, ref_system, intervention_ref_nums, category_systems
+            )
+            materials = _evidence_materials(refs, visible.refs)
+        else:
+            visible, materials = None, []
         context = StageContext(
             stage=stage,
             prompts=stage_prompts[stage],
@@ -357,6 +487,11 @@ def run_full_analysis(db: Session, task: AiAnalysisTask) -> None:
             system_indicator_codes=system_codes,
             category_indicator_codes=category_codes,
             refs_by_system=refs_by_system,
+            evidence_mode=evidence.mode,
+            evidence_materials=materials,
+            visible=visible,
+            intervention_refs=intervention_materials if stage != STAGE_STATE else [],
+            category_systems=category_systems,
         )
         parsed = _run_stage_with_wall(
             db, task, runner, stage, stage_models[stage], context,
@@ -414,9 +549,12 @@ def _run_stage_with_wall(
         try:
             parsed = model_cls.model_validate(result.output)
             if stage == STAGE_STATE:
-                validate_state(parsed, corpus.rule_codes)
+                # 知识模式加传本段可见集（三条墙）；rule 模式 context.visible=None 逐字不变
+                validate_state(parsed, corpus.rule_codes, visible=context.visible)
             elif stage == STAGE_DECISION:
-                validate_decision(parsed, risk_whitelist, corpus.rule_codes)
+                validate_decision(
+                    parsed, risk_whitelist, corpus.rule_codes, visible=context.visible
+                )
                 check_forbidden_texts(
                     *[r.explanation for r in parsed.risks],
                     *[
@@ -496,15 +634,20 @@ def _persist(
     referenced_codes = {
         ref for item in state_out.systems for ref in item.rule_refs
     } | {ref for r in decision_out.risks for ref in r.rule_refs}
-    citations_used = {
-        ref for e in knowledge_out.explanations for ref in e.citation_ids
-    }
-    is_demo = bool(
-        task.is_demo
-        or any(refs[r].get("is_demo") for r in citations_used)
-        or bool(referenced_codes & corpus.demo_rule_codes)
+    # 四段 citation_ids 并集（State / Risk / 干预类别级 / 解释）：is_demo 链与
+    # knowledge_version 追溯共用（rule 模式前三段恒空，与原先逐字相同）
+    citations_used = (
+        {ref for item in state_out.systems for ref in item.citation_ids}
+        | {ref for r in decision_out.risks for ref in r.citation_ids}
+        | {ref for c in decision_out.interventions for ref in c.citation_ids}
+        | {ref for e in knowledge_out.explanations for ref in e.citation_ids}
+    )
+    is_demo = _is_demo_or_chain(
+        task.is_demo, refs, citations_used, referenced_codes, corpus.demo_rule_codes
     )
     task.is_demo = is_demo
+    # 四段引用的文档版本均入 knowledge_version（含规则型文档版本）
+    doc_versions: set[str] = {str(refs[r]["version"]) for r in citations_used if r in refs}
 
     # ---- State 八系统
     existing_state = {
@@ -527,6 +670,15 @@ def _persist(
         row.source = SOURCE_AI
         row.ai_task_id = task.id
         row.is_demo = is_demo
+        # 引用快照随 AI 行刷新（Knowledge-evidence-mode：知识模式写 state_citations；
+        # rule 模式 citation_ids 恒空 → 仅清除防陈旧）
+        db.flush()
+        db.execute(
+            delete(StateCitation).where(StateCitation.state_result_id == row.id)
+        )
+        for ref in item.citation_ids:
+            if ref in refs:
+                db.add(StateCitation(state_result_id=row.id, **refs[ref]))
 
     # ---- Risk 白名单逐类（引用为规则引擎期产物，AI 路径不产出，清除防陈旧）
     def_rows = {
@@ -568,6 +720,10 @@ def _persist(
         db.execute(
             delete(RiskCitation).where(RiskCitation.risk_result_id == row.id)
         )
+        # 知识模式：assessed 类别的本次引用（含 kind）落 risk_citations；rule 模式恒空
+        for ref in item.citation_ids:
+            if ref in refs:
+                db.add(RiskCitation(risk_result_id=row.id, **refs[ref]))
 
     # ---- Intervention 五类（条目映射为引擎快照形状，GET/报告零改动）
     existing_iv = {
@@ -608,6 +764,8 @@ def _persist(
         row.source = SOURCE_AI
         row.ai_task_id = task.id
         row.is_demo = is_demo
+        # 类别级引用快照（Knowledge-evidence-mode：recommended 类别 ≥1；无引用存 NULL）
+        row.citations = [refs[ref] for ref in cat.citation_ids if ref in refs] or None
     # 规则引擎期产物：复查建议为旧链路快照，AI 路径不产出，整案例清除防陈旧
     db.execute(
         delete(ReviewRecommendation).where(ReviewRecommendation.case_id == case.id)
@@ -624,7 +782,6 @@ def _persist(
     db.add(version)
     db.flush()
 
-    doc_versions: set[str] = set()
     llm_items = {
         (e.system, e.dimension): e for e in knowledge_out.explanations
     }

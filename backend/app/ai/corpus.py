@@ -132,6 +132,12 @@ def load_risk_whitelist(db: Session) -> list[str]:
     return [d.code for d in _load_definitions(db)]
 
 
+def load_category_systems(db: Session) -> dict[str, str]:
+    """风险类别码 → 定义所属系统（知识模式：Decision 段按类别可见集与脚本 runner
+    风险段指标归属的依据；白名单定义只是目录，不含阈值）。"""
+    return {d.code: d.system for d in _load_definitions(db)}
+
+
 def build_ref_snapshots(
     retrieval: dict[str, list[dict[str, Any]]],
 ) -> tuple[
@@ -250,6 +256,7 @@ __all__ = [
     "RuleCorpus",
     "build_knowledge_refs",
     "build_ref_snapshots",
+    "load_category_systems",
     "load_risk_whitelist",
     "load_rule_corpus",
     "load_rule_documents",

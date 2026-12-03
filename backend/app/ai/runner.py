@@ -13,14 +13,25 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
 
-from app.ai.contracts import ALLOWED_TOOLS
+from app.ai.contracts import ALLOWED_TOOLS, EvidenceVisibility
 from app.core.config import get_settings
+from app.models.ai_analysis_task import EVIDENCE_KNOWLEDGE_ONLY, EVIDENCE_RULE_CORPUS
 from app.ocr.field_check import parse_reference
+from app.rules.fixtures import state_rules as _state_fixture
 
 STAGE_STATE = "state"
 STAGE_DECISION = "decision"
 STAGE_KNOWLEDGE = "knowledge"
 STAGES = (STAGE_STATE, STAGE_DECISION, STAGE_KNOWLEDGE)
+
+# 演示脚本专用的系统→指标映射（Knowledge-evidence-mode 卡 A 默认取值第 1 项 ②）：
+# 规则关闸后编排层不再提供 system_indicator_codes，脚本 runner（仅 local_demo，不进
+# 正式链路）改用本映射；真实链路由 LLM 依据案例输入自行判断指标归属。由演示状态规则
+# 夹具引用的指标码整理（liver / vascular / metabolic / immune / endocrine 各有其指标）。
+DEMO_SYSTEM_INDICATORS: dict[str, frozenset[str]] = {}
+for _entry in _state_fixture.ENTRIES:
+    DEMO_SYSTEM_INDICATORS.setdefault(_entry["system"], set()).add(str(_entry["indicator"]))
+DEMO_SYSTEM_INDICATORS = {k: frozenset(v) for k, v in DEMO_SYSTEM_INDICATORS.items()}
 
 
 class RunnerGuardError(RuntimeError):
@@ -49,6 +60,18 @@ class StageContext:
     system_indicator_codes: dict[str, set[str]] = field(default_factory=dict)
     category_indicator_codes: dict[str, set[str]] = field(default_factory=dict)
     refs_by_system: dict[str, list[int]] = field(default_factory=dict)
+    # ---- Knowledge-evidence-mode（卡 A 批 4）----
+    # 任务依据模式快照：rule_corpus（默认，上述字段语义不变）/ knowledge_only
+    evidence_mode: str = EVIDENCE_RULE_CORPUS
+    # 本段依据材料 [{ref, kind, title, section, content, is_demo}]（知识模式三段都给：
+    # 规则型块按段分组 + 本段可见文献；rule 模式为空——走 rule_payload / knowledge_view）
+    evidence_materials: list[dict[str, Any]] = field(default_factory=list)
+    # 本段可见编号集（知识模式校验墙入参；rule 模式 None）
+    visible: EvidenceVisibility | None = None
+    # 干预文献材料（State 段之后检索追加；已含于 evidence_materials，单列供回读；State 段为空）
+    intervention_refs: list[dict[str, Any]] = field(default_factory=list)
+    # 风险类别 → 定义所属系统（知识模式脚本 runner 风险段的指标归属；rule 模式为空）
+    category_systems: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -203,6 +226,8 @@ class ScriptedDemoRunner:
 
     def _default_steps(self, stage: str, ctx: StageContext) -> list[AgentStepRecord]:
         actions = ["get_case_context", "load_rules"]
+        if ctx.evidence_mode == EVIDENCE_KNOWLEDGE_ONLY:
+            actions[1] = "search_knowledge"  # 知识模式不装载规则语料
         if stage == STAGE_KNOWLEDGE:
             actions.insert(1, "search_knowledge")
         if stage == STAGE_DECISION:
@@ -219,16 +244,29 @@ class ScriptedDemoRunner:
         return steps
 
     def _indicators_of(self, ctx: StageContext, key: str) -> list[dict[str, Any]]:
-        codes = ctx.system_indicator_codes.get(key) \
-            or ctx.category_indicator_codes.get(key, set())
+        codes = ctx.system_indicator_codes.get(key)
+        if not codes and ctx.evidence_mode == EVIDENCE_KNOWLEDGE_ONLY:
+            # 知识模式：规则推导映射为空 → 内置演示映射（仅 local_demo）；风险类别经
+            # 定义所属系统折算
+            system = key if key in DEMO_SYSTEM_INDICATORS else ctx.category_systems.get(key)
+            codes = DEMO_SYSTEM_INDICATORS.get(system or "", set())
+        codes = codes or ctx.category_indicator_codes.get(key, set())
         return [
             i for i in ctx.case_digest.get("indicators", [])
             if i.get("code") in codes
         ]
 
+    @staticmethod
+    def _visible_here(ctx: StageContext, key: str) -> list[int]:
+        """本段内 key（系统 / 风险类别）可见的编号（升序）；rule 模式恒空。"""
+        if ctx.visible is None:
+            return []
+        return sorted(ctx.visible.by_system.get(key, ()))
+
     def _demo_state(self, ctx: StageContext) -> dict[str, Any]:
         from app.rules.engine import SYSTEMS
 
+        knowledge = ctx.evidence_mode == EVIDENCE_KNOWLEDGE_ONLY
         systems = []
         for system in SYSTEMS:
             inds = self._indicators_of(ctx, system)
@@ -236,7 +274,21 @@ class ScriptedDemoRunner:
             if not inds:
                 systems.append(
                     {"system": system, "state": None, "rule_refs": [],
-                     "unassessed_reason": "no_input"}
+                     "citation_ids": [], "unassessed_reason": "no_input"}
+                )
+                continue
+            if knowledge:
+                # 知识模式：无规则码可引，引用取本系统可见依据；无可见依据不得下结论
+                cites = self._visible_here(ctx, system)[:3]
+                if not cites:
+                    systems.append(
+                        {"system": system, "state": None, "rule_refs": [],
+                         "citation_ids": [], "unassessed_reason": "no_rule_hit"}
+                    )
+                    continue
+                systems.append(
+                    {"system": system, "state": "subhealth" if out_items else "stable",
+                     "rule_refs": [], "citation_ids": cites, "unassessed_reason": None}
                 )
                 continue
             state = "subhealth" if out_items else "stable"
@@ -252,12 +304,14 @@ class ScriptedDemoRunner:
                     "system": system,
                     "state": state,
                     "rule_refs": sorted(state_rules)[:3],
+                    "citation_ids": [],
                     "unassessed_reason": None,
                 }
             )
         return {"systems": systems}
 
     def _demo_decision(self, ctx: StageContext) -> dict[str, Any]:
+        knowledge = ctx.evidence_mode == EVIDENCE_KNOWLEDGE_ONLY
         risks = []
         for code in ctx.risk_whitelist:
             inds = self._indicators_of(ctx, code)
@@ -265,12 +319,37 @@ class ScriptedDemoRunner:
             if not inds:
                 risks.append(
                     {"risk_code": code, "status": "evidence_insufficient",
-                     "level": None, "rule_refs": [],
+                     "level": None, "rule_refs": [], "citation_ids": [],
                      "explanation": f"「{code}」类别缺少可用标准化指标，证据不足，"
                      "暂无法判断（演示固定文案，须经医生结合临床判断）。"}
                 )
                 continue
             level = "high" if len(out_items) >= 2 else "low"
+            if knowledge:
+                # 知识模式：引用取该类别可见依据（风险规则块 / 所属系统文献）；
+                # 无可见依据 → 拒答（墙：assessed 必引）
+                cites = self._visible_here(ctx, code)[:2]
+                if not cites:
+                    risks.append(
+                        {"risk_code": code, "status": "evidence_insufficient",
+                         "level": None, "rule_refs": [], "citation_ids": [],
+                         "explanation": f"「{code}」类别在本次依据材料中无可用依据，"
+                         "证据不足，暂无法判断（演示固定文案，须经医生结合临床判断）。"}
+                    )
+                    continue
+                risks.append(
+                    {
+                        "risk_code": code, "status": "assessed", "level": level,
+                        "rule_refs": [], "citation_ids": cites,
+                        "explanation": (
+                            f"「{code}」类别经 AI 结合依据材料评估为四级等级中的"
+                            f"「{level}」；本次纳入指标 {len(inds)} 项、参考范围外 "
+                            f"{len(out_items)} 项。（演示脚本推导，须经医生审核，"
+                            "不构成医学结论。）"
+                        ),
+                    }
+                )
+                continue
             out_codes = {i["code"] for i in out_items}
             rules = [
                 b["code"] for b in ctx.rule_payload.get("risk_blocks", [])
@@ -280,7 +359,7 @@ class ScriptedDemoRunner:
             risks.append(
                 {
                     "risk_code": code, "status": "assessed", "level": level,
-                    "rule_refs": sorted(rules)[:3],
+                    "rule_refs": sorted(rules)[:3], "citation_ids": [],
                     "explanation": (
                         f"「{code}」类别经 AI 结合参考语料评估为四级等级中的"
                         f"「{level}」；本次纳入指标 {len(inds)} 项、参考范围外 "
@@ -309,68 +388,85 @@ class ScriptedDemoRunner:
             _indicator_out_of_range(i)
             for i in ctx.case_digest.get("indicators", [])
         )
+        knowledge = ctx.evidence_mode == EVIDENCE_KNOWLEDGE_ONLY
+
+        def _cites(*kinds: str) -> list[int]:
+            """知识模式类别级引用：按 kind 优先序取本段依据材料前 2 条；rule 模式恒空。"""
+            if not knowledge:
+                return []
+            for kind in kinds:
+                refs = [m["ref"] for m in ctx.evidence_materials if m.get("kind") == kind]
+                if refs:
+                    return refs[:2]
+            return []
 
         def _item(title: str, content: str, reason: str, priority: str) -> dict:
             return {"title": title, "content": content, "reason": reason,
                     "priority": priority}
 
-        out = [
-            {
-                "category": "clinical",
-                "status": "recommended" if high_like else "no_recommendation",
-                "empty_reason": None if high_like else "no_match",
-                "items": [
-                    _item(
-                        "专科随访评估（演示）",
-                        "建议结合本次评估结果与病史，由医生评估是否需要专科随访"
-                        "（演示条目，非医学建议，须经医生确认）。",
-                        f"存在等级偏高的风险类别：{'、'.join(r['risk_code'] for r in high_like)}",
-                        "priority",
-                    )
-                ] if high_like else [],
-            },
-            {
-                "category": "lifestyle",
-                "status": "recommended" if subhealth else "no_recommendation",
-                "empty_reason": None if subhealth else "no_match",
-                "items": [
-                    _item(
-                        "生活方式结构调整（演示）",
-                        "围绕睡眠、饮食与运动节律作一般性调整建议（演示条目，"
-                        "须经医生确认）。",
-                        f"亚健康系统：{'、'.join(subhealth)}",
-                        "recommended",
-                    )
-                ] if subhealth else [],
-            },
-            {
-                "category": "nutrition",
-                "status": "recommended" if any_out else "no_recommendation",
-                "empty_reason": None if any_out else "no_match",
-                "items": [
-                    _item(
-                        "营养摄入评估（演示）",
-                        "结合参考范围外指标评估日常营养结构（演示条目，"
-                        "须经医生确认）。",
-                        "存在参考范围外指标，营养因素需评估",
-                        "recommended",
-                    )
-                ] if any_out else [],
-            },
+        def _category(name: str, recommended: bool, empty_reason: str, items: list,
+                      *kinds: str) -> dict:
+            # 知识模式下 recommended 必须带类别级引用（墙），无可见依据则退为空态
+            cites = _cites(*kinds) if recommended else []
+            if recommended and knowledge and not cites:
+                recommended, empty_reason, items = False, "no_match", []
+            return {
+                "category": name,
+                "status": "recommended" if recommended else "no_recommendation",
+                "empty_reason": None if recommended else empty_reason,
+                "citation_ids": cites,
+                "items": items if recommended else [],
+            }
+
+        return [
+            _category(
+                "clinical", bool(high_like), "no_match",
+                [_item(
+                    "专科随访评估（演示）",
+                    "建议结合本次评估结果与病史，由医生评估是否需要专科随访"
+                    "（演示条目，非医学建议，须经医生确认）。",
+                    f"存在等级偏高的风险类别：{'、'.join(r['risk_code'] for r in high_like)}",
+                    "priority",
+                )],
+                "rule_intervention", "literature",
+            ),
+            _category(
+                "lifestyle", bool(subhealth), "no_match",
+                [_item(
+                    "生活方式结构调整（演示）",
+                    "围绕睡眠、饮食与运动节律作一般性调整建议（演示条目，"
+                    "须经医生确认）。",
+                    f"亚健康系统：{'、'.join(subhealth)}",
+                    "recommended",
+                )],
+                "rule_intervention", "literature",
+            ),
+            _category(
+                "nutrition", bool(any_out), "no_match",
+                [_item(
+                    "营养摄入评估（演示）",
+                    "结合参考范围外指标评估日常营养结构（演示条目，"
+                    "须经医生确认）。",
+                    "存在参考范围外指标，营养因素需评估",
+                    "recommended",
+                )],
+                "rule_intervention", "literature",
+            ),
             {
                 "category": "physical_recovery",
                 "status": "no_recommendation",
                 "empty_reason": "no_match",
+                "citation_ids": [],
                 "items": [],  # 物理修复无批准白名单前仅空态（D07）
             },
             {
                 "category": "precision_antiaging",
                 "status": "no_recommendation",
                 "empty_reason": "whitelist_not_delivered",  # 无批准白名单不推荐
+                "citation_ids": [],
                 "items": [],
             },
         ]
-        return out
 
     def _demo_knowledge(self, ctx: StageContext) -> dict[str, Any]:
         from app.rules.engine import SYSTEM_LABELS
