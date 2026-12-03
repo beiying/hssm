@@ -9,6 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 from app.rules.engine import SYSTEMS
+from app.schemas.citation import DocKind
 
 
 class KnowledgeSearchIn(BaseModel):
@@ -40,6 +41,8 @@ class KnowledgeSearchItem(BaseModel):
     page: int
     content: str
     evidence_level: str
+    # 文档类型（Knowledge-evidence-mode 卡 A）：文献 / 规则型三子类
+    doc_kind: DocKind = "literature"
     is_demo: bool
     score: float
 
@@ -67,5 +70,7 @@ class KnowledgeDocumentOut(BaseModel):
     # 向量所属嵌入空间（local_hash / openai_compatible:<模型名>）；与当前 Provider
     # 不一致 = 需重嵌入（Knowledge-embedding 卡 B）
     embedding_provider: str
+    # 文档类型（迁移 0014）：literature / rule_state / rule_risk / rule_intervention
+    doc_kind: DocKind = "literature"
     chunk_count: int
     created_at: datetime

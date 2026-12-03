@@ -1,6 +1,8 @@
 """应用配置：环境变量优先，其次 backend/.env。"""
 from functools import lru_cache
+from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _DEV_SECRET = "dev-insecure-secret-key"
@@ -66,6 +68,14 @@ class Settings(BaseSettings):
     # 防失控护栏而非成本优化；调参留 .env AI_TASK_TOKEN_BUDGET
     ai_agent_max_turns: int = 16
     ai_task_token_budget: int = 400_000
+    # AI 依据模式（Knowledge-evidence-mode 卡 A）：rule_corpus=三张规则表全量装载
+    # （默认，现状零变化）；knowledge_only=依据由知识库提供（规则型文档全量 +
+    # 文献向量检索），规则语料暂停装载、代码保留可逆。非法值在 Settings 构造期
+    # 即被拒绝（应用无法启动）
+    ai_evidence_mode: Literal["rule_corpus", "knowledge_only"] = "rule_corpus"
+    # 每系统文献向量检索 top-k（原编排层写死 3；默认相同故 rule 模式零变化，
+    # 知识模式 dev 验证建议 8，以真实 token 用量复核预算）
+    ai_knowledge_top_k: int = Field(default=3, ge=1)
     # G11：SPA 静态托管——指向前端构建产物目录（frontend/dist）时启用同源部署；
     # 空（默认）= 不挂载，本地 dev/测试零行为变化
     static_dist_dir: str = ""

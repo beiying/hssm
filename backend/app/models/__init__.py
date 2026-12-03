@@ -27,6 +27,7 @@ from app.models.risk_definition import RiskDefinition
 from app.models.risk_result import RiskResult
 from app.models.risk_rule import RiskRule
 from app.models.risk_rule_execution import RiskRuleExecution
+from app.models.state_citation import StateCitation
 from app.models.state_rule import StateRule
 from app.models.state_rule_execution import StateRuleExecution
 from app.models.system_state_result import SystemStateResult
@@ -62,6 +63,7 @@ __all__ = [
     "RiskResult",
     "RiskRule",
     "RiskRuleExecution",
+    "StateCitation",
     "StateRule",
     "StateRuleExecution",
     "SystemStateResult",

@@ -5,6 +5,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from app.rules.engine import SYSTEM_LABELS, SYSTEMS
+from app.schemas.citation import CitationSnapshotOut
 
 StateLevel = Literal["stable", "subhealth", "risk", "imbalance"]
 
@@ -40,6 +41,13 @@ class DoctorFinalIn(BaseModel):
     reason: str = Field(min_length=1, max_length=2000)
 
 
+class StateCitationOut(CitationSnapshotOut):
+    """系统状态结论级引用快照（state_citations 表行；素材字段同 CitationSnapshotOut）。"""
+
+    id: int
+    state_result_id: int
+
+
 class SystemStateOut(BaseModel):
     """单系统结果：算法侧与医生侧分存并列展示；trace 来自最新 execution。"""
 
@@ -55,6 +63,8 @@ class SystemStateOut(BaseModel):
     inputs: list[dict[str, Any]]
     matched: list[dict[str, Any]]
     suppressed: list[dict[str, Any]]
+    # 引用快照（Knowledge-evidence-mode 卡 A）：AI 行按 state_citations 表组装；规则期行 / 无引用为空
+    citations: list[StateCitationOut] = Field(default_factory=list)
     doctor_final_state: str | None
     doctor_final_reason: str | None
     doctor_final_by: int | None

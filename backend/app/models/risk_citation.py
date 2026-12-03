@@ -4,6 +4,7 @@ from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, fun
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+from app.models.knowledge_document import DOC_KIND_LITERATURE
 
 
 class RiskCitation(Base):
@@ -30,6 +31,10 @@ class RiskCitation(Base):
     section: Mapped[str] = mapped_column(String(100))
     quote: Mapped[str] = mapped_column(Text)
     evidence_level: Mapped[str] = mapped_column(String(20))
+    # 依据类型（Knowledge-evidence-mode 卡 A，迁移 0014）：与 doc_kind 同值域
+    kind: Mapped[str] = mapped_column(
+        String(20), nullable=False, default=DOC_KIND_LITERATURE
+    )
     is_demo: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

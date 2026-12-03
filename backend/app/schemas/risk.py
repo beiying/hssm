@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 from app.rules.engine import SYSTEM_LABELS
 from app.rules.risk_engine import RISK_LEVELS, RISK_STATUSES
+from app.schemas.citation import CitationSnapshotOut
 
 RiskStatus = Literal[
     "assessed",
@@ -39,24 +40,15 @@ class RiskDefinitionOut(BaseModel):
     is_demo: bool
 
 
-class RiskCitationOut(BaseModel):
-    """结论级引用快照（全字段；chunk 后续替换不影响已生成引用）。"""
+class RiskCitationOut(CitationSnapshotOut):
+    """结论级引用快照（全字段；chunk 后续替换不影响已生成引用）。
 
-    model_config = {"from_attributes": True}
+    素材字段同 CitationSnapshotOut（Knowledge-evidence-mode 卡 A：状态 / 风险 / 解释
+    三种表行引用统一继承，JSON 键序随之变为素材字段在前、id 与外键在后）。
+    """
 
     id: int
     risk_result_id: int
-    source_id: int
-    document_id: int
-    chunk_id: int
-    title: str
-    source_type: str
-    version: str
-    page: int
-    section: str
-    quote: str
-    evidence_level: str
-    is_demo: bool
 
 
 class RiskResultOut(BaseModel):

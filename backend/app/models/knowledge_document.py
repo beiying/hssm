@@ -1,9 +1,24 @@
 from datetime import datetime
+from typing import Final
 
 from sqlalchemy import Boolean, DateTime, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+
+# 文档类型（Knowledge-evidence-mode 卡 A，迁移 0014）：literature=文献（按系统向量检索）；
+# rule_* =规则型三子类（每次分析全量装载并按契约段投喂：State←状态 / Decision←风险+干预 /
+# Knowledge←三类）。子类只用于分组投喂与展示标签，不做引用类型硬校验；引用依据类型同值域
+DOC_KIND_LITERATURE = "literature"
+DOC_KIND_RULE_STATE = "rule_state"
+DOC_KIND_RULE_RISK = "rule_risk"
+DOC_KIND_RULE_INTERVENTION = "rule_intervention"
+DOC_KINDS: Final = (
+    DOC_KIND_LITERATURE,
+    DOC_KIND_RULE_STATE,
+    DOC_KIND_RULE_RISK,
+    DOC_KIND_RULE_INTERVENTION,
+)
 
 
 class KnowledgeDocument(Base):
@@ -33,6 +48,10 @@ class KnowledgeDocument(Base):
     is_demo: Mapped[bool] = mapped_column(Boolean, default=True)
     embedding_provider: Mapped[str] = mapped_column(
         String(60), nullable=False, default="local_hash"
+    )
+    # 文档类型（迁移 0014）：存量全部回填 literature
+    doc_kind: Mapped[str] = mapped_column(
+        String(20), nullable=False, default=DOC_KIND_LITERATURE
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

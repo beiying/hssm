@@ -4,6 +4,7 @@ from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, fun
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+from app.models.knowledge_document import DOC_KIND_LITERATURE
 
 
 class KnowledgeCitation(Base):
@@ -33,6 +34,11 @@ class KnowledgeCitation(Base):
     quote: Mapped[str] = mapped_column(Text)
     # 演示占位值域（demo-a/demo-b）；正式证据等级随 D05 替换
     evidence_level: Mapped[str] = mapped_column(String(20))
+    # 依据类型（Knowledge-evidence-mode 卡 A，迁移 0014）：literature / rule_state /
+    # rule_risk / rule_intervention；存量引用全部回填 literature
+    kind: Mapped[str] = mapped_column(
+        String(20), nullable=False, default=DOC_KIND_LITERATURE
+    )
     is_demo: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

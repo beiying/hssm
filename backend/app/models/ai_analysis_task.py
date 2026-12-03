@@ -28,6 +28,11 @@ STAGE_DECISION = "decision"
 STAGE_KNOWLEDGE = "knowledge"
 STAGE_DONE = "done"
 
+# 依据模式（Knowledge-evidence-mode 卡 A，迁移 0014）：任务执行时点生效的
+# AI_EVIDENCE_MODE 快照——rule_corpus=规则语料全量装载 / knowledge_only=知识库依据
+EVIDENCE_RULE_CORPUS = "rule_corpus"
+EVIDENCE_KNOWLEDGE_ONLY = "knowledge_only"
+
 
 class AiAnalysisTask(Base):
     """AI 异步分析任务（G6 → AI-triple-engine）：医生手动启动，一次分析 = 一条任务。
@@ -76,6 +81,10 @@ class AiAnalysisTask(Base):
     score_formula_version: Mapped[str | None] = mapped_column(String(30))
     token_usage: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     stage: Mapped[str | None] = mapped_column(String(20))
+    # ---- Knowledge-evidence-mode（迁移 0014）----
+    evidence_mode: Mapped[str] = mapped_column(
+        String(20), nullable=False, default=EVIDENCE_RULE_CORPUS
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

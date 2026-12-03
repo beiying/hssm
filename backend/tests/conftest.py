@@ -48,6 +48,10 @@ os.environ["EMBEDDING_API_KEY"] = ""
 os.environ["EMBEDDING_DIMENSION"] = "1024"
 os.environ["EMBEDDING_BATCH_SIZE"] = "32"
 os.environ["KNOWLEDGE_MIN_SCORE"] = "0.1"
+# Knowledge-evidence-mode（卡 A）：依据模式基线固定 rule_corpus + top_k 3——与 backend/.env
+# 的 AI_EVIDENCE_MODE 解耦，防止 dev 切知识模式后测试套件行为漂移（知识模式用例内 monkeypatch）
+os.environ["AI_EVIDENCE_MODE"] = "rule_corpus"
+os.environ["AI_KNOWLEDGE_TOP_K"] = "3"
 os.environ["STORAGE_LOCAL_ROOT"] = tempfile.mkdtemp(prefix="hssm-test-storage-")
 
 import pytest

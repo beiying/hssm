@@ -51,6 +51,9 @@ class InterventionResult(Base):
     ai_task_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("ai_analysis_tasks.id"), nullable=True
     )
+    # ---- Knowledge-evidence-mode（迁移 0014）----
+    # 类别级引用快照列表（知识模式下 recommended 类别 ≥1 条；规则期 / 无引用为空）
+    citations: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
     # 医生复核侧（分存留痕）
     doctor_final_status: Mapped[str | None] = mapped_column(
         String(20), nullable=True

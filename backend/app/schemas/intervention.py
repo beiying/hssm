@@ -11,6 +11,8 @@ from app.rules.intervention_engine import (
     PRIORITY_LABELS,
 )
 
+from app.schemas.citation import CitationSnapshotOut
+
 InterventionStatus = Literal["recommended", "no_recommendation"]
 DoctorReviewStatus = Literal["adopted", "adjusted", "queried"]
 
@@ -61,6 +63,9 @@ class InterventionCategoryOut(BaseModel):
     items: list[InterventionItemOut]
     filtered: list[dict[str, Any]]
     conflict_suppressed: list[dict[str, Any]]
+    # 类别级引用快照（Knowledge-evidence-mode 卡 A）：AI 行取 intervention_results.citations；
+    # 规则期 / 无引用为空
+    citations: list[CitationSnapshotOut] = Field(default_factory=list)
     hit_rule_codes: list[str]
     doctor_final_status: DoctorReviewStatus | None
     doctor_final_reason: str | None

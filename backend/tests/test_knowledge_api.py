@@ -20,6 +20,7 @@ _ITEM_KEYS = {
     "page",
     "content",
     "evidence_level",
+    "doc_kind",  # Knowledge-evidence-mode 卡 A：文献 / 规则型三子类（迁移 0014）
     "is_demo",
     "score",
 }
