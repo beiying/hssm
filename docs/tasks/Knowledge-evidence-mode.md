@@ -92,7 +92,16 @@
 
 ## 验证结果
 
-### 批 6 · admin 后端 + 前端（2026-12-03 完成；TDD 先 RED 后 GREEN；定向回归 8 文件；Playwright 28/28；待用户审核）
+### 批 7 · 医生端三 Tab + 专业解读（2026-12-03 完成；Playwright 先 RED 后 GREEN 19/19；纯前端零后端改动；待用户审核）
+
+- **实现（前端 6 改）**：
+  - `types/api.ts`：新 `CitationSnapshot`（含 `kind`），`AiCitation` / `RiskCitation` 改继承 + `StateCitation`；`SystemStateItem.citations` / `InterventionCategoryResult.citations`；`AiAnalysisTaskBrief.evidence_mode`。
+  - **文案按数据自适应**（开关可逆、规则期与知识模式历史行并存）：`SystemsTab`——卡片摘要有 `citations` ⇒「引用 N 条依据：状态规则、文献」，否则沿用「引用 N 条规则：码」；`no_rule_hit` 在 `latest_task.evidence_mode === 'knowledge_only'` 时显示「知识库无依据」（徽标 / 摘要 / 抽屉三处同源 `unassessedLabel`），`no_input` 文案不变；抽屉「①」有引用时改「引用依据（⊆ 本段可见集，闭集校验）」渲染带类型标签的引用卡（规则码 chips 有则并存），无引用沿「① 引用规则码」；③ 三维解释引用卡加类型标签；页脚 / 抽屉脚注改「规则码或知识片段」。`RiskTab`——卡片脚同上（规则码路径保留 `.num` 结构）；抽屉「②」有引用时改「AI 引用依据」渲染类型标签引用卡，「④ 引用快照」改为仅非 AI 来源（规则引擎期）展示避免重复。`InterventionsTab`——详情抽屉加「类别级引用 N 条（AI 分析结论的依据快照）」折叠（类型标签；按 `chunk_id` + 序号键），条目级「依据 rule_code」不变。`InterpretationTab`——引用卡加类型标签（右对齐）。`AiAnalysisView`——成功提示改按 `latest_task.is_demo` 自适应（演示链路才加「不构成医学依据」）、进度注脚「local_demo 同步 / 在线 Provider 异步」、页脚补「管理员上传的知识文档即正式，演示标注随任务 is_demo 如实变化」。
+- **验证（真实运行，Playwright RED → GREEN；无 vitest，沿 11-30 口径以 DOM 断言为准）**：`/tmp/hssm-pw/verify-doctor-tabs.mjs`——**RED 9 / 19**（10 败恰为新增行为：类型标签 ×4、「引用 N 条依据」×2、「知识库无依据」、抽屉 ① / ② 新标题、类别级引用折叠；9 过为须保留的既有行为）→ **GREEN 19 / 19**：R 真实 dev 案例 13（rule_corpus）——卡片「引用 1 条规则：VASC-TC-ELEV」/ `no_input`「无可用数据」/ 抽屉「① 引用规则码」+ chips / 风险脚「引用规则：…」/ 干预无类别级引用 **逐字不变**，真实 AI 引用（kind=literature）在状态抽屉 ③ 与专业解读出「文献」标签；K 知识模式形态 mock（三结果 + ai-analysis 按真实响应变形，零写库）——「引用 2 条依据」/ 免疫「知识库无依据」/ 抽屉 ① {状态规则, 文献} 且无 chips / 风险脚与 ② {风险规则, 文献} / 干预折叠 {干预规则, 文献} / 专业解读含状态规则 / `is_demo=false` 时「演示态」「演示数据」标注消失；全程无页面错误。**截图目检**：风险抽屉引用卡类型标签因标题长短落位不一 → 标题行 + 右侧标签、元信息另起一行，复跑 19/19。`vue-tsc -b` 退出码 0 + `npm run build` 通过（中途一处 `citations` 必填使占位系统项缺字段，补 `[]`）。截图晋升 `docs/design/exports/doctor-tabs-{systems-knowledge,systems-drawer,risk-drawer,interventions-drawer,interpretation}.png`。**后端零改动**，未跑 pytest。
+- **修改文件**：`types/api.ts`、`components/analysis/{SystemsTab,RiskTab,InterventionsTab,InterpretationTab}.vue`、`views/AiAnalysisView.vue`；截图 5 张。
+- **下一建议**：用户审核本批后开批 8（登记 + 文档 + dev 验证：blockers D13 / D05 / D11 实施注记、`AGENTS.md` 注记同步、医生手册、`deploy/env.prod.example`；dev 库已升 0014，从 `.env` 切 `knowledge_only` 起步——真实 DeepSeek 端到端 / Playwright admin 三页 + 报告预览 / PDF / 重标阈值 / 验证文档软下线）。
+
+### 批 6 · admin 后端 + 前端（2026-12-03 完成；TDD 先 RED 后 GREEN；定向回归 8 文件 65 全绿；Playwright 28/28；已审核提交 f9d4f01）
 
 - **实现（后端 3 改 + 前端 7 改 + 测试 1 新 1 改）**：
   - **上传即正式**：`admin_knowledge_service.import_document` 的 `is_demo=True` 硬编码改 `False`，写入 `doc_kind`（缺省 literature）；`_doc_out` / `get_document` 补 `doc_kind`；文件导入加 `doc_kind: DocKind = Form("literature")`（Literal → 非法 422，JSON 路径批 1 已有）；新 `rule_doc_counts(db)`（active 规则型按子类计数，复用 `corpus.RULE_DOC_KINDS`）。

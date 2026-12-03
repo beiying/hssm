@@ -7,6 +7,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import StatusBadge, { type StateKey } from '@/components/StatusBadge.vue'
 import {
   AI_DIMENSION_LABELS,
+  CITATION_KIND_LABELS,
   EVIDENCE_STATUS_LABELS,
   SCORE_BANDS,
   STATE_LEVEL_LABELS,
@@ -16,6 +17,7 @@ import {
   type AiExplanation,
   type CaseAiAnalysis,
   type CaseStateResult,
+  type CitationKind,
   type SystemStateItem,
 } from '@/types/api'
 
@@ -54,6 +56,20 @@ const scoreFormulaVersion = computed(
   () => fullTask.value?.score_formula_version ?? null,
 )
 
+/** 知识库依据模式（Knowledge-evidence-mode）：规则码引用让位于知识片段引用，无依据文案改「知识库无依据」；
+ *  文案按数据自适应——规则期与知识模式历史行并存，开关可逆 */
+const knowledgeMode = computed(() => fullTask.value?.evidence_mode === 'knowledge_only')
+
+function kindLabel(kind: CitationKind | undefined): string {
+  return kind ? (CITATION_KIND_LABELS[kind] ?? kind) : ''
+}
+
+/** 未评估原因文案：no_rule_hit 在知识模式下显示「知识库无依据」，其余沿既有 */
+function unassessedLabel(s: SystemStateItem): string {
+  if (s.unassessed_reason === 'no_rule_hit' && knowledgeMode.value) return '知识库无依据'
+  return s.unassessed_reason ? UNASSESSED_REASON_LABELS[s.unassessed_reason] : '未评估'
+}
+
 const orderedSystems = computed<SystemStateItem[]>(() => {
   const byKey = new Map((stateResult.value?.systems ?? []).map((s) => [s.system, s]))
   return STATE_OVERVIEW_ORDER.map(
@@ -72,6 +88,7 @@ const orderedSystems = computed<SystemStateItem[]>(() => {
         doctor_final_by: null,
         doctor_final_at: null,
         source: null,
+        citations: [],
       },
   )
 })
@@ -128,13 +145,19 @@ function badgeState(s: SystemStateItem): StateKey {
 function badgeLabel(s: SystemStateItem): string {
   if (s.algorithm_state) return STATE_LEVEL_LABELS[s.algorithm_state]
   if (!calculated.value) return '未计算'
-  return s.unassessed_reason ? UNASSESSED_REASON_LABELS[s.unassessed_reason] : '未评估'
+  return unassessedLabel(s)
 }
 
 function cardSummary(s: SystemStateItem): string {
   if (!calculated.value) return '等待分析'
   if (s.algorithm_state === null) {
-    return s.unassessed_reason ? UNASSESSED_REASON_LABELS[s.unassessed_reason] : '未评估（≠稳态）'
+    return s.unassessed_reason ? unassessedLabel(s) : '未评估（≠稳态）'
+  }
+  // 有引用快照（知识模式 AI 行）⇒「引用 N 条依据：类型…」；否则沿用规则码文案（规则期 / 历史行）
+  const cites = s.citations ?? []
+  if (cites.length > 0) {
+    const kinds = [...new Set(cites.map((c) => kindLabel(c.kind)).filter(Boolean))]
+    return `引用 ${cites.length} 条依据：${kinds.join('、')}`
   }
   const codes = s.hit_rule_codes
   if (codes.length === 0) return '无引用规则'
@@ -299,8 +322,8 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 
       <p class="page-note">
         系统状态由三引擎 AI 分析产出（D13 登记：演示态，转正前置为业务方新版 PRD），
-        每条结论引用装载规则码并经校验墙校验；未评估 ≠ 稳态，无数据系统显式「证据不足」。
-        点击卡片查看 AI 依据（引用规则码与该系统三维解释）。
+        每条结论引用装载规则码或知识片段（带依据类型）并经校验墙校验；未评估 ≠ 稳态，无数据系统显式「证据不足」，
+        知识库无依据的系统不编造结论。点击卡片查看 AI 依据（引用依据与该系统三维解释）。
       </p>
     </template>
 
@@ -321,7 +344,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
             />
             <span v-else class="compare-empty">未评估（≠稳态）</span>
             <span v-if="drawerSystem.unassessed_reason" class="compare-meta">
-              {{ UNASSESSED_REASON_LABELS[drawerSystem.unassessed_reason] }}
+              {{ unassessedLabel(drawerSystem) }}
             </span>
           </div>
           <div v-if="drawerSystem.doctor_final_state" class="compare-col">
@@ -333,13 +356,31 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
           </div>
         </div>
 
-        <h4 class="trace-title">① 引用规则码（闭集校验，⊆ 装载规则集）</h4>
+        <!-- ① 引用依据：规则码 chips（规则期）与 / 或知识片段引用卡（知识模式，带依据类型）——按数据自适应 -->
+        <h4 class="trace-title">
+          {{ drawerSystem.citations.length ? '① 引用依据（⊆ 本段可见集，闭集校验）' : '① 引用规则码（闭集校验，⊆ 装载规则集）' }}
+        </h4>
         <div v-if="drawerSystem.hit_rule_codes.length" class="code-chips">
           <span v-for="code in drawerSystem.hit_rule_codes" :key="code" class="code-chip">
             {{ code }}
           </span>
         </div>
-        <p v-else class="trace-empty">无引用规则（结论不依赖规则码时为空）</p>
+        <div v-if="drawerSystem.citations.length" class="trace-cites">
+          <div v-for="c in drawerSystem.citations" :key="c.id" class="citation-card">
+            <div class="cite-head">
+              <span class="cite-title">{{ c.title }}</span>
+              <el-tag size="small" type="info" effect="plain" class="kind-tag">{{ kindLabel(c.kind) }}</el-tag>
+              <span v-if="c.is_demo" class="demo-mark">演示</span>
+            </div>
+            <span class="cite-meta">
+              {{ c.source_type }} · 版本 {{ c.version }} · 第 {{ c.page }} 页 · {{ c.section }} · 证据等级 {{ c.evidence_level }}
+            </span>
+            <blockquote class="cite-quote">{{ c.quote }}</blockquote>
+          </div>
+        </div>
+        <p v-if="!drawerSystem.hit_rule_codes.length && !drawerSystem.citations.length" class="trace-empty">
+          无引用依据（结论不依赖规则码 / 知识片段时为空）
+        </p>
 
         <h4 class="trace-title">② 输入指标（标准化值）</h4>
         <el-table
@@ -387,6 +428,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
                 <div v-for="cite in exp.citations" :key="cite.id" class="citation-card">
                   <div class="cite-head">
                     <span class="cite-title">{{ cite.title }}</span>
+                    <el-tag size="small" type="info" effect="plain" class="kind-tag">{{ kindLabel(cite.kind) }}</el-tag>
                     <span v-if="cite.is_demo" class="demo-mark">演示</span>
                   </div>
                   <span class="cite-meta">
@@ -402,7 +444,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 
         <p class="drawer-note">
           AI 依据为三引擎分析留痕（输入快照 + 逐轮轨迹可回放，不可复算）；
-          引用规则码经闭集校验防编造。医生结论编辑已归报告级审核，本页只读。
+          引用规则码 / 知识片段编号经闭集校验防编造。医生结论编辑已归报告级审核，本页只读。
         </p>
       </template>
     </el-drawer>
@@ -746,6 +788,17 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+/* ① 引用依据卡列表（知识模式 AI 行引用） */
+.trace-cites {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.cite-head .kind-tag {
+  flex: 0 0 auto;
 }
 
 .code-chip {

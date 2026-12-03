@@ -4,11 +4,13 @@ import { getCaseRisk } from '@/api/risk'
 import EmptyState from '@/components/EmptyState.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import {
+  CITATION_KIND_LABELS,
   RISK_LEVEL_BADGE_STATES,
   RISK_LEVEL_LABELS,
   RISK_REJECT_REASON_LABELS,
   RISK_STATUS_LABELS,
   type CaseRiskResult,
+  type CitationKind,
   type RiskHitRule,
   type RiskResultItem,
 } from '@/types/api'
@@ -38,6 +40,17 @@ const whitelistCount = computed(() => riskResult.value?.definitions.length ?? 0)
 const aiSource = computed(
   () => riskResult.value?.results.some((r) => r.source === 'ai') ?? false,
 )
+
+function kindLabel(kind: CitationKind | undefined): string {
+  return kind ? (CITATION_KIND_LABELS[kind] ?? kind) : ''
+}
+
+/** 卡片脚引用摘要：有引用快照（知识模式 AI 行）⇒「引用 N 条依据：类型…」；否则返回空（模板沿用规则码文案） */
+function citeSummary(r: RiskResultItem): string {
+  if (r.citations.length === 0) return ''
+  const kinds = [...new Set(r.citations.map((c) => kindLabel(c.kind)).filter(Boolean))]
+  return `引用 ${r.citations.length} 条依据：${kinds.join('、')}`
+}
 
 /** 四级等级 → 徽标（颜色+文字双通道；拒答态灰） */
 function badgeState(r: RiskResultItem) {
@@ -181,7 +194,10 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 
           <div class="card-foot">
             <span class="hit-codes">
-              {{ r.source === 'ai' ? '引用规则' : '命中规则' }}：<span class="num">{{ r.hit_rule_codes.join('、') || '无' }}</span>
+              <template v-if="citeSummary(r)">{{ citeSummary(r) }}</template>
+              <template v-else>
+                {{ r.source === 'ai' ? '引用规则' : '命中规则' }}：<span class="num">{{ r.hit_rule_codes.join('、') || '无' }}</span>
+              </template>
             </span>
             <el-button link type="primary" size="small" @click="drawerItem = r">查看追溯</el-button>
           </div>
@@ -193,7 +209,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
       <p class="page-note">
         仅输出白名单内风险类别（白名单外不输出）· 四级等级（升高 / 中度升高 / 轻度升高 / 未升高）·
         不做疾病终态预测，不输出发生概率与时间窗 · 证据不足 / 数据不足时输出拒答态而非编造 ·
-        AI 路径无规则引擎命中明细与引用快照（引用规则码经闭集校验）；结论须医生审核后使用。
+        AI 路径无规则引擎命中明细（引用规则码 / 知识片段经闭集校验，知识模式引用带依据类型）；结论须医生审核后使用。
       </p>
     </template>
 
@@ -252,13 +268,34 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
         <p v-else class="trace-empty">本类别无可用输入数据</p>
 
         <template v-if="drawerItem.source === 'ai'">
-          <h4 class="trace-title">② AI 引用规则码（闭集校验）</h4>
+          <!-- ② AI 引用依据：规则码 chips（规则期）与 / 或知识片段引用卡（知识模式，带依据类型）——按数据自适应 -->
+          <h4 class="trace-title">
+            {{ drawerItem.citations.length ? '② AI 引用依据（⊆ 本段可见集，闭集校验）' : '② AI 引用规则码（闭集校验）' }}
+          </h4>
           <div v-if="drawerItem.hit_rule_codes.length" class="code-chips">
             <span v-for="code in drawerItem.hit_rule_codes" :key="code" class="code-chip">
               {{ code }}
             </span>
           </div>
-          <p v-else class="trace-empty">无引用规则码（拒答态不依赖规则）</p>
+          <div v-if="drawerItem.citations.length" class="trace-cites">
+            <div v-for="c in drawerItem.citations" :key="c.id" class="cite-card">
+              <div class="cite-head">
+                <div class="cite-title-row">
+                  <span class="cite-title">《{{ c.title }}》</span>
+                  <el-tag size="small" type="info" effect="plain" class="kind-tag">{{ kindLabel(c.kind) }}</el-tag>
+                </div>
+                <span class="cite-meta">
+                  {{ c.source_type }} · {{ c.version }} · {{ c.section }} · P{{ c.page }} ·
+                  证据 {{ c.evidence_level }}
+                </span>
+              </div>
+              <blockquote class="cite-quote">{{ c.quote }}</blockquote>
+              <span v-if="c.is_demo" class="demo-mark">演示知识 is_demo</span>
+            </div>
+          </div>
+          <p v-if="!drawerItem.hit_rule_codes.length && !drawerItem.citations.length" class="trace-empty">
+            无引用依据（拒答态不依赖规则 / 知识片段）
+          </p>
           <p class="trace-empty note">
             AI 路径无规则引擎命中明细与互斥组裁决（引擎产物仅存于规则引擎期历史计算）。
           </p>
@@ -301,7 +338,8 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
           </el-table>
         </template>
 
-        <template v-if="drawerItem.citations.length">
+        <!-- ④ 引用快照：规则引擎期历史计算的检索快照（AI 来源的引用已在 ② 展示，不重复） -->
+        <template v-if="drawerItem.source !== 'ai' && drawerItem.citations.length">
           <h4 class="trace-title">④ 引用快照（{{ drawerItem.citations.length }} 条）</h4>
           <div class="cite-list">
             <div v-for="c in drawerItem.citations" :key="c.id" class="cite-card">
@@ -566,6 +604,25 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+/* ② AI 引用依据卡列表（知识模式 AI 行引用） */
+.trace-cites {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cite-head .kind-tag {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+/* 标题行：标题 + 右侧类型标签；元信息另起一行 */
+.cite-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .cite-card {

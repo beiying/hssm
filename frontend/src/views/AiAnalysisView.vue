@@ -212,9 +212,11 @@ async function handleStart(): Promise<void> {
   try {
     analysis.value = await startAiAnalysis(selectedCaseId.value)
     const status = analysis.value.latest_task?.status
+    // 演示标注跟随任务 is_demo（管理员上传的知识文档将使其为假），不再写死「演示 Provider」
+    const demo = analysis.value.latest_task?.is_demo ?? false
     ElMessage.success(
       status === 'succeeded'
-        ? 'AI 分析已完成（演示 Provider 同步执行）'
+        ? `AI 分析已完成${demo ? '（演示链路：引用演示语料，不构成医学依据）' : ''}`
         : 'AI 分析任务已启动（三段顺序执行，完成后自动刷新）',
     )
     if (status === 'succeeded') {
@@ -387,7 +389,7 @@ onUnmounted(stopPolling)
           </el-steps>
           <p class="progress-note">
             当前阶段：{{ fullTask?.stage ? AI_STAGE_LABELS[fullTask.stage] ?? fullTask.stage : '排队中' }}
-            · 完成后本页各 Tab 自动刷新（演示 Provider 为同步执行）
+            · 完成后本页各 Tab 自动刷新（local_demo 同步执行；在线 Provider 由 worker 异步执行）
           </p>
         </template>
         <template v-else>
@@ -465,9 +467,10 @@ onUnmounted(stopPolling)
       </el-tabs>
 
       <p class="page-note">
-        医学红线：AI 结论由三引擎分析产生并经校验墙校验（枚举/条数/闭集引用/禁词），引用规则码与知识片段可追溯；
-        演示态（D13 登记：转正前置为业务方新版 PRD 交付）下规则与知识为演示语料，不构成医学依据。
-        医生分块确认已归报告级审核：报告发布必经医生审核且已发布版本不可覆盖；无数据系统显式「证据不足」，不编造结论。
+        医学红线：AI 结论由三引擎分析产生并经校验墙校验（枚举/条数/闭集引用/禁词），引用规则码与知识片段（带依据类型）可追溯；
+        演示态（D13 登记：转正前置为业务方新版 PRD 交付）下规则表与代码种子演示文档为演示语料，不构成医学依据；
+        管理员上传的知识文档即正式（D13 / D05 登记），本页演示标注随任务 is_demo 如实变化。
+        医生分块确认已归报告级审核：报告发布必经医生审核且已发布版本不可覆盖；无数据 / 无依据系统显式「证据不足」，不编造结论。
       </p>
     </template>
   </div>

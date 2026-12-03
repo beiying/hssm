@@ -5,11 +5,13 @@ import { getCaseInterventions } from '@/api/interventions'
 import EmptyState from '@/components/EmptyState.vue'
 import StatusBadge, { type StateKey } from '@/components/StatusBadge.vue'
 import {
+  CITATION_KIND_LABELS,
   INTERVENTION_CATEGORY_LABELS,
   INTERVENTION_DOCTOR_STATUS_LABELS,
   INTERVENTION_EMPTY_REASON_LABELS,
   INTERVENTION_PRIORITY_LABELS,
   type CaseInterventionsResult,
+  type CitationKind,
   type InterventionCategoryKey,
   type InterventionCategoryResult,
   type InterventionItem,
@@ -102,6 +104,15 @@ function toggleReason(code: string): void {
 }
 
 /** 抽屉「冲突检查」：本条目作为高优先级方抑制了哪些条目 */
+function kindLabel(kind: CitationKind | undefined): string {
+  return kind ? (CITATION_KIND_LABELS[kind] ?? kind) : ''
+}
+
+/** 类别级引用快照（知识模式 AI 行 intervention_results.citations）；规则期 / 无引用为空 */
+function categoryCites(category: InterventionCategoryResult | undefined) {
+  return category?.citations ?? []
+}
+
 function conflictsOf(item: InterventionItem): string[] {
   const category = drawerItem.value?.category
   if (!category) return []
@@ -393,6 +404,23 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
           </el-descriptions-item>
         </el-descriptions>
 
+        <!-- 类别级引用（Knowledge-evidence-mode：AI 行 citations，带依据类型）；规则期 / 无引用不渲染 -->
+        <el-collapse v-if="categoryCites(drawerItem.category).length" class="cat-cite-collapse">
+          <el-collapse-item :title="`类别级引用 ${categoryCites(drawerItem.category).length} 条（AI 分析结论的依据快照）`">
+            <div v-for="(c, j) in categoryCites(drawerItem.category)" :key="`${c.chunk_id}-${j}`" class="cite-card">
+              <div class="cite-head">
+                <span class="cite-title">{{ c.title }}</span>
+                <el-tag size="small" type="info" effect="plain" class="kind-tag">{{ kindLabel(c.kind) }}</el-tag>
+                <span v-if="c.is_demo" class="demo-mark">演示</span>
+              </div>
+              <span class="cite-meta">
+                {{ c.source_type }} · 版本 {{ c.version }} · 第 {{ c.page }} 页 · {{ c.section }} · 证据等级 {{ c.evidence_level }}
+              </span>
+              <blockquote class="cite-quote">{{ c.quote }}</blockquote>
+            </div>
+          </el-collapse-item>
+        </el-collapse>
+
         <p class="drawer-note">
           「无合适干预 / 证据不足 / 需医生判断」为合法空态：无依据不强行推荐，禁忌存在时不推荐。
           医生复核归报告级审核（发布门禁 + 审核意见留痕），本页只读。
@@ -664,6 +692,43 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 
 .drawer-desc {
   margin-bottom: 14px;
+}
+
+.cat-cite-collapse {
+  margin-top: 12px;
+}
+
+.cite-card {
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--hssm-border);
+  border-radius: 8px;
+  background: var(--hssm-bg-light);
+}
+
+.cite-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cite-title {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.cite-meta {
+  font-size: 12px;
+  color: var(--hssm-text-secondary);
+}
+
+.cite-quote {
+  margin: 6px 0 0;
+  padding-left: 8px;
+  border-left: 3px solid var(--hssm-primary);
+  color: var(--hssm-text-secondary);
+  font-size: 12px;
 }
 
 .drawer-note {

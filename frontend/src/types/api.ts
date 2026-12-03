@@ -288,6 +288,8 @@ export interface SystemStateItem {
   doctor_final_at: string | null
   /** 结论来源：ai=三引擎 AI 分析 / rule_engine=规则引擎期 / null=未计算 */
   source: string | null
+  /** AI 行引用快照（Knowledge-evidence-mode，含 kind）；规则期 / 无引用为空 */
+  citations: StateCitation[]
 }
 
 export interface StateExecutionBrief {
@@ -378,9 +380,8 @@ export const EVIDENCE_STATUS_LABELS: Record<EvidenceStatus, string> = {
 }
 
 /** 结论级引用快照（全字段；chunk 后续替换不影响已生成引用） */
-export interface AiCitation {
-  id: number
-  explanation_id: number
+/** 引用快照公共素材（Knowledge-evidence-mode 卡 A）：AI / 状态 / 风险表行引用与干预类别级 JSON 引用同形 */
+export interface CitationSnapshot {
   source_id: number
   document_id: number
   chunk_id: number
@@ -391,7 +392,14 @@ export interface AiCitation {
   section: string
   quote: string
   evidence_level: string
+  /** 依据类型：文献 / 状态规则 / 风险规则 / 干预规则（迁移 0014 回填，接口恒返回） */
+  kind: CitationKind
   is_demo: boolean
+}
+
+export interface AiCitation extends CitationSnapshot {
+  id: number
+  explanation_id: number
 }
 
 /** 一条三维解释 = 一个结论单元，引用绑定到这里 */
@@ -434,6 +442,8 @@ export interface AiAnalysisTaskBrief {
   rule_set_version: string | null
   knowledge_version: string | null
   is_demo: boolean
+  /** AI 依据模式（Knowledge-evidence-mode）：rule_corpus 默认 / knowledge_only 知识库 */
+  evidence_mode: EvidenceMode
   /** AI-triple-engine：任务类型（explanation 旧解释流 / full_analysis 三引擎） */
   analysis_type: string
   /** 三阶段进度：state / decision / knowledge / done（进行中才有值） */
@@ -536,20 +546,15 @@ export interface RiskDefinitionItem {
 }
 
 /** 结论级引用快照（全字段；chunk 后续替换不影响已生成引用） */
-export interface RiskCitation {
+export interface RiskCitation extends CitationSnapshot {
   id: number
   risk_result_id: number
-  source_id: number
-  document_id: number
-  chunk_id: number
-  title: string
-  source_type: string
-  version: string
-  page: number
-  section: string
-  quote: string
-  evidence_level: string
-  is_demo: boolean
+}
+
+/** 系统结论引用（AI 行 state_citations，含依据类型）；规则期 / 无引用为空 */
+export interface StateCitation extends CitationSnapshot {
+  id: number
+  state_result_id: number
 }
 
 /** 命中风险规则快照（追溯链：命中规则 → 规则版本）；suppressed 条目含 reason */
@@ -724,6 +729,8 @@ export interface InterventionCategoryResult {
   is_demo: boolean
   /** 结论来源：ai=三引擎 AI 分析 / rule_engine=规则引擎期 / null=未计算 */
   source: string | null
+  /** 类别级引用快照（AI 行 intervention_results.citations，含 kind）；无引用为空 */
+  citations: CitationSnapshot[]
 }
 
 export interface InterventionExecutionBrief {

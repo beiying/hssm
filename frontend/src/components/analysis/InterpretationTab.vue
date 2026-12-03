@@ -4,10 +4,12 @@ import { getCaseAiAnalysis } from '@/api/aiAnalysis'
 import EmptyState from '@/components/EmptyState.vue'
 import {
   AI_DIMENSION_LABELS,
+  CITATION_KIND_LABELS,
   EVIDENCE_STATUS_LABELS,
   STATE_OVERVIEW_ORDER,
   type AiExplanation,
   type CaseAiAnalysis,
+  type CitationKind,
 } from '@/types/api'
 
 const props = defineProps<{
@@ -22,6 +24,10 @@ const currentVersion = computed(() => analysis.value?.current_version ?? null)
 const explanations = computed<AiExplanation[]>(
   () => currentVersion.value?.explanations ?? [],
 )
+function kindLabel(kind: CitationKind | undefined): string {
+  return kind ? (CITATION_KIND_LABELS[kind] ?? kind) : ''
+}
+
 const totalCitations = computed(
   () => explanations.value.reduce((sum, e) => sum + e.citations.length, 0),
 )
@@ -116,6 +122,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
               <div v-for="cite in exp.citations" :key="cite.id" class="citation-card">
                 <div class="cite-head">
                   <span class="cite-title">{{ cite.title }}</span>
+                  <el-tag size="small" type="info" effect="plain" class="kind-tag">{{ kindLabel(cite.kind) }}</el-tag>
                   <span v-if="cite.is_demo" class="demo-mark">演示</span>
                 </div>
                 <span class="cite-meta">
@@ -268,6 +275,12 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+/* 依据类型标签靠右，与演示标注同侧 */
+.cite-head .kind-tag {
+  flex: 0 0 auto;
+  margin-left: auto;
 }
 
 .cite-title {
