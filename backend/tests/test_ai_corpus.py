@@ -77,10 +77,12 @@ def test_build_ref_snapshots_deterministic_numbering():
     refs, by_system, ref_system = build_ref_snapshots(retrieval)
     # 编号确定性：按系统名排序后顺序编号，全集恰为 1..N
     assert sorted(refs) == [1, 2, 3]
+    # 快照字段白名单（Knowledge-evidence-mode 卡 A：加 kind 依据类型，存量文献回填 literature）
     assert set(next(iter(refs.values()))) == {
         "source_id", "document_id", "chunk_id", "title", "source_type",
-        "version", "page", "section", "quote", "evidence_level", "is_demo",
+        "version", "page", "section", "quote", "evidence_level", "kind", "is_demo",
     }
+    assert refs[1]["kind"] == "literature"
     assert {s: len(items) for s, items in by_system.items()} == {
         "liver": 1, "metabolic": 2
     }
@@ -99,3 +101,104 @@ def test_knowledge_retrieval_hits_demo_library():
     )
     assert len(refs) == len(hits)
     assert set(ref_system.values()) == {"metabolic"}
+
+
+# ---------------------------------------------------------------- Knowledge-evidence-mode（卡 A 批 2）
+# 规则型文档全量装载（按子类分组）+ 统一编号空间 + citation_snapshot.kind
+
+
+def test_citation_snapshot_kind_defaults_literature_and_reads_doc_kind():
+    from app.ai.provider import citation_snapshot
+
+    base = {"document_id": 1, "chunk_id": 1, "title": "t", "source_type": "manual",
+            "version": "1", "page": 1, "section": "1", "content": "原文",
+            "evidence_level": "demo-a", "is_demo": True}
+    assert citation_snapshot(base)["kind"] == "literature"  # 旧检索项无 doc_kind → 回填
+    assert citation_snapshot({**base, "doc_kind": "rule_risk"})["kind"] == "rule_risk"
+
+
+def test_load_rule_documents_groups_by_subclass_in_order_and_truncates():
+    """active ∧ rule_* 文档全部块按子类分组（状态→风险→干预），文献与软下线不装，块截 400 字。"""
+    from app.ai.corpus import load_rule_documents
+    from tests.test_knowledge_rule_kind_search import _make_doc, _purge
+
+    long_text = "尿酸阈值表。" * 100  # 600 字 → 截 400
+    with _db() as db:
+        state_id = _make_doc(db, title="验证用·状态阈值表", doc_kind="rule_state",
+                             system="metabolic", chunks=["状态块一", long_text])
+        risk_id = _make_doc(db, title="验证用·风险分级", doc_kind="rule_risk",
+                            system=None, chunks=["风险块一"])
+        iv_id = _make_doc(db, title="验证用·干预建议", doc_kind="rule_intervention",
+                          system=None, chunks=["干预块一"])
+        lit_id = _make_doc(db, title="验证用·不装文献", doc_kind="literature",
+                           system="metabolic", chunks=["文献块"])
+        off_id = _make_doc(db, title="验证用·软下线规则", doc_kind="rule_state",
+                           status="retired", system="metabolic", chunks=["下线块"])
+    try:
+        with _db() as db:
+            groups = load_rule_documents(db)
+    finally:
+        with _db() as db:
+            _purge(db, state_id, risk_id, iv_id, lit_id, off_id)
+
+    assert list(groups) == ["rule_state", "rule_risk", "rule_intervention"]
+    assert [b["document_id"] for b in groups["rule_state"]] == [state_id, state_id]
+    assert [b["document_id"] for b in groups["rule_risk"]] == [risk_id]
+    assert [b["document_id"] for b in groups["rule_intervention"]] == [iv_id]
+    loaded_ids = {b["document_id"] for bs in groups.values() for b in bs}
+    assert lit_id not in loaded_ids and off_id not in loaded_ids
+    # 块形状 = KnowledgeSearchItem 同形（含 doc_kind=子类、system、来源元数据），内容截 400
+    first, truncated = groups["rule_state"]
+    assert first["doc_kind"] == "rule_state" and first["system"] == "metabolic"
+    assert first["content"] == "状态块一"
+    assert len(truncated["content"]) == 400
+    for key in ("chunk_id", "title", "source_type", "version", "section", "page",
+                "evidence_level", "is_demo"):
+        assert key in first, key
+
+
+def test_build_knowledge_refs_numbers_rules_first_then_literature():
+    """统一编号空间：规则型 状态→风险→干预 → 各系统文献（系统名排序）；返回 编号→kind。"""
+    from app.ai.corpus import build_knowledge_refs
+
+    def _item(doc, chunk, system=None, kind="literature"):
+        return {"document_id": doc, "chunk_id": chunk, "title": f"d{doc}",
+                "source_type": "manual", "version": "1", "page": 1, "section": "1",
+                "content": f"c{chunk}", "evidence_level": "demo-a", "is_demo": True,
+                "system": system, "doc_kind": kind}
+
+    rule_documents = {
+        "rule_state": [_item(1, 11, "metabolic", "rule_state")],
+        "rule_risk": [_item(2, 21, None, "rule_risk"), _item(2, 22, None, "rule_risk")],
+        "rule_intervention": [_item(3, 31, None, "rule_intervention")],
+    }
+    retrieval = {
+        "metabolic": [_item(4, 41, "metabolic")],
+        "liver": [_item(5, 51, "liver")],
+    }
+    refs, by_system, ref_system, ref_kind = build_knowledge_refs(rule_documents, retrieval)
+
+    assert sorted(refs) == [1, 2, 3, 4, 5, 6]
+    assert [refs[r]["chunk_id"] for r in sorted(refs)] == [11, 21, 22, 31, 51, 41]
+    assert ref_kind == {1: "rule_state", 2: "rule_risk", 3: "rule_risk",
+                        4: "rule_intervention", 5: "literature", 6: "literature"}
+    assert refs[2]["kind"] == "rule_risk" and refs[6]["kind"] == "literature"
+    assert ref_system[1] == "metabolic" and ref_system[2] is None
+    # by_system 语义不变：仅承载各系统文献（规则型块经分组投喂，不混入系统视图）
+    assert {s: [x["chunk_id"] for x in xs] for s, xs in by_system.items()} == {
+        "liver": [51], "metabolic": [41]
+    }
+
+
+def test_build_knowledge_refs_dedupes_repeated_chunk_id():
+    """同一 chunk 重复出现（如干预文献与系统文献重叠）只编号一次。"""
+    from app.ai.corpus import build_knowledge_refs
+
+    item = {"document_id": 9, "chunk_id": 91, "title": "d", "source_type": "manual",
+            "version": "1", "page": 1, "section": "1", "content": "c",
+            "evidence_level": "demo-a", "is_demo": True, "system": "liver"}
+    refs, _, _, _ = build_knowledge_refs(
+        {}, {"liver": [item, dict(item)], "metabolic": [dict(item)]}
+    )
+    assert sorted(refs) == [1]
+    assert refs[1]["chunk_id"] == 91

@@ -13,7 +13,7 @@ from app.core.config import get_settings
 from app.knowledge.provider import EMBEDDING_DIM, EmbeddingProvider, get_embedding_provider
 from app.knowledge.vector_type import VectorColumn, vector_literal
 from app.models.knowledge_chunk import KnowledgeChunk
-from app.models.knowledge_document import KnowledgeDocument
+from app.models.knowledge_document import DOC_KIND_LITERATURE, KnowledgeDocument
 from app.schemas.knowledge import KnowledgeDocumentOut, KnowledgeSearchItem
 
 DOC_STATUS_ACTIVE = "active"
@@ -26,11 +26,16 @@ def search_chunks(
     system: str | None = None,
     provider: EmbeddingProvider | None = None,
     min_score: float | None = None,
+    *,
+    include_rule_kinds: bool = True,
 ) -> list[KnowledgeSearchItem]:
     """查询文本 → 向量 → 余弦距离 top-k → 组装携带来源元数据的素材 chunk。
 
     min_score=None 取配置 KNOWLEDGE_MIN_SCORE；显式传入（如 0.0）用于阈值标定
     时观察被阈值滤掉的低分分布。
+    include_rule_kinds（Knowledge-evidence-mode 卡 A）：False 时排除规则型文档
+    （doc_kind ∈ rule_*）——知识模式下规则型已全量装载并编号，向量检索只取文献，
+    避免重复编号；默认 True 为 rule 模式现状零变化。
     """
     provider = provider or get_embedding_provider()
     threshold = get_settings().knowledge_min_score if min_score is None else min_score
@@ -57,6 +62,8 @@ def search_chunks(
     )
     if system is not None:
         stmt = stmt.where(KnowledgeDocument.system == system)
+    if not include_rule_kinds:
+        stmt = stmt.where(KnowledgeDocument.doc_kind == DOC_KIND_LITERATURE)
 
     rows = db.execute(stmt).all()
     return [
@@ -71,6 +78,7 @@ def search_chunks(
             page=chunk.page,
             content=chunk.content,
             evidence_level=doc.evidence_level,
+            doc_kind=doc.doc_kind,
             is_demo=doc.is_demo,
             score=float(result_score),
         )
@@ -105,6 +113,7 @@ def list_documents(db: Session) -> list[KnowledgeDocumentOut]:
             status=doc.status,
             is_demo=doc.is_demo,
             embedding_provider=doc.embedding_provider,
+            doc_kind=doc.doc_kind,
             chunk_count=int(chunk_count),
             created_at=doc.created_at,
         )

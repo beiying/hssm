@@ -12,6 +12,7 @@
 - 追溯四要素：input_snapshot + ai_agent_steps 逐轮轨迹 + 三段原始输出 +
   模型/Prompt 版本——可回放、不可复算（如实登记）。
 """
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -32,9 +33,11 @@ from app.ai.contracts import (
 )
 from app.ai.corpus import (
     RuleCorpus,
+    build_knowledge_refs,
     build_ref_snapshots,
     load_risk_whitelist,
     load_rule_corpus,
+    load_rule_documents,
 )
 from app.ai.runner import (
     STAGE_DECISION,
@@ -49,6 +52,7 @@ from app.knowledge.search_service import search_chunks
 from app.models.ai_agent_step import AiAgentStep
 from app.models.ai_analysis_task import (
     ANALYSIS_FULL,
+    EVIDENCE_KNOWLEDGE_ONLY,
     STAGE_DONE,
     STATUS_SUCCEEDED,
     AiAnalysisTask,
@@ -69,10 +73,14 @@ from app.models.risk_definition import RiskDefinition
 from app.models.risk_result import RiskResult
 from app.models.system_state_result import SOURCE_AI, SystemStateResult
 from app.rules.engine import SYSTEM_LABELS, SYSTEMS
+from app.rules.intervention_engine import CATEGORY_LABELS
 from app.rules.risk_engine import STATUS_ASSESSED
+from app.schemas.knowledge import KnowledgeSearchItem
 
 DIMENSIONS = ("clinical", "functional", "longevity")
-_TOP_K_PER_SYSTEM = 3
+# 干预文献检索 top-k（Knowledge-evidence-mode：拍板 B——State 段之后无系统过滤检索；
+# 接线与追加编号归批 4）
+INTERVENTION_LIT_TOP_K = 6
 
 
 class OrchestratorError(RuntimeError):
@@ -162,23 +170,90 @@ def _category_indicator_codes(corpus: RuleCorpus) -> dict[str, set[str]]:
     return codes
 
 
+@dataclass
+class EvidenceLoad:
+    """依据装载结果（Knowledge-evidence-mode）：模式 + 规则语料 + 规则型文档分组。"""
+
+    mode: str
+    knowledge_only: bool
+    corpus: RuleCorpus
+    rule_documents: dict[str, list[dict[str, Any]]]
+
+
+def _load_evidence(db: Session) -> EvidenceLoad:
+    """依据装载分支：按 AI_EVIDENCE_MODE 二选一。
+
+    knowledge_only：不调 load_rule_corpus（「关闸不拆」——空 RuleCorpus、闭集空、
+    rule_set_version=none），改调 load_rule_documents（规则型三子类全量分组）；
+    rule_corpus（默认）：现状逐字不变。
+    """
+    mode = get_settings().ai_evidence_mode
+    if mode == EVIDENCE_KNOWLEDGE_ONLY:
+        return EvidenceLoad(mode, True, RuleCorpus(), load_rule_documents(db))
+    return EvidenceLoad(mode, False, load_rule_corpus(db), {})
+
+
 def _build_retrieval(
-    db: Session, snapshot: dict[str, Any], system_codes: dict[str, set[str]]
+    db: Session,
+    snapshot: dict[str, Any],
+    system_codes: dict[str, set[str]],
+    *,
+    knowledge_only: bool,
 ) -> dict[str, list[dict[str, Any]]]:
-    """按系统预检索（确定性）：query = 系统名 + 本系统指标标准名。"""
+    """按系统预检索（确定性）；top_k 取配置 AI_KNOWLEDGE_TOP_K（默认 3 = 原常量）。
+
+    rule 模式：query = 系统名 + 本系统指标标准名（规则推导映射），截 200——逐字不变。
+    知识模式：规则关闸后映射为空，query = 系统名 + 本案例全部已确认指标「标准名:值 单位」
+    （快照顺序），**不截断**（用户 2026-12-02 拍板；上限只由 embedding 接口单条输入
+    决定，超限如实失败）；向量检索排除规则型文档（已全量装载编号，避免重复）。
+    """
     retrieval: dict[str, list[dict[str, Any]]] = {}
+    top_k = get_settings().ai_knowledge_top_k
     for system in SYSTEMS:
-        names = [
-            i["standard_name"]
-            for i in snapshot["indicators"]
-            if i["code"] in system_codes.get(system, set())
-        ]
-        query = " ".join([SYSTEM_LABELS.get(system, system), *names])[:200]
-        retrieval[system] = [
-            item.model_dump()
-            for item in search_chunks(db, query, _TOP_K_PER_SYSTEM, system)
-        ]
+        label = SYSTEM_LABELS.get(system, system)
+        if knowledge_only:
+            query = " ".join(
+                [
+                    label,
+                    *(
+                        f"{i['standard_name']}:{i['value']} {i['unit']}"
+                        for i in snapshot["indicators"]
+                    ),
+                ]
+            )
+            hits = search_chunks(db, query, top_k, system, include_rule_kinds=False)
+        else:
+            names = [
+                i["standard_name"]
+                for i in snapshot["indicators"]
+                if i["code"] in system_codes.get(system, set())
+            ]
+            query = " ".join([label, *names])[:200]
+            hits = search_chunks(db, query, top_k, system)
+        retrieval[system] = [item.model_dump() for item in hits]
     return retrieval
+
+
+def build_intervention_query(state_systems: list[str]) -> str:
+    """干预文献 query（拍板 B）：五类中文名 + State 段非 stable 系统名（不含风险码）。"""
+    return " ".join(
+        [*CATEGORY_LABELS.values(), *(SYSTEM_LABELS.get(s, s) for s in state_systems)]
+    )
+
+
+def search_intervention_literature(
+    db: Session, state_systems: list[str]
+) -> list[KnowledgeSearchItem]:
+    """干预文献检索：State 段之后、无系统过滤、top_k 6、排除规则型；Decision 与
+    Knowledge 段可见、State 段不可见。结果按 chunk_id 与已编号块去重后追加编号
+    （接线归批 4）。"""
+    return search_chunks(
+        db,
+        build_intervention_query(state_systems),
+        INTERVENTION_LIT_TOP_K,
+        None,
+        include_rule_kinds=False,
+    )
 
 
 # ---------------------------------------------------------------- 主流程
@@ -194,12 +269,21 @@ def run_full_analysis(db: Session, task: AiAnalysisTask) -> None:
 
     snapshot = _build_input_snapshot(db, case)
     task.input_snapshot = snapshot
-    corpus = load_rule_corpus(db)
+    evidence = _load_evidence(db)
+    corpus = evidence.corpus
     risk_whitelist = load_risk_whitelist(db)
     system_codes = _system_indicator_codes(corpus)
     category_codes = _category_indicator_codes(corpus)
-    retrieval = _build_retrieval(db, snapshot, system_codes)
-    refs, _snaps_by_system, ref_system = build_ref_snapshots(retrieval)
+    retrieval = _build_retrieval(
+        db, snapshot, system_codes, knowledge_only=evidence.knowledge_only
+    )
+    if evidence.knowledge_only:
+        # 统一编号空间：规则型（状态→风险→干预）→ 各系统文献（干预文献批 4 接线追加）
+        refs, _snaps_by_system, ref_system, _ref_kind = build_knowledge_refs(
+            evidence.rule_documents, retrieval
+        )
+    else:
+        refs, _snaps_by_system, ref_system = build_ref_snapshots(retrieval)
     supported_pairs = sorted(
         (system, dimension)
         for system, items in retrieval.items()
@@ -212,6 +296,8 @@ def run_full_analysis(db: Session, task: AiAnalysisTask) -> None:
     stage_prompts, prompt_versions = load_active_full_analysis_prompts(db)
     task.prompt_versions = prompt_versions
     task.rule_set_version = corpus.rule_set_version
+    # 任务执行时点的依据模式快照（Knowledge-evidence-mode 卡 A；存量回填 rule_corpus）
+    task.evidence_mode = evidence.mode
     db.commit()
 
     # 经模块属性调用时解析（monkeypatch 换 runner 时可被测试替换；顶层

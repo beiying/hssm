@@ -14,7 +14,9 @@ _TOP_LEVEL_KEYS = {"explanations", "customer_draft"}
 _EXPLANATION_KEYS = {"system", "dimension", "content", "evidence_status", "citations"}
 _CITATION_KEYS = {
     "source_id", "document_id", "chunk_id", "title", "source_type",
-    "version", "page", "section", "quote", "evidence_level", "is_demo",
+    "version", "page", "section", "quote", "evidence_level",
+    "kind",  # Knowledge-evidence-mode 卡 A：依据类型（文献 / 规则型三子类）
+    "is_demo",
 }
 
 

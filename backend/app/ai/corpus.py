@@ -6,15 +6,38 @@ AI 引用规则码经服务端闭集校验防编造，医生可按码回查 admi
 
 知识语料沿 G5/G6：pgvector 检索 + citation_snapshot 服务端构造，LLM 只见
 编号（引用接地）。编号确定性：系统名排序后顺序编号。
+
+Knowledge-evidence-mode（卡 A，2026-11-29 拍板 A「规则语料关闸不拆」）：
+knowledge_only 模式不调 load_rule_corpus，改调 load_rule_documents——规则型
+文档（doc_kind 三子类）全部块按子类分组全量装载，与各系统文献进同一编号空间
+（build_knowledge_refs）；子类只用于分组投喂与展示标签，不做引用类型硬校验。
 """
 from dataclasses import dataclass, field
 from typing import Any
 
+import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
 from app.ai.provider import citation_snapshot
+from app.knowledge.search_service import DOC_STATUS_ACTIVE
+from app.models.knowledge_chunk import KnowledgeChunk
+from app.models.knowledge_document import (
+    DOC_KIND_RULE_INTERVENTION,
+    DOC_KIND_RULE_RISK,
+    DOC_KIND_RULE_STATE,
+    KnowledgeDocument,
+)
 from app.services.intervention_service import _load_rules as _load_iv_rules
 from app.services.risk_service import _load_definitions, _load_rules
+
+# 规则型三子类的分组与编号顺序：状态 → 风险 → 干预
+RULE_DOC_KINDS: tuple[str, ...] = (
+    DOC_KIND_RULE_STATE,
+    DOC_KIND_RULE_RISK,
+    DOC_KIND_RULE_INTERVENTION,
+)
+# 规则型块内容截断（与文献片段 knowledge_view 的 400 字同口径）
+RULE_BLOCK_MAX_CHARS = 400
 
 
 @dataclass
@@ -136,10 +159,99 @@ def build_ref_snapshots(
     return refs, by_system, ref_system
 
 
+# ---------------------------------------------------------------- Knowledge-evidence-mode
+
+
+def load_rule_documents(db: Session) -> dict[str, list[dict[str, Any]]]:
+    """规则型文档全量装载（Knowledge-evidence-mode）：active ∧ doc_kind ∈ rule_* 的
+    文档及其全部块，按子类分组 {rule_state, rule_risk, rule_intervention}。
+
+    块 = KnowledgeSearchItem 同形字典（doc_kind=子类、content 截 RULE_BLOCK_MAX_CHARS、
+    无 score）；确定性：文档 id 序 → 块 id 序。文献与软下线文档不装。
+    """
+    rows = db.execute(
+        sa.select(KnowledgeChunk, KnowledgeDocument)
+        .join(KnowledgeDocument, KnowledgeChunk.document_id == KnowledgeDocument.id)
+        .where(
+            KnowledgeDocument.status == DOC_STATUS_ACTIVE,
+            KnowledgeDocument.doc_kind.in_(RULE_DOC_KINDS),
+        )
+        .order_by(KnowledgeDocument.id, KnowledgeChunk.id)
+    ).all()
+    groups: dict[str, list[dict[str, Any]]] = {kind: [] for kind in RULE_DOC_KINDS}
+    for chunk, doc in rows:
+        groups[doc.doc_kind].append(
+            {
+                "chunk_id": chunk.id,
+                "document_id": doc.id,
+                "title": doc.title,
+                "source_type": doc.source_type,
+                "version": doc.version,
+                "system": doc.system,
+                "section": chunk.section,
+                "page": chunk.page,
+                "content": chunk.content[:RULE_BLOCK_MAX_CHARS],
+                "evidence_level": doc.evidence_level,
+                "doc_kind": doc.doc_kind,
+                "is_demo": doc.is_demo,
+            }
+        )
+    return groups
+
+
+def build_knowledge_refs(
+    rule_documents: dict[str, list[dict[str, Any]]],
+    retrieval: dict[str, list[dict[str, Any]]],
+) -> tuple[
+    dict[int, dict[str, Any]], dict[str, list[dict[str, Any]]],
+    dict[int, str | None], dict[int, str],
+]:
+    """知识模式统一编号空间（引用接地）：规则型（状态→风险→干预）→ 各系统文献
+    （系统名排序），同一编号空间连续编号；chunk_id 去重（同一片段重复出现只编号一次）。
+
+    返回 (编号→快照, 系统→文献快照, 编号→系统, 编号→kind)。规则型块的系统取文档
+    系统标签（跨系统文档为 None）；by_system 语义与 build_ref_snapshots 一致——
+    只承载各系统文献，规则型块经分组投喂不混入系统视图。
+    """
+    refs: dict[int, dict[str, Any]] = {}
+    by_system: dict[str, list[dict[str, Any]]] = {}
+    ref_system: dict[int, str | None] = {}
+    ref_kind: dict[int, str] = {}
+    seen_chunks: set[int] = set()
+    ref = 0
+    for kind in RULE_DOC_KINDS:
+        for item in rule_documents.get(kind, []):
+            if item["chunk_id"] in seen_chunks:
+                continue
+            seen_chunks.add(item["chunk_id"])
+            ref += 1
+            refs[ref] = citation_snapshot(item)
+            ref_system[ref] = item.get("system")
+            ref_kind[ref] = kind
+    for system in sorted(retrieval):
+        snaps = []
+        for item in retrieval[system]:
+            if item["chunk_id"] in seen_chunks:
+                continue
+            seen_chunks.add(item["chunk_id"])
+            ref += 1
+            snap = citation_snapshot(item)
+            refs[ref] = snap
+            ref_system[ref] = system
+            ref_kind[ref] = str(snap["kind"])
+            snaps.append(snap)
+        by_system[system] = snaps
+    return refs, by_system, ref_system, ref_kind
+
+
 __all__ = [
+    "RULE_BLOCK_MAX_CHARS",
+    "RULE_DOC_KINDS",
     "RuleCorpus",
+    "build_knowledge_refs",
     "build_ref_snapshots",
     "load_risk_whitelist",
     "load_rule_corpus",
+    "load_rule_documents",
 ]
 

@@ -92,6 +92,21 @@
 
 ## 验证结果
 
+### 批 2 · 依据装载与检索（2026-12-02 完成；TDD 先 RED 后 GREEN；定向回归 36 文件全绿；待用户审核）
+
+- **实现（后端 5 改 + 测试 2 改 2 新）**：
+  - **检索** `search_service.search_chunks` 加 `include_rule_kinds: bool = True`（False 时 `doc_kind = literature` 过滤——知识模式下规则型已全量装载编号，向量检索只取文献）；检索项与 `list_documents` 接真实 `doc_kind`（批 1 遗留的默认值接线）。
+  - **语料** `corpus.py`：`RULE_DOC_KINDS`（状态→风险→干预）/ `RULE_BLOCK_MAX_CHARS=400`；`load_rule_documents(db)`——active ∧ `doc_kind ∈ rule_*` 文档全部块按子类分组，块 = `KnowledgeSearchItem` 同形字典（content 截 400、无 score、确定性按文档 id → 块 id）；`build_knowledge_refs(rule_documents, retrieval)`——统一编号空间（规则型三组 → 各系统文献按系统名排序，连续编号），`chunk_id` 去重，返回 `(refs, by_system, ref_system, ref_kind)`；`build_ref_snapshots` 原样不动（rule 模式路径与既有测试逐字不变）。`provider.citation_snapshot` 加 `kind`（取 `doc_kind`，缺省回填 literature）。
+  - **编排** `orchestrator.py`：`EvidenceLoad` + `_load_evidence(db)`——`knowledge_only` 不调 `load_rule_corpus`（空 `RuleCorpus`、`rule_set_version=none`）改调 `load_rule_documents`，`rule_corpus` 现状逐字不变；`_build_retrieval(..., knowledge_only=)`——rule 模式 query / 截 200 逐字不变，知识模式 query = 系统名 + 全部已确认指标「标准名:值 单位」**不截断**（用户 12-02 拍板）且 `include_rule_kinds=False`；top-k 由写死常量 `_TOP_K_PER_SYSTEM=3` 改取配置 `AI_KNOWLEDGE_TOP_K`（默认相同）；`build_intervention_query`（五类中文名 + State 段非 stable 系统名）与 `search_intervention_literature`（top_k 6、无系统过滤、排除规则型）**仅落地函数，接线与追加编号归批 4**；任务行 `evidence_mode` 在装载时点写入。`service._task_brief` 显式传 `evidence_mode`。
+- **验证（真实运行，直连好 IP）**：
+  - **RED**：三份测试——检索 `include_rule_kinds` TypeError / `doc_kind` 仍为默认 `'literature'`；`load_rule_documents` / `build_knowledge_refs` ImportError；快照精确键集缺 `kind`；`_build_retrieval(knowledge_only=)` TypeError / `_load_evidence` / 干预文献函数 AttributeError；端到端在知识模式下跑出 `rule_corpus`。
+  - **GREEN**：新增 **23** 条（检索过滤 3 / 语料 4 / 编排 7 含端到端 + 既有 `test_ai_corpus` 精确键集更新）；首轮 16 过 3 败——①`_load_evidence` 两条为**测试自身缺陷**（传 `db=None` 却只 patch 另一装载函数，真函数撞 `None.execute`）→ 改真实 DB；②端到端 API `latest_task.evidence_mode` 返回默认 `rule_corpus` 而 DB 已是 `knowledge_only`——**批 1 遗漏**：`_task_brief` 显式 kwargs 构造未传 `evidence_mode`，Schema 默认值掩盖真实值，测试抓到后补传。修正后 23/23。
+  - **定向回归 36 文件（admin / ai / knowledge / report / state / risk / intervention / migration 全部）：331 过 / 1 败（12:49）**——`test_ai_provider::test_explanation_and_citation_key_whitelists` 的 `_CITATION_KEYS` 精确集合缺 `kind`（**预期白名单扩展**，同 `test_ai_corpus` 精确键集）→ 更新后 13/13，合计 **332 全绿**。rule 模式既有基线（契约 / 护栏 / 语料 / 端到端四表 / 报告门禁）逐项不变。
+  - **中间态如实**：批 2 后知识模式端到端 `succeeded` 但**退化**——脚本 runner 尚无指标映射（归批 4 `DEMO_SYSTEM_INDICATORS`），八系统全部 `no_input`、风险全部 `evidence_insufficient`；本批只断言装载分支与任务行记录，不断言结论质量。**dev 切 `knowledge_only` 验证归批 4 之后**。
+- **过程如实**：①一处 Edit 目标写错——本想更新 `citation_snapshot` 文档串却把 `get_llm_provider` 定义行替换成重复的 `citation_snapshot`，立即读回修复并验证导入（`git diff` 该文件仅 +5 / −1，无残留）；②既有白名单断言两处按卡文明要求扩展（`kind`），非回归；③未跑全量（归批 8）。
+- **修改文件**：`app/knowledge/search_service.py`、`app/ai/{corpus,orchestrator,provider,service}.py`；测试新 `test_knowledge_rule_kind_search.py`（直插文档 + local_hash 块夹具 `_make_doc` / `_purge`，硬删收尾）、`test_ai_evidence_loading.py`；改 `test_ai_corpus.py`、`test_ai_provider.py`。
+- **下一建议**：用户审核本批后开批 3（契约 `citation_ids` 三处 / 校验墙三条 / Prompt v2 + 迁移种子）。
+
 ### 批 1 · 配置 + 迁移 0014 + 模型 / Schema（2026-12-02 完成；TDD 先 RED 后 GREEN；待用户审核）
 
 - **实际命令**（RDS 域名再次解析到坏 IP 28.0.0.38，测试进程经 `/tmp/hssm-dev/pytest-direct.sh` 以 `DATABASE_URL` 直连好 IP，沿 11-28 / 11-30 先例；脚本不入库、URL 不回显）：
