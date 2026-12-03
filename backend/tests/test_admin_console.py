@@ -77,11 +77,27 @@ def test_prompt_templates_seeded_from_code(client):
     from app.models.prompt_template import FULL_ANALYSIS_KEYS
 
     assert set(by_key) == {KEY_SYSTEM, KEY_USER, *FULL_ANALYSIS_KEYS}
-    for row in by_key.values():
-        assert row.status == STATUS_ACTIVE
-        assert row.is_demo is True
+    # Knowledge-evidence-mode（迁移 0014）：三个 full_analysis *_system key 的 v1 已转 retired，
+    # active 为 v2（is_demo=false，用户 12-01 拍板 Prompt 纳入「上传即正式」）；其余 v1 仍 active
+    from app.ai.prompts import FULL_SYSTEM_PROMPTS
+
+    retired_keys = set(FULL_SYSTEM_PROMPTS)
+    for key, row in by_key.items():
+        assert row.is_demo is True  # v1 种子行一律演示态（历史如实）
+        assert row.status == (STATUS_RETIRED if key in retired_keys else STATUS_ACTIVE), key
     assert by_key[KEY_SYSTEM].content == _SYSTEM_PROMPT
     assert by_key[KEY_USER].content == "{{context_json}}"
+    # v2 正式版 active 且内容 = 代码默认（迁移 import 常量，同步保证）
+    with SessionLocal() as db:
+        for key, code_text in FULL_SYSTEM_PROMPTS.items():
+            active = db.scalar(
+                sa.select(PromptTemplate).where(
+                    PromptTemplate.key == key, PromptTemplate.status == STATUS_ACTIVE
+                )
+            )
+            assert active is not None and active.version == 2, key
+            assert active.is_demo is False
+            assert active.content == code_text
 
 
 def test_migration_columns_exist(client):
@@ -361,8 +377,12 @@ def test_ai_task_records_prompt_versions(client, alice_token, alice_id):
     assert task.analysis_type == "full_analysis"
     from app.models.prompt_template import FULL_ANALYSIS_KEYS
 
-    # 迁移种子三段六 key v1 active → 执行时点版本全记录
-    assert task.prompt_versions == {k: 1 for k in FULL_ANALYSIS_KEYS}
+    # 迁移种子：三个 *_system key v2 active（0014）、三个 *_user key v1 → 执行时点版本全记录
+    from app.ai.prompts import FULL_SYSTEM_PROMPTS
+
+    assert task.prompt_versions == {
+        k: (2 if k in FULL_SYSTEM_PROMPTS else 1) for k in FULL_ANALYSIS_KEYS
+    }
 
 
 # ---------------------------------------------------------------- 试运行（不落任务表）

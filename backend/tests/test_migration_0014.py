@@ -156,6 +156,30 @@ def test_upgrade_0014_adds_evidence_columns_and_backfills(mig_schema):
         # 对齐参照：knowledge_citations 快照字段集（除外键列名外一致）
         knowledge_cols = _columns(c, "knowledge_citations") - {"explanation_id"}
         assert _columns(c, "state_citations") - {"state_result_id"} == knowledge_cols
+        # ---- Prompt v2 种子（批 3）：三 *_system key v2 active is_demo=false（正式，用户 12-01
+        #      拍板纳入「上传即正式」）、v1 retired 仍 is_demo=true；v2 内容 = 代码默认
+        from app.ai import prompts as code_prompts
+
+        for key, code_text in code_prompts.FULL_SYSTEM_PROMPTS.items():
+            rows = {
+                version: (status, is_demo, content)
+                for version, status, is_demo, content in c.execute(
+                    sa.text("SELECT version, status, is_demo, content FROM prompt_templates"
+                            " WHERE key = :k ORDER BY version"),
+                    {"k": key},
+                )
+            }
+            assert set(rows) == {1, 2}, key
+            assert rows[1] == ("retired", True, code_prompts.FULL_PROMPTS_V1[key])
+            assert rows[2] == ("active", False, code_text)
+        # 三个 *_user key 不发 v2
+        user_versions = {
+            r[0] for r in c.execute(
+                sa.text("SELECT DISTINCT version FROM prompt_templates"
+                        " WHERE key LIKE 'full_analysis_%_user'")
+            )
+        }
+        assert user_versions == {1}
 
 
 def test_downgrade_0014_drops_columns_and_table(mig_schema):
@@ -173,6 +197,19 @@ def test_downgrade_0014_drops_columns_and_table(mig_schema):
         assert "kind" not in _columns(c, "knowledge_citations")
         assert "kind" not in _columns(c, "risk_citations")
         assert "citations" not in _columns(c, "intervention_results")
+        # Prompt：v2 行消失、v1 复活 active（仍 is_demo=true）
+        from app.ai import prompts as code_prompts
+
+        for key in code_prompts.FULL_SYSTEM_PROMPTS:
+            rows = {
+                version: (status, is_demo)
+                for version, status, is_demo in c.execute(
+                    sa.text("SELECT version, status, is_demo FROM prompt_templates"
+                            " WHERE key = :k ORDER BY version"),
+                    {"k": key},
+                )
+            }
+            assert rows == {1: ("active", True)}, key
         tables = {
             r[0] for r in c.execute(
                 sa.text("SELECT table_name FROM information_schema.tables WHERE table_schema = :s"),

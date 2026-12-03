@@ -92,6 +92,21 @@
 
 ## 验证结果
 
+### 批 3 · 契约 / 校验墙 / Prompt v2 种子（2026-12-02 完成；TDD 先 RED 后 GREEN；定向回归 37 文件 347 全绿；待用户审核）
+
+- **实现（后端 3 改 + 迁移 2 改 + 测试 3 改 1 新）**：
+  - **契约** `contracts.py`：`StateItem` / `RiskItem` / `InterventionCategory` 各加 `citation_ids: list[int] = []`（默认空 → rule 模式解析与序列化逐字不变；Pydantic 宽松协转保留——`"1"`→`1` 后仍过闭集校验，卡文未要求严格类型）。
+  - **校验墙**：新 `EvidenceVisibility(refs, by_system)`（本段可见编号集；`None` = rule 模式不启用）；`validate_state(..., visible=)` 三条——引用 ⊆ 本段可见闭集 / 有结论必有引用 / **本段无可见依据的系统不得下结论（只能 `state=null` + `no_rule_hit`）**；`validate_decision(..., visible=)` 两条——引用 ⊆ 闭集 / `assessed` 风险与 `recommended` 类别必须 ≥1 引用（类别级）；`validate_knowledge` 不动（既有闭集 + supported 必引已覆盖）。子类不做引用类型硬校验（墙只认编号）。**接线归批 4**：编排层尚未传入 `visible`，当前知识模式端到端不触发三条墙。
+  - **Prompt v2** `prompts.py`：三个 `*_system` 改模式无关措辞（依据只能引用上下文实际提供的规则码或「依据材料」编号；无依据取值写明 `no_rule_hit` / `evidence_insufficient` / `no_match`；倾向「优先引用本段对应子类」；JSON 形含 `citation_ids`）；`FULL_SYSTEM_PROMPTS`（三 key）为 0014 种子源；**`FULL_PROMPTS_V1` 冻结文本**（旧 system 三段 + user 模板）供 0012 种 v1。
+  - **迁移**：**0012 改为引用 `FULL_PROMPTS_V1`**（两处 import + 两处引用；种子内容逐字不变——**修改已应用迁移的导入来源，可否决**；不改则全新库上 0012 会把 v2 文本当 v1 种入）；**0014 追加**：三 `*_system` key v2 active `is_demo=false`（正式）/ v1 retired（仍 true），user 模板不发新版本；downgrade 删 v2 行、v1 复活 active（仅当该 key 无其他 active 行）。**假设如实**：version 固定为 2——dev / ECS 库三 key 仅有 v1 种子行、无管理员自建版本（批 8 dev 升级时核对，冲突再处理）。
+- **验证（真实运行）**：
+  - **RED**：`EvidenceVisibility` ImportError / `FULL_SYSTEM_PROMPTS` AttributeError / 迁移测试在列断言通过后于种子断言失败。
+  - **GREEN**：新 `test_ai_evidence_contracts.py` **14** 条（契约字段 / rule 模式不传可见集零变化 / State 墙三条对抗四类：越界·引用本段不可见规则块·有结论无引用·无依据系统下结论 / Decision 墙两条 / v2 文本约束 / v1 冻结逐 key 不同）；迁移 0014 升降级各加种子断言（v2 active 正式且内容 = 代码默认、v1 retired 仍 true；降级 v1 复活）；既有 26 条契约测试**原样通过**。**如实**：首版另拟一条「citation_ids 必须为 int」测试，Pydantic 宽松模式下 `"1"` 协转为 `1` 不抛——属自拟需求非卡文要求，删除。
+  - **既有测试更新（预期）**：`test_admin_console::test_prompt_templates_seeded_from_code`（v1 行按 key 分别 retired / active；v2 active 正式且 = 代码默认）、`test_ai_task_records_prompt_versions`（system key 2 / user key 1）、`test_migration_0012` 种子断言去掉 `status='active'` 过滤（head=0014 后只断言 v1 行存在，状态往返归 0014 测试）。
+  - **定向回归 37 文件（批 2 清单 + 新契约文件）：347 / 347 全绿（17:08），一次通过**。
+- **修改文件**：`app/ai/{contracts,prompts}.py`；`migrations/versions/0012_ai_triple_engine.py`（导入来源）、`0014_knowledge_evidence.py`（种子 + 降级）；测试新 `test_ai_evidence_contracts.py`，改 `test_migration_0012.py` / `test_migration_0014.py` / `test_admin_console.py`。
+- **下一建议**：用户审核本批后开批 4（编排投喂 + Runner + 落库：`StageContext` 新字段 / 分模式 payload / 干预文献接线 / 脚本 runner 知识模式 / `_persist` 三引用 + is_demo 四段并集）。
+
 ### 批 2 · 依据装载与检索（2026-12-02 完成；TDD 先 RED 后 GREEN；定向回归 36 文件全绿；待用户审核）
 
 - **实现（后端 5 改 + 测试 2 改 2 新）**：

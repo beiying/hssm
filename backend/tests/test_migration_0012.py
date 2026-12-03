@@ -190,14 +190,13 @@ def test_upgrade_0012_structure_mapping_and_seeds(mig_schema):
         ).fetchone()
         assert atype[0] == "explanation"
 
-        # 种子：三段六 key v1 active（代码默认模板入库，DB 为唯一事实源）
+        # 种子：三段六 key v1（代码默认模板入库，DB 为唯一事实源）。head 已含 0014：三个
+        # *_system key 的 v1 转 retired、active 为 v2——此处只断言 v1 行存在，
+        # v1 / v2 状态往返归 test_migration_0014
         seeded = {
             row[0]
             for row in c.execute(
-                sa.text(
-                    "SELECT key FROM prompt_templates"
-                    " WHERE status = 'active' AND version = 1"
-                )
+                sa.text("SELECT key FROM prompt_templates WHERE version = 1")
             )
         }
         assert set(EXPECTED_PROMPT_KEYS) <= seeded

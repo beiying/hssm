@@ -14,8 +14,9 @@ Create Date: 2026-12-02
 - intervention_results.citations JSON NULL：干预类别级引用快照列表
 - 新表 state_citations：与 knowledge_citations 同构（state_result_id →
   system_state_results，含 kind）；快照字段对知识表不设外键（追溯优先）
-- downgrade：删新表 / 新列（数据不动）
-- Prompt v2 种子（三 *_system key）随后续批次写入本迁移
+- Prompt v2 种子（批 3）：三 *_system key v2 active is_demo=false（用户 2026-12-01 拍板
+  Prompt 纳入「上传即正式」）、v1 retired（仍 is_demo=true）；user 模板不发新版本
+- downgrade：删 v2 行、v1 复活 active；删新表 / 新列（数据不动）
 """
 from collections.abc import Sequence
 
@@ -74,8 +75,51 @@ def upgrade() -> None:
         ),
     )
 
+    # ---- Prompt v2 种子（批 3；沿 0012 先例 import 代码常量）：三 *_system key v2 active
+    #      is_demo=false（模式无关措辞；用户 2026-12-01 拍板 Prompt 纳入「上传即正式」），
+    #      v1 转 retired（仍 is_demo=true，历史如实）。user 模板不变不发新版本。
+    from app.ai.prompts import FULL_SYSTEM_PROMPTS
+
+    bind = op.get_bind()
+    bind.execute(
+        sa.text(
+            "UPDATE prompt_templates SET status = 'retired'"
+            " WHERE key = ANY(:keys) AND status = 'active'"
+        ),
+        {"keys": list(FULL_SYSTEM_PROMPTS)},
+    )
+    bind.execute(
+        sa.text(
+            "INSERT INTO prompt_templates"
+            " (key, content, version, status, is_demo, created_at)"
+            " VALUES (:k, :c, 2, 'active', false, now())"
+        ),
+        [{"k": k, "c": c} for k, c in FULL_SYSTEM_PROMPTS.items()],
+    )
+
 
 def downgrade() -> None:
+    # ---- Prompt：删 v2 行、v1 复活 active（仅当该 key 无其他 active 行；仍 is_demo=true）
+    from app.ai.prompts import FULL_SYSTEM_PROMPTS
+
+    bind = op.get_bind()
+    bind.execute(
+        sa.text(
+            "DELETE FROM prompt_templates"
+            " WHERE key = ANY(:keys) AND version = 2"
+        ),
+        {"keys": list(FULL_SYSTEM_PROMPTS)},
+    )
+    bind.execute(
+        sa.text(
+            "UPDATE prompt_templates p SET status = 'active'"
+            " WHERE p.key = ANY(:keys) AND p.version = 1"
+            " AND NOT EXISTS (SELECT 1 FROM prompt_templates a"
+            "                 WHERE a.key = p.key AND a.status = 'active')"
+        ),
+        {"keys": list(FULL_SYSTEM_PROMPTS)},
+    )
+
     op.drop_table("state_citations")
     op.drop_column("intervention_results", "citations")
     for table in ("risk_citations", "knowledge_citations"):

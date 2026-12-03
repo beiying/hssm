@@ -6,7 +6,13 @@ D13 已登记冲突（2026-11-22 拍板：LLM 自主推导结构化结论）—�
 
 墙语义：违规 → 带纠正提示重试一次 → 仍败任务 failed（诚实失败不静默降级）。
 契约枚举与规则引擎单一来源（rules.engine / risk_engine / intervention_engine）。
+
+Knowledge-evidence-mode（卡 A）：三段契约加 citation_ids（依据材料编号，默认空 →
+rule 模式解析逐字不变）；知识模式校验墙三条只在传入本段可见编号集时生效——
+①引用 ⊆ 本段可见闭集 ②有结论必有引用 ③无依据材料的系统不可下结论。
+子类不做引用类型硬校验（State 引风险规则、干预引文献医学上均合法），墙只认编号。
 """
+from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, field_validator
@@ -48,6 +54,18 @@ class ContractError(Exception):
         super().__init__("；".join(issues))
 
 
+@dataclass(frozen=True)
+class EvidenceVisibility:
+    """本段可见依据编号集（知识模式校验墙入参；None = rule 模式不启用三条墙）。
+
+    refs = 本段全部可见编号（引用接地闭集）；by_system = 各系统自身可见编号
+    （State 段「无依据材料的系统不可下结论」依据，未出现的系统视为空集）。
+    """
+
+    refs: frozenset[int]
+    by_system: dict[str, frozenset[int]]
+
+
 # ---------------------------------------------------------------- 段 1：State
 
 
@@ -59,6 +77,8 @@ class StateItem(BaseModel):
     system: str
     state: Literal["stable", "subhealth", "risk", "imbalance"] | None = None
     rule_refs: list[str] = []
+    # 依据材料编号（Knowledge-evidence-mode 卡 A；rule 模式恒空）
+    citation_ids: list[int] = []
     unassessed_reason: Literal["no_input", "no_rule_hit"] | None = None
 
     @field_validator("system")
@@ -89,6 +109,8 @@ class RiskItem(BaseModel):
     ) = None
     explanation: str
     rule_refs: list[str] = []
+    # 依据材料编号（Knowledge-evidence-mode 卡 A；rule 模式恒空）
+    citation_ids: list[int] = []
 
 
 class InterventionItem(BaseModel):
@@ -113,6 +135,8 @@ class InterventionCategory(BaseModel):
         | None
     ) = None
     items: list[InterventionItem] = []
+    # 类别级依据材料编号（Knowledge-evidence-mode 卡 A：recommended 须 ≥1；rule 模式恒空）
+    citation_ids: list[int] = []
 
 
 class DecisionOutput(BaseModel):
@@ -154,8 +178,19 @@ def _issues_for_rule_refs(refs: list[str], closed: set[str], label: str) -> list
     return [f"{label} 引用了装载规则码闭集之外的规则：{'、'.join(bad)}"] if bad else []
 
 
-def validate_state(out: StateOutput, rule_codes: set[str]) -> None:
-    """恰好 8 条、八系统不重不漏；state 与 unassessed_reason 互斥必填。"""
+def _issues_for_citation_ids(cites: list[int], visible: EvidenceVisibility, label: str) -> list[str]:
+    bad = [c for c in cites if c not in visible.refs]
+    return [f"{label} 引用了本段不可见的依据编号：{bad}（只能引用依据材料中出现的编号）"] if bad else []
+
+
+def validate_state(
+    out: StateOutput, rule_codes: set[str], *, visible: EvidenceVisibility | None = None
+) -> None:
+    """恰好 8 条、八系统不重不漏；state 与 unassessed_reason 互斥必填。
+
+    知识模式（visible 传入）加三条墙：引用 ⊆ 本段可见闭集；有结论必有引用；
+    本段无可见依据材料的系统不得下结论（只能 state=null）。
+    """
     issues: list[str] = []
     items = out.systems
     if len(items) != len(SYSTEMS):
@@ -172,14 +207,35 @@ def validate_state(out: StateOutput, rule_codes: set[str]) -> None:
         if i.state is not None and i.unassessed_reason is not None:
             issues.append(f"{i.system}：state 非空时不得携带 unassessed_reason")
         issues += _issues_for_rule_refs(i.rule_refs, rule_codes, f"{i.system}")
+        if visible is not None:
+            issues += _issues_for_citation_ids(i.citation_ids, visible, f"{i.system}")
+            if i.state is not None:
+                if not i.citation_ids:
+                    issues.append(
+                        f"{i.system}：有结论（state 非空）必须至少引用一条依据（citation_ids），"
+                        "依据不足应判无法评估"
+                    )
+                if not visible.by_system.get(i.system, frozenset()):
+                    issues.append(
+                        f"{i.system}：本段依据材料中没有与本系统相关的条目，不得下结论，"
+                        "只能 state=null（无法评估）并给出 unassessed_reason=no_rule_hit"
+                    )
     if issues:
         raise ContractError(issues)
 
 
 def validate_decision(
-    out: DecisionOutput, risk_whitelist: list[str], rule_codes: set[str]
+    out: DecisionOutput,
+    risk_whitelist: list[str],
+    rule_codes: set[str],
+    *,
+    visible: EvidenceVisibility | None = None,
 ) -> None:
-    """risks 与白名单一一对应；干预五类恰好各一条；等级/空态互斥。"""
+    """risks 与白名单一一对应；干预五类恰好各一条；等级/空态互斥。
+
+    知识模式（visible 传入）加两条墙：引用 ⊆ 本段可见闭集；assessed 的风险与
+    recommended 的干预类别必须至少引用一条依据（类别级）。
+    """
     issues: list[str] = []
     codes = [r.risk_code for r in out.risks]
     if sorted(codes) != sorted(risk_whitelist):
@@ -195,6 +251,13 @@ def validate_decision(
         if not r.explanation.strip():
             issues.append(f"{r.risk_code}：explanation 不能为空")
         issues += _issues_for_rule_refs(r.rule_refs, rule_codes, f"{r.risk_code}")
+        if visible is not None:
+            issues += _issues_for_citation_ids(r.citation_ids, visible, f"{r.risk_code}")
+            if r.status == "assessed" and not r.citation_ids:
+                issues.append(
+                    f"{r.risk_code}：assessed 必须至少引用一条依据（citation_ids），"
+                    "无依据应拒答（evidence_insufficient 等）"
+                )
     cats = [c.category for c in out.interventions]
     if sorted(cats) != sorted(CATEGORIES):
         issues.append(
@@ -212,6 +275,13 @@ def validate_decision(
                 issues.append(f"{c.category}：no_recommendation 必须给出 empty_reason")
             if c.items:
                 issues.append(f"{c.category}：no_recommendation 不得携带条目")
+        if visible is not None:
+            issues += _issues_for_citation_ids(c.citation_ids, visible, f"{c.category}")
+            if c.status == "recommended" and not c.citation_ids:
+                issues.append(
+                    f"{c.category}：recommended 必须至少引用一条类别级依据（citation_ids），"
+                    "无依据应为 no_recommendation + no_match"
+                )
         for item in c.items:
             if not (item.title.strip() and item.content.strip()
                     and item.reason.strip()):

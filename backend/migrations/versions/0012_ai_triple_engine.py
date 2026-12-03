@@ -128,7 +128,7 @@ def upgrade() -> None:
     )
 
     # ---- 种子：三段六 key v1 active（沿 0011 deepseek 模板先例）
-    from app.ai.prompts import FULL_PROMPTS
+    from app.ai.prompts import FULL_PROMPTS_V1  # 2026-12-02：v1 文本冻结（卡 A 升 v2 后改名），种子内容逐字不变
 
     bind = op.get_bind()
     bind.execute(
@@ -137,13 +137,13 @@ def upgrade() -> None:
             " (key, content, version, status, is_demo, created_at)"
             " VALUES (:k, :c, 1, 'active', true, now())"
         ),
-        [{"k": k, "c": c} for k, c in FULL_PROMPTS.items()],
+        [{"k": k, "c": c} for k, c in FULL_PROMPTS_V1.items()],
     )
 
 
 def downgrade() -> None:
     # ---- 种子移除（仅本迁移灌入的六 key v1）
-    from app.ai.prompts import FULL_PROMPTS
+    from app.ai.prompts import FULL_PROMPTS_V1  # 2026-12-02：v1 文本冻结（卡 A 升 v2 后改名），种子内容逐字不变
 
     bind = op.get_bind()
     bind.execute(
@@ -151,7 +151,7 @@ def downgrade() -> None:
             "DELETE FROM prompt_templates"
             " WHERE key = ANY(:keys) AND version = 1"
         ),
-        {"keys": list(FULL_PROMPTS)},
+        {"keys": list(FULL_PROMPTS_V1)},
     )
 
     # ---- 数据回映（尽力口径）：high → elevated；low/moderate 无旧词对应，
