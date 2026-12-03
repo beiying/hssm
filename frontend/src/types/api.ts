@@ -233,6 +233,16 @@ export const UNASSESSED_REASON_LABELS: Record<string, string> = {
   no_rule_hit: '有数据但无命中规则，证据不足',
 }
 
+/** 引用依据类型（Knowledge-evidence-mode）：文献 / 规则型文档三子类 */
+export type CitationKind = 'literature' | 'rule_state' | 'rule_risk' | 'rule_intervention'
+
+export const CITATION_KIND_LABELS: Record<CitationKind, string> = {
+  literature: '文献',
+  rule_state: '状态规则',
+  rule_risk: '风险规则',
+  rule_intervention: '干预规则',
+}
+
 export interface StateTraceSource {
   task_id: number
   row_id: number
@@ -892,6 +902,8 @@ export interface ReportStateSystem {
   hit_rule_codes: string[]
   display_state: StateLevel | null
   display_source: 'doctor' | 'algorithm' | null
+  /** 系统结论依据（知识模式 AI 行引用）；已发布旧快照无此键 */
+  citations?: ReportCitationItem[]
 }
 
 export interface ReportStateSummary {
@@ -927,6 +939,8 @@ export interface ReportCitationItem {
   quote: string
   evidence_level: string
   is_demo: boolean
+  /** 依据类型；已发布旧快照无此键 */
+  kind?: CitationKind
 }
 
 export interface ReportAiExplanation {
@@ -944,6 +958,8 @@ export interface ReportAiSection {
   version_id: number | null
   doctor_status: string | null
   customer_draft: string | null
+  /** 当前 AI 版本行演示标注；已发布旧快照无此键 */
+  is_demo?: boolean
   explanations: ReportAiExplanation[]
 }
 
@@ -988,6 +1004,8 @@ export interface ReportInterventionCategory {
   items: ReportInterventionItem[]
   doctor_final_status: string | null
   display_status: string | null
+  /** 类别级依据（知识模式 AI 行引用）；已发布旧快照无此键 */
+  citations?: ReportCitationItem[]
 }
 
 export interface ReportReviewRecommendation {
@@ -1007,9 +1025,18 @@ export interface ReportInterventionsSection {
 }
 
 export interface ReportCitation extends ReportCitationItem {
-  from: 'ai' | 'risk'
+  from: 'ai' | 'risk' | 'state' | 'intervention'
   system?: string
   dimension?: string
+  category?: string
+}
+
+/** 依据章来源前缀（与后端 templates._FROM_LABELS 同值） */
+export const REPORT_CITATION_FROM_LABELS: Record<ReportCitation['from'], string> = {
+  ai: 'AI',
+  risk: '风险',
+  state: '状态',
+  intervention: '干预',
 }
 
 export interface ReportReviewSection {

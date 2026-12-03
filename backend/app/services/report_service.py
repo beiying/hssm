@@ -36,13 +36,12 @@ from app.models.report_version import (
     STATUS_PUBLISHED,
     ReportVersion,
 )
-from app.models.system_state_result import SystemStateResult
 from app.models.user import User
 from app.reporting import templates
 from app.reporting.pdf import render_pdf
 from app.rules.engine import SYSTEMS, SYSTEM_LABELS
 from app.services import indicator_mark_service
-from app.services import intervention_service, risk_service
+from app.services import intervention_service, risk_service, state_service
 from app.storage import get_storage
 
 # 模板与免责声明：演示文案（is_demo），D09《标准报告内容结构与字段清单》
@@ -56,6 +55,9 @@ TEMPLATE_NOTE = (
     "报告结构为 PRD V1.1 §13.2 章节基线（演示模板，is_demo）；"
     "D09《标准报告内容结构与字段清单》交付后按正式模板替换"
 )
+# 模板与免责声明是否演示版（D09 开关）：报告级 is_demo = 任一段 is_demo ∨ 本值。
+# D09 交付后改 False 并替换模板与免责声明文案（走 P06 审查），组装结构不动。
+TEMPLATE_IS_DEMO = True
 
 REPORT_TOKEN_HASH_LEN = 64
 
@@ -63,30 +65,24 @@ REPORT_TOKEN_HASH_LEN = 64
 # ---------------------------------------------------------------- 组装（纯读）
 
 
-def _state_section(db: Session, case_id: int) -> dict:
-    rows = {
-        r.system: r
-        for r in db.scalars(
-            select(SystemStateResult).where(SystemStateResult.case_id == case_id)
-        ).all()
+def _citation(c) -> dict:
+    """引用快照公共素材字段（AI / 风险 / 状态 / 干预四段同形，含依据类型 kind）。"""
+    return {
+        "title": c.title,
+        "source_type": c.source_type,
+        "version": c.version,
+        "quote": c.quote,
+        "evidence_level": c.evidence_level,
+        "kind": c.kind,
+        "is_demo": c.is_demo,
     }
+
+
+def _state_section(db: Session, case: AnalysisCase) -> dict:
+    """八大系统结论 + AI 行引用快照（state_citations，复用 state_service 分组）。"""
+    state = state_service.get_case_state(db, case)
     systems = []
-    for code in SYSTEMS:
-        row = rows.get(code)
-        if row is None:
-            systems.append(
-                {
-                    "system": code,
-                    "system_name": SYSTEM_LABELS.get(code, code),
-                    "algorithm_state": None,
-                    "unassessed_reason": "not_calculated",
-                    "doctor_final_state": None,
-                    "hit_rule_codes": [],
-                    "display_state": None,
-                    "display_source": None,
-                }
-            )
-            continue
+    for row in state.systems:  # SYSTEMS 序，恒八系统（含未评估）
         display = row.doctor_final_state or row.algorithm_state
         source = (
             "doctor"
@@ -95,19 +91,22 @@ def _state_section(db: Session, case_id: int) -> dict:
         )
         systems.append(
             {
-                "system": code,
-                "system_name": SYSTEM_LABELS.get(code, code),
+                "system": row.system,
+                "system_name": SYSTEM_LABELS.get(row.system, row.system),
                 "algorithm_state": row.algorithm_state,
-                "unassessed_reason": row.unassessed_reason,
+                # 无结果行的系统沿既有「not_calculated」呈现（服务层对缺行给 None）
+                "unassessed_reason": row.unassessed_reason
+                or ("not_calculated" if row.algorithm_state is None else None),
                 "doctor_final_state": row.doctor_final_state,
                 "hit_rule_codes": row.hit_rule_codes or [],
                 "display_state": display,
                 "display_source": source,
+                "citations": [_citation(c) for c in row.citations],
             }
         )
     return {
-        "calculated": bool(rows),
-        "is_demo": True,  # 演示规则沿 G4 链路透传
+        "calculated": state.calculated,
+        "is_demo": state.is_demo,  # 随结果行真实传播（规则 execution / AI 行）
         "systems": systems,
     }
 
@@ -152,6 +151,8 @@ def _ai_section(db: Session, case: AnalysisCase) -> dict:
         "version_id": current.id if current else None,
         "doctor_status": current.doctor_status if current else None,
         "customer_draft": current.customer_draft if current else None,
+        # 当前版本行的演示标注（任务 is_demo 四段并集传播）；无版本按演示（未产出）
+        "is_demo": current.is_demo if current else True,
         "explanations": (
             [
                 {
@@ -160,17 +161,7 @@ def _ai_section(db: Session, case: AnalysisCase) -> dict:
                     "dimension": e.dimension,
                     "content": e.content,
                     "evidence_status": e.evidence_status,
-                    "citations": [
-                        {
-                            "title": c.title,
-                            "source_type": c.source_type,
-                            "version": c.version,
-                            "quote": c.quote,
-                            "evidence_level": c.evidence_level,
-                            "is_demo": c.is_demo,
-                        }
-                        for c in e.citations
-                    ],
+                    "citations": [_citation(c) for c in e.citations],
                 }
                 for e in current.explanations
             ]
@@ -200,17 +191,7 @@ def _risk_section(db: Session, case: AnalysisCase) -> dict:
                 "doctor_final_level": r.doctor_final_level,
                 "display_status": r.doctor_final_status or r.status,
                 "display_level": r.doctor_final_level or r.level,
-                "citations": [
-                    {
-                        "title": c.title,
-                        "source_type": c.source_type,
-                        "version": c.version,
-                        "quote": c.quote,
-                        "evidence_level": c.evidence_level,
-                        "is_demo": c.is_demo,
-                    }
-                    for c in r.citations
-                ],
+                "citations": [_citation(c) for c in r.citations],
             }
             for r in risk.results
         ],
@@ -250,6 +231,8 @@ def _intervention_section(db: Session, case: AnalysisCase) -> dict:
                 ],
                 "doctor_final_status": c.doctor_final_status,
                 "display_status": c.doctor_final_status or c.status,
+                # 类别级引用快照（AI 行 intervention_results.citations，含 kind）
+                "citations": [_citation(x) for x in c.citations],
             }
             for c in iv.categories
         ],
@@ -267,9 +250,15 @@ def _intervention_section(db: Session, case: AnalysisCase) -> dict:
     }
 
 
-def _citations_section(ai_section: dict, risk_section: dict) -> list[dict]:
-    """引用汇总（AI 解释 + 风险结论，conclusion-level；快照自包含）。"""
+def _citations_section(
+    state_section: dict, ai_section: dict, risk_section: dict, iv_section: dict
+) -> list[dict]:
+    """引用汇总（conclusion-level；快照自包含）：四来源按章节序——
+    状态（系统结论）→ AI 解释 → 风险结论 → 干预类别；每条带依据类型 kind。"""
     citations: list[dict] = []
+    for row in state_section["systems"]:
+        for cite in row["citations"]:
+            citations.append({**cite, "from": "state", "system": row["system_name"]})
     for exp in ai_section["explanations"]:
         for cite in exp["citations"]:
             citations.append(
@@ -285,6 +274,11 @@ def _citations_section(ai_section: dict, risk_section: dict) -> list[dict]:
             citations.append(
                 {**cite, "from": "risk", "system": result["system_name"]}
             )
+    for cat in iv_section["categories"]:
+        for cite in cat["citations"]:
+            citations.append(
+                {**cite, "from": "intervention", "category": cat["category_name"]}
+            )
     return citations
 
 
@@ -297,8 +291,10 @@ def assemble_sections(db: Session, case: AnalysisCase) -> dict:
         .order_by(ReportFile.id)
     ).all()
 
+    state_section = _state_section(db, case)
     ai_section = _ai_section(db, case)
     risk_section = _risk_section(db, case)
+    iv_section = _intervention_section(db, case)
 
     return {
         "customer": {
@@ -315,19 +311,23 @@ def assemble_sections(db: Session, case: AnalysisCase) -> dict:
                 for f in files
             ],
         },
-        "state_summary": _state_section(db, case.id),
+        "state_summary": state_section,
         "indicators": _indicator_section(db, case),
         "ai_explanations": ai_section,
         "risk": risk_section,
-        "interventions": _intervention_section(db, case),
-        "citations": _citations_section(ai_section, risk_section),
+        "interventions": iv_section,
+        "citations": _citations_section(state_section, ai_section, risk_section, iv_section),
         "review": {
             "doctor_review_note": None,
             "generated_at": None,
             "published_at": None,
             "version_no": None,
             "disclaimer": DISCLAIMER_DEMO,
-            "is_demo": True,
+            # 报告级演示标注 = 任一结论段演示 ∨ 模板演示（D09 前恒 true，如实表达）
+            "is_demo": TEMPLATE_IS_DEMO
+            or any(
+                s["is_demo"] for s in (state_section, ai_section, risk_section, iv_section)
+            ),
         },
     }
 
@@ -437,12 +437,14 @@ def generate_report(db: Session, user: User, case: AnalysisCase) -> ReportVersio
     now = datetime.now(UTC)
     latest = _latest_row(db, case.id)
     content = assemble_sections(db, case)
+    is_demo = content["review"]["is_demo"]  # 段级并集 ∨ 模板演示（随内容刷新）
     if latest is not None and latest.status == STATUS_DRAFT:
         latest.content = _stamp_review(
             content, version_no=latest.version_no, generated_at=now.isoformat()
         )
         latest.generated_by = user.id
         latest.generated_at = now
+        latest.is_demo = is_demo
         db.commit()
         db.refresh(latest)
         return latest
@@ -456,7 +458,7 @@ def generate_report(db: Session, user: User, case: AnalysisCase) -> ReportVersio
         ),
         generated_by=user.id,
         generated_at=now,
-        is_demo=True,
+        is_demo=is_demo,
     )
     db.add(row)
     db.commit()
@@ -667,7 +669,7 @@ def get_case_report(
         "latest": latest_out(shown),
         "gate": gate,
         "publishable": all(g["passed"] for g in gate),
-        "template": {"is_demo": True, "note": TEMPLATE_NOTE},
+        "template": {"is_demo": TEMPLATE_IS_DEMO, "note": TEMPLATE_NOTE},
     }
 
 

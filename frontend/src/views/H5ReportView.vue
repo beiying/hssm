@@ -51,7 +51,8 @@ onMounted(load)
         <p class="h5-meta">
           版本 v{{ report.version_no }} · 检测日期 {{ report.content.customer.case_date }}
         </p>
-        <p class="h5-demo">演示报告 · 非医学诊断</p>
+        <!-- 演示标注跟随报告版本 is_demo（段级并集 ∨ 模板演示，D09 前恒 true）；非医学诊断常驻 -->
+        <p class="h5-demo">{{ report.is_demo ? '演示报告 · ' : '' }}非医学诊断</p>
       </header>
 
       <ReportSections :content="report.content" compact />

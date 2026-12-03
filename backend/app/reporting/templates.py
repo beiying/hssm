@@ -47,6 +47,14 @@ _MARK_LABELS = {
     "not_comparable": "无法比较",
 }
 _DIMENSION_LABELS = {"clinical": "临床解释", "functional": "功能医学解释", "longevity": "长寿医学解释"}
+# 引用来源前缀（医学依据章）与依据类型标签（Knowledge-evidence-mode）
+_FROM_LABELS = {"ai": "AI", "risk": "风险", "state": "状态", "intervention": "干预"}
+_KIND_LABELS = {
+    "rule_state": "状态规则",
+    "rule_risk": "风险规则",
+    "rule_intervention": "干预规则",
+    "literature": "文献",
+}
 
 
 def _e(value: Any) -> str:
@@ -63,6 +71,21 @@ def _mark_label(value: str | None) -> str:
     if value is None:
         return "—"
     return _MARK_LABELS.get(value, value)
+
+
+def _kind_label(value: str | None) -> str:
+    """依据类型标签；旧快照引用无 kind → 空串（不渲染类型）。"""
+    return _KIND_LABELS.get(value, value) if value else ""
+
+
+def _cites_inline(citations: list) -> str:
+    """段落内依据行素材：「[类型] 标题（版本）」以分号相连。"""
+    parts = []
+    for c in citations:
+        tag = _kind_label(c.get("kind"))
+        prefix = f"<span class=\"tag\">{_e(tag)}</span> " if tag else ""
+        parts.append(f"{prefix}{_e(c['title'])}（{_e(c['version'])}）")
+    return "；".join(parts)
 
 
 def _customer_section(c: dict) -> str:
@@ -89,6 +112,12 @@ def _state_section(s: dict) -> str:
         f" <span class=\"tag\">{_e('医生' if r['display_source'] == 'doctor' else '算法' if r['display_source'] else '未评估')}</span></td></tr>"
         for r in s["systems"]
     )
+    # 系统结论依据（知识模式 AI 行引用；rule 模式 / 旧快照无引用不出行）
+    cites = "".join(
+        f"<p class=\"note\"><b>{_e(r['system_name'])}</b> 依据：{_cites_inline(r['citations'])}</p>"
+        for r in s["systems"]
+        if r.get("citations")
+    )
     return f"""
 <h2>二、健康状态摘要（八大系统）</h2>
 <table>
@@ -96,6 +125,7 @@ def _state_section(s: dict) -> str:
   {rows}
 </table>
 <p class="note">展示结论优先取医生复核，未复核时展示算法结论（发布医生整体签发）。</p>
+{cites}
 """
 
 
@@ -170,6 +200,11 @@ def _intervention_section(s: dict) -> str:
         return "<h2>六、干预建议</h2><p class=\"muted\">尚未计算结构化干预。</p>"
     blocks = []
     for cat in s["categories"]:
+        # 类别级依据（知识模式 AI 行引用；rule 模式 / 旧快照无引用不出行）
+        cites = cat.get("citations") or []
+        cite_line = (
+            f"<p class=\"note\">依据：{_cites_inline(cites)}</p>" if cites else ""
+        )
         if cat["items"]:
             items = "".join(
                 f"<li>{_e(i['name'])}（{_e(i['priority_label'])}）——{_e(i['reason'])}"
@@ -178,12 +213,13 @@ def _intervention_section(s: dict) -> str:
                 for i in cat["items"]
             )
             blocks.append(
-                f"<p><b>{_e(cat['category_name'])}</b></p><ul>{items}</ul>"
+                f"<p><b>{_e(cat['category_name'])}</b></p><ul>{items}</ul>{cite_line}"
             )
         else:
             blocks.append(
                 f"<p><b>{_e(cat['category_name'])}</b>"
                 f"<span class=\"muted\">（暂无推荐：{_e(cat['empty_reason_text'] or cat['empty_reason'] or '无适用条目')}）</span></p>"
+                f"{cite_line}"
             )
     reviews = "".join(
         f"<li>{_e(r['name'])}（{_e(r['priority_label'])}，周期 {_e(r['period_demo'])}）</li>"
@@ -200,12 +236,17 @@ def _intervention_section(s: dict) -> str:
 def _citations_section(citations: list) -> str:
     if not citations:
         return "<h2>七、医学依据</h2><p class=\"muted\">本次报告无引用。</p>"
-    items = "".join(
-        f"<li>[{_e('AI' if c['from'] == 'ai' else '风险')}] {_e(c['title'])}"
-        f"（{_e(c['version'])}，证据等级 {_e(c['evidence_level'])}）"
-        f"<div class=\"quote\">{_e(c['quote'])}</div></li>"
-        for c in citations
-    )
+
+    def _item(c: dict) -> str:
+        kind = _kind_label(c.get("kind"))
+        meta = f"证据等级 {_e(c['evidence_level'])}" + (f" · {_e(kind)}" if kind else "")
+        return (
+            f"<li>[{_e(_FROM_LABELS.get(c['from'], c['from']))}] {_e(c['title'])}"
+            f"（{_e(c['version'])}，{meta}）"
+            f"<div class=\"quote\">{_e(c['quote'])}</div></li>"
+        )
+
+    items = "".join(_item(c) for c in citations)
     return f"<h2>七、医学依据</h2><ul>{items}</ul>"
 
 

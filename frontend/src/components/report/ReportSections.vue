@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import {
+  CITATION_KIND_LABELS,
+  REPORT_CITATION_FROM_LABELS,
   STATE_LEVEL_LABELS,
+  type ReportCitation,
+  type ReportCitationItem,
   type ReportContent,
   type ReportIndicatorRow,
+  type ReportInterventionCategory,
   type ReportStateSystem,
 } from '@/types/api'
 
@@ -50,7 +55,25 @@ function valueText(row: ReportIndicatorRow): string {
   return row.unit ? `${row.value} ${row.unit}` : row.value
 }
 
+/** 依据类型标签；已发布旧快照引用无 kind → 空（不渲染标签） */
+function kindLabel(c: ReportCitationItem): string {
+  return c.kind ? (CITATION_KIND_LABELS[c.kind] ?? c.kind) : ''
+}
+
+function fromLabel(from: ReportCitation['from']): string {
+  return REPORT_CITATION_FROM_LABELS[from] ?? from
+}
+
+/** 类别级依据（旧快照无 citations 键按空处理） */
+function categoryCitations(cat: ReportInterventionCategory): ReportCitationItem[] {
+  return cat.citations ?? []
+}
+
 const stateRows = computed<ReportStateSystem[]>(() => props.content.state_summary.systems)
+/** 带依据的系统行（知识模式 AI 行引用；rule 模式 / 旧快照为空） */
+const citedStateRows = computed(() =>
+  stateRows.value.filter((row) => (row.citations ?? []).length > 0),
+)
 const emptyCategories = computed(() =>
   props.content.interventions.categories.filter((c) => c.items.length === 0),
 )
@@ -108,6 +131,16 @@ const filledCategories = computed(() =>
         </tbody>
       </table>
       <p class="r-note">展示结论优先取医生复核，未复核时展示算法结论（发布医生整体签发）。</p>
+      <!-- 系统结论依据：知识模式 AI 行引用（带依据类型）；rule 模式 / 旧快照不渲染 -->
+      <template v-for="row in citedStateRows" :key="`cites-${row.system}`">
+        <div v-for="(c, j) in row.citations ?? []" :key="j" class="r-quote">
+          <b>{{ row.system_name }}</b>
+          <el-tag v-if="kindLabel(c)" size="small" type="info" effect="plain" class="r-kind">
+            {{ kindLabel(c) }}
+          </el-tag>
+          {{ c.title }}（{{ c.version }}）
+        </div>
+      </template>
     </section>
 
     <!-- 三、异常指标 -->
@@ -189,6 +222,13 @@ const filledCategories = computed(() =>
               {{ item.name }}（{{ item.priority_label }}）——{{ item.reason }}<template v-if="item.require_review">；须医生确认</template>
             </li>
           </ul>
+          <!-- 类别级依据：知识模式 AI 行引用（带依据类型）；rule 模式 / 旧快照不渲染 -->
+          <div v-for="(c, j) in categoryCitations(cat)" :key="j" class="r-quote">
+            <el-tag v-if="kindLabel(c)" size="small" type="info" effect="plain" class="r-kind">
+              {{ kindLabel(c) }}
+            </el-tag>
+            {{ c.title }}（{{ c.version }}）
+          </div>
         </div>
         <div v-for="cat in emptyCategories" :key="cat.category" class="r-cat">
           <b>{{ cat.category_name }}</b>
@@ -215,7 +255,11 @@ const filledCategories = computed(() =>
       <p v-if="content.citations.length === 0" class="r-muted">本次报告无引用。</p>
       <ol class="r-cites">
         <li v-for="(c, i) in content.citations" :key="i">
-          [{{ c.from === 'ai' ? 'AI' : '风险' }}] {{ c.title }}（{{ c.version }}，证据等级 {{ c.evidence_level }}）
+          [{{ fromLabel(c.from) }}]
+          <el-tag v-if="kindLabel(c)" size="small" type="info" effect="plain" class="r-kind">
+            {{ kindLabel(c) }}
+          </el-tag>
+          {{ c.title }}（{{ c.version }}，证据等级 {{ c.evidence_level }}）
           <div class="r-quote">{{ c.quote }}</div>
         </li>
       </ol>
@@ -276,6 +320,7 @@ const filledCategories = computed(() =>
 }
 .r-cat { margin-bottom: 8px; font-size: 13px; }
 .r-items { margin: 4px 0 8px; padding-left: 18px; font-size: 13px; }
+.r-kind { margin: 0 4px; }
 .r-cites { padding-left: 18px; font-size: 12px; }
 .r-cites li { margin-bottom: 6px; }
 .r-disclaimer {
