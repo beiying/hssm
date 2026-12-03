@@ -9,9 +9,11 @@ import type {
   AdminPromptSummary,
   AdminRuleFamily,
   AdminRuleRow,
+  RuleDocKind,
 } from '@/types/api'
+import { CITATION_KIND_LABELS, EVIDENCE_MODE_LABELS } from '@/types/api'
 
-/** 系统管理总览：三类资产计数（演示/正式分计）+ AI Provider 现状（只读）+ 全量重嵌入入口。 */
+/** 系统管理总览：三类资产计数（演示/正式分计）+ AI Provider 与依据模式现状（只读）+ 全量重嵌入入口。 */
 
 const loading = ref(false)
 const aiConfig = ref<AdminAiConfig | null>(null)
@@ -53,6 +55,21 @@ const knowledgeStats = computed(() => {
     chunkCount: knowledgeDocs.value.reduce((sum, d) => sum + d.chunk_count, 0),
   }
 })
+
+// 依据模式（Knowledge-evidence-mode 卡 A）：knowledge_only 时规则表不参与分析（关闸不拆）
+const isKnowledgeMode = computed(() => aiConfig.value?.evidence_mode === 'knowledge_only')
+const evidenceModeLabel = computed(() =>
+  aiConfig.value ? (EVIDENCE_MODE_LABELS[aiConfig.value.evidence_mode] ?? aiConfig.value.evidence_mode) : '—',
+)
+const RULE_DOC_KINDS: RuleDocKind[] = ['rule_state', 'rule_risk', 'rule_intervention']
+const ruleDocLines = computed(() =>
+  RULE_DOC_KINDS.map((kind) => ({
+    kind,
+    label: CITATION_KIND_LABELS[kind],
+    count: aiConfig.value?.rule_doc_counts?.[kind] ?? 0,
+  })),
+)
+const ruleDocTotal = computed(() => ruleDocLines.value.reduce((sum, l) => sum + l.count, 0))
 
 const promptStats = computed(() => ({
   total: prompts.value.length,
@@ -131,15 +148,17 @@ async function reembedAll(): Promise<void> {
 
 <template>
   <div class="admin-home">
-    <PageHeader title="系统管理总览" subtitle="最小管理台（D14 登记）：规则 / 知识库 / Prompt 三类资产与转正台账入口" />
+    <PageHeader title="系统管理总览" subtitle="最小管理台（D14 登记）：规则 / 知识库 / Prompt 三类资产与规则转正台账入口" />
 
     <el-alert
       class="boundary"
-      type="info"
+      :type="isKnowledgeMode ? 'warning' : 'info'"
       :closable="false"
       show-icon
-      title="医学边界：转正前一切资产保持演示态（is_demo）"
-      description="管理台改动即时落库并全程审计；转正必须挂审批凭证号（D 系列交付），单向不可逆；LLM 禁词与输出完整性校验在代码层，不随 Prompt 模板可改。"
+      title="医学边界：知识文档与 Prompt 上传即正式；规则表演示态；报告模板演示至 D09"
+      :description="isKnowledgeMode
+        ? '当前依据模式为知识库（AI_EVIDENCE_MODE=knowledge_only）：规则表已关闸、不参与分析（代码与数据保留，可回切）；规则转正仍须挂审批凭证号（D 系列交付）。LLM 禁词与输出完整性校验在代码层，不随 Prompt 模板可改。'
+        : '当前依据模式为规则语料（AI_EVIDENCE_MODE=rule_corpus，默认）：规则表参与分析，规则转正须挂审批凭证号（D 系列交付）。文档 / Prompt 转正端点已退役（D13 / D05 登记）。LLM 禁词与输出完整性校验在代码层，不随 Prompt 模板可改。'"
     />
 
     <div v-loading="loading" class="cards">
@@ -162,6 +181,13 @@ async function reembedAll(): Promise<void> {
           共 {{ knowledgeStats.total }} 篇（{{ knowledgeStats.chunkCount }} 块）· 正式
           {{ knowledgeStats.formalCount }}
         </div>
+        <!-- 规则型文档按子类计数（Knowledge-evidence-mode：每次分析全量投喂） -->
+        <div class="rule-docs">
+          <span>规则型 {{ ruleDocTotal }} 篇：</span>
+          <span v-for="l in ruleDocLines" :key="l.kind" class="rule-doc-item">
+            {{ l.label }} {{ l.count }}
+          </span>
+        </div>
         <router-link class="a-link" to="/admin/knowledge">进入知识库管理 →</router-link>
       </el-card>
 
@@ -181,6 +207,20 @@ async function reembedAll(): Promise<void> {
       <el-card shadow="never" class="card wide">
         <div class="card-title">AI Provider（只读，密钥不入库）</div>
         <template v-if="aiConfig">
+          <!-- 依据模式（Knowledge-evidence-mode 卡 A） -->
+          <div class="kv">
+            <span>依据模式 AI_EVIDENCE_MODE</span>
+            <b>
+              {{ evidenceModeLabel }}
+              <el-tag size="small" :type="isKnowledgeMode ? 'warning' : 'info'" effect="plain" class="mode-tag">
+                {{ isKnowledgeMode ? '规则表已关闸，不参与分析' : '规则表参与分析' }}
+              </el-tag>
+            </b>
+          </div>
+          <div class="kv">
+            <span>文献检索 top-k / 系统</span>
+            <b>{{ aiConfig.knowledge_top_k }}（AI_KNOWLEDGE_TOP_K，知识模式生效）</b>
+          </div>
           <div class="kv"><span>LLM Provider</span><b>{{ aiConfig.ai_provider }}</b></div>
           <div class="kv"><span>模型</span><b>{{ aiConfig.deepseek_model }}</b></div>
           <div class="kv">
@@ -225,7 +265,15 @@ async function reembedAll(): Promise<void> {
             </span>
           </div>
           <el-alert
-            v-if="aiConfig.embedding_provider === 'local_hash'"
+            v-if="isKnowledgeMode && aiConfig.embedding_provider === 'local_hash'"
+            class="embed-warn"
+            type="error"
+            :closable="false"
+            show-icon
+            title="依据模式为知识库但 Embedding 为 local_hash（演示级）：文献检索仅词面重叠近似，语义召回不成立——请配置真实 Embedding 后全量重嵌入"
+          />
+          <el-alert
+            v-else-if="aiConfig.embedding_provider === 'local_hash'"
             class="embed-warn"
             type="warning"
             :closable="false"
@@ -234,7 +282,7 @@ async function reembedAll(): Promise<void> {
           />
         </template>
         <div class="sub">
-          配置经 backend/.env 注入（EMBEDDING_PROVIDER / _BASE_URL / _MODEL / _API_KEY / _DIMENSION、KNOWLEDGE_MIN_SCORE）；密钥仅存服务器。
+          配置经 backend/.env 注入（AI_EVIDENCE_MODE / AI_KNOWLEDGE_TOP_K、EMBEDDING_PROVIDER / _BASE_URL / _MODEL / _API_KEY / _DIMENSION、KNOWLEDGE_MIN_SCORE）；密钥仅存服务器。
         </div>
       </el-card>
     </div>
@@ -337,6 +385,21 @@ async function reembedAll(): Promise<void> {
 
 .embed-warn {
   margin-top: 10px;
+}
+
+.mode-tag {
+  margin-left: 6px;
+}
+
+.rule-docs {
+  margin: 4px 0 6px;
+  font-size: 12px;
+  color: var(--hssm-text-secondary);
+}
+
+.rule-doc-item + .rule-doc-item::before {
+  content: '·';
+  margin: 0 6px;
 }
 
 .page-note {

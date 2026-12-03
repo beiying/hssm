@@ -8,6 +8,7 @@ import {
   approveRule,
   createRule,
   dryRunRule,
+  getAiConfig,
   listRules,
   listRuleVersions,
   retireRule,
@@ -56,6 +57,18 @@ const rows = ref<AdminRuleRow[]>([])
 const loading = ref(false)
 const q = ref('')
 
+// 依据模式（Knowledge-evidence-mode）：knowledge_only 下规则表已关闸、不参与分析；读取失败按 rule_corpus
+const knowledgeMode = ref(false)
+
+async function loadEvidenceMode(): Promise<void> {
+  try {
+    const config = await getAiConfig()
+    knowledgeMode.value = config.evidence_mode === 'knowledge_only'
+  } catch {
+    knowledgeMode.value = false
+  }
+}
+
 async function load(): Promise<void> {
   loading.value = true
   try {
@@ -68,7 +81,10 @@ async function load(): Promise<void> {
 }
 
 watch(family, load)
-onMounted(load)
+onMounted(() => {
+  void load()
+  void loadEvidenceMode()
+})
 
 function ownership(row: AdminRuleRow): string {
   if (family.value === 'state') return SYSTEM_LABELS[row.system ?? ''] ?? row.system ?? ''
@@ -337,12 +353,21 @@ async function handleApprove(evidenceRef: string, note: string): Promise<void> {
     </PageHeader>
 
     <el-alert
+      v-if="knowledgeMode"
+      class="boundary"
+      type="warning"
+      :closable="false"
+      show-icon
+      title="当前依据模式为知识库（AI_EVIDENCE_MODE=knowledge_only）：规则表未参与分析"
+      description="本页仅供规则维护、版本流转与试算；回切 rule_corpus 后规则表恢复参与分析（关闸不拆，代码与数据保留）。"
+    />
+    <el-alert
       class="boundary"
       type="info"
       :closable="false"
       show-icon
       title="版本流转：新建（draft）→ 激活（同 code 单 active）→ 旧版本 retired；回滚 = 激活旧版本"
-      description="所有变更全程审计留痕；转正须挂审批凭证号（D 系列），转正前一切规则保持演示态。"
+      description="所有变更全程审计留痕；规则转正须挂审批凭证号（D 系列），转正前规则保持演示态（文档 / Prompt 转正已随「上传即正式」退役）。"
     />
 
     <el-tabs v-model="family">

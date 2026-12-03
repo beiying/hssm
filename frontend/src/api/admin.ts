@@ -15,8 +15,9 @@ import type {
 } from '@/types/api'
 
 /**
- * Admin-console API（最小管理台，D14 登记）：规则/知识库/Prompt 管理 + 转正台账。
+ * Admin-console API（最小管理台，D14 登记）：规则/知识库/Prompt 管理 + 规则转正台账。
  * 服务端 /admin/* 统一 require_admin 门禁（403 拦医生/健康管理师）。
+ * 知识文档与 Prompt 随「管理员上传即正式」退役转正（服务端 410）：新建即正式，本文件不再提供调用。
  */
 
 // ---------------- AI 配置（只读，密钥掩码） ----------------
@@ -67,18 +68,6 @@ export async function dryRunPrompt(
     `/admin/prompts/${key}/${version}/dry-run`,
     { case_id: caseId },
   )
-  return data
-}
-
-export async function approvePrompt(
-  key: string,
-  evidenceRef: string,
-  note?: string,
-): Promise<AdminApprovalResult> {
-  const { data } = await http.post<AdminApprovalResult>(`/admin/prompts/${key}/approve`, {
-    evidence_ref: evidenceRef,
-    note,
-  })
   return data
 }
 
@@ -194,17 +183,5 @@ export async function reembedKnowledge(): Promise<AdminReembedResult> {
   const { data } = await http.post<AdminReembedResult>('/admin/knowledge/re-embed', null, {
     timeout: 600_000,
   })
-  return data
-}
-
-export async function approveKnowledgeDoc(
-  id: number,
-  evidenceRef: string,
-  note?: string,
-): Promise<AdminApprovalResult> {
-  const { data } = await http.post<AdminApprovalResult>(
-    `/admin/knowledge/documents/${id}/approve`,
-    { evidence_ref: evidenceRef, note },
-  )
   return data
 }

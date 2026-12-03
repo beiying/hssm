@@ -12,6 +12,7 @@ import sqlalchemy as sa
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.ai.corpus import RULE_DOC_KINDS
 from app.audit import logger as audit
 from app.knowledge.provider import EmbeddingProvider, get_embedding_provider
 from app.models.knowledge_chunk import KnowledgeChunk
@@ -138,8 +139,12 @@ def import_document(
         version=meta.get("version") or "1",
         system=meta.get("system") or None,
         evidence_level=meta["evidence_level"],
+        # 文档类型（Knowledge-evidence-mode）：文献（默认）/ 规则型三子类；值域校验在 Schema 层
+        doc_kind=meta.get("doc_kind") or "literature",
         status="active",
-        is_demo=True,
+        # 管理员上传即正式（D13 / D05 登记，用户 2026-11-29 拍板）：正式化授权由
+        # 管理员上传承担（source_name + evidence_level 上传采集），凭证转正对文档退役
+        is_demo=False,
         content=full_text,
         embedding_provider=provider.name,
     )
@@ -202,12 +207,28 @@ def _doc_out(db: Session, doc: KnowledgeDocument, chunk_count: int | None = None
         "version": doc.version,
         "system": doc.system,
         "evidence_level": doc.evidence_level,
+        "doc_kind": doc.doc_kind,
         "status": doc.status,
         "is_demo": doc.is_demo,
         "embedding_provider": doc.embedding_provider,
         "chunk_count": chunk_count,
         "created_at": doc.created_at,
     }
+
+
+def rule_doc_counts(db: Session) -> dict[str, int]:
+    """active 规则型文档按子类计数（admin ai-config「规则型 N 篇」展示）。"""
+    rows = db.execute(
+        sa.select(KnowledgeDocument.doc_kind, sa.func.count())
+        .where(
+            KnowledgeDocument.status == "active",
+            KnowledgeDocument.doc_kind.in_(RULE_DOC_KINDS),
+        )
+        .group_by(KnowledgeDocument.doc_kind)
+    ).all()
+    counts = dict.fromkeys(RULE_DOC_KINDS, 0)
+    counts.update({kind: n for kind, n in rows})
+    return counts
 
 
 def get_document(db: Session, doc_id: int) -> dict:

@@ -1149,8 +1149,25 @@ export interface AdminRuleDryRunResult {
   detail: Record<string, unknown>
 }
 
+/** AI 依据模式（Knowledge-evidence-mode 卡 A）：规则语料（默认）/ 知识库 */
+export type EvidenceMode = 'rule_corpus' | 'knowledge_only'
+
+export const EVIDENCE_MODE_LABELS: Record<EvidenceMode, string> = {
+  rule_corpus: '规则语料',
+  knowledge_only: '知识库',
+}
+
+/** 规则型文档子类（doc_kind 中非 literature 的三项） */
+export type RuleDocKind = Exclude<CitationKind, 'literature'>
+
 export interface AdminAiConfig {
   ai_provider: string
+  /** 依据模式 AI_EVIDENCE_MODE（rule_corpus 默认；knowledge_only 时规则表不参与分析） */
+  evidence_mode: EvidenceMode
+  /** 知识模式每系统文献检索条数 AI_KNOWLEDGE_TOP_K */
+  knowledge_top_k: number
+  /** active 规则型文档按子类计数（状态 / 风险 / 干预规则） */
+  rule_doc_counts: Record<RuleDocKind, number>
   /** embedding 提供方设置值（local_hash / openai_compatible） */
   embedding_provider: string
   embedding_model: string
@@ -1205,6 +1222,8 @@ export interface AdminKnowledgeDoc {
   version: string
   system: string | null
   evidence_level: string
+  /** 文档类型：文献（默认）/ 规则型三子类 */
+  doc_kind: CitationKind
   status: string
   is_demo: boolean
   /** 向量所属嵌入空间：local_hash / openai_compatible:<模型名>（Knowledge-embedding 卡 B） */
@@ -1242,6 +1261,7 @@ export interface AdminKnowledgeImportPayload {
   version: string
   system: string | null
   evidence_level: string
+  doc_kind: CitationKind
   text: string
 }
 

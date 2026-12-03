@@ -15,8 +15,6 @@ from app.db.base import get_db
 from app.knowledge.provider import get_embedding_provider
 from app.models.approval_record import (
     ENTITY_INTERVENTION_RULE,
-    ENTITY_KNOWLEDGE_DOCUMENT,
-    ENTITY_PROMPT_TEMPLATE,
     ENTITY_RISK_RULE,
     ENTITY_STATE_RULE,
 )
@@ -30,6 +28,7 @@ from app.schemas.admin import (
     PromptVersionIn,
     PromptVersionOut,
 )
+from app.schemas.citation import DocKind
 from app.services import (
     admin_knowledge_service,
     admin_rule_service,
@@ -48,6 +47,7 @@ def ai_config(
 
     Knowledge-embedding 卡 B：附 embedding 模型 / 维度 / 密钥掩码 / 检索阈值 /
     需重嵌入文档数（维度配置无效时工厂拒绝，需重嵌入数按 None 如实返回）。
+    Knowledge-evidence-mode 卡 A：附依据模式 / 文献 top-k / 规则型文档按子类计数。
     """
     settings = get_settings()
     key = settings.deepseek_api_key
@@ -58,6 +58,9 @@ def ai_config(
         pending = None
     return {
         "ai_provider": settings.ai_provider,
+        "evidence_mode": settings.ai_evidence_mode,
+        "knowledge_top_k": settings.ai_knowledge_top_k,
+        "rule_doc_counts": admin_knowledge_service.rule_doc_counts(db),
         "embedding_provider": settings.embedding_provider,
         "embedding_model": settings.embedding_model,
         "embedding_dimension": settings.embedding_dimension,
@@ -234,7 +237,7 @@ def import_knowledge_text(
     user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> dict:
-    """粘贴文本导入：抽取（直接文本）→ 分块 → 嵌入 → 落库（active + is_demo）。"""
+    """粘贴文本导入：抽取（直接文本）→ 分块 → 嵌入 → 落库（active，上传即正式 is_demo=false）。"""
     meta = payload.model_dump(exclude={"text"})
     return admin_knowledge_service.import_document(
         db, user, meta, text=payload.text
@@ -250,10 +253,11 @@ async def import_knowledge_file(
     source_type: str = Form("manual"),
     version: str = Form("1"),
     system: str | None = Form(None),
+    doc_kind: DocKind = Form("literature"),
     user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> dict:
-    """文件导入（txt/md/PDF 文本层；扫描件无文本层如实 422 拒绝）。"""
+    """文件导入（txt/md/PDF 文本层；扫描件无文本层如实 422 拒绝；doc_kind 非法 422）。"""
     file_bytes = await file.read()
     meta = {
         "title": title,
@@ -262,6 +266,7 @@ async def import_knowledge_file(
         "source_type": source_type,
         "version": version,
         "system": system,
+        "doc_kind": doc_kind,
     }
     return admin_knowledge_service.import_document(
         db, user, meta, file_bytes=file_bytes, filename=file.filename or ""
@@ -328,30 +333,32 @@ def reembed_knowledge(
 
 
 @router.post("/knowledge/documents/{doc_id}/approve")
-def approve_knowledge(
-    doc_id: int,
-    payload: ApprovalIn,
-    user: User = Depends(require_admin),
-    db: Session = Depends(get_db),
-) -> dict:
-    return approval_service.approve(
-        db, user, ENTITY_KNOWLEDGE_DOCUMENT, str(doc_id),
-        payload.evidence_ref, payload.note,
+def approve_knowledge_retired(doc_id: int):
+    """文档转正已退役（「管理员上传即正式」，D13 / D05 登记）：上传即 is_demo=false，
+    存量演示文档由管理员软下线。require_admin 先行（医生 403）；服务层
+    approval_service 文档分支代码保留不调用（关闸不拆）。响应体不入参——410 不受请求体影响。"""
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail={
+            "code": "gone",
+            "message": "文档转正端点已退役：「管理员上传即正式」（D13 / D05 登记），"
+            "上传即 is_demo=false；存量演示文档请软下线",
+        },
     )
 
 
-# ---------------------------------------------------------------- Prompt 转正（③）
+# ---------------------------------------------------------------- Prompt 转正退役（③）
 
 
 @router.post("/prompts/{key}/approve")
-def approve_prompt(
-    key: str,
-    payload: ApprovalIn,
-    user: User = Depends(require_admin),
-    db: Session = Depends(get_db),
-) -> dict:
-    """Prompt 转正：按 key 作用于当前 active 版本；凭证必填、单向不可逆。"""
-    return approval_service.approve(
-        db, user, ENTITY_PROMPT_TEMPLATE, key,
-        payload.evidence_ref, payload.note,
+def approve_prompt_retired(key: str):
+    """Prompt 转正已退役（Prompt 纳入「上传即正式」，用户 2026-12-01 拍板）：新建版本
+    一律正式；历史版本演示标注如实保留。服务层 Prompt 分支代码保留不调用。"""
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail={
+            "code": "gone",
+            "message": "Prompt 转正端点已退役：新建版本一律正式（is_demo=false，"
+            "D13 登记）；历史版本的演示标注如实保留",
+        },
     )

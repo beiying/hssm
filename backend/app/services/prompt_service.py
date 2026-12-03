@@ -89,7 +89,9 @@ def _get_version(db: Session, key: str, version: int) -> PromptTemplate:
 
 
 def create_version(db: Session, user: User, key: str, content: str) -> PromptTemplate:
-    """新建草稿版本。is_demo 继承当前 active 行（正式态模板的修订保持正式）。"""
+    """新建草稿版本。新建一律正式（is_demo=false，不继承 active 行）——Prompt 纳入
+    「管理员上传即正式」政策（用户 2026-12-01 拍板）：Prompt 是指令文本不含医学结论，
+    禁词 / 契约墙 / 引用接地在代码层不随模板可改；存量演示版本的标注如实保留。"""
     if key not in KEYS:
         raise _not_found(f"未知模板 key：{key}")
     if not (content or "").strip():
@@ -101,11 +103,6 @@ def create_version(db: Session, user: User, key: str, content: str) -> PromptTem
             f"用户消息模板必须包含 {PLACEHOLDER} 占位符（渲染时注入上下文 JSON）"
         )
 
-    active = db.scalar(
-        select(PromptTemplate).where(
-            PromptTemplate.key == key, PromptTemplate.status == STATUS_ACTIVE
-        )
-    )
     next_version = (
         db.scalar(
             select(func.max(PromptTemplate.version)).where(PromptTemplate.key == key)
@@ -117,7 +114,7 @@ def create_version(db: Session, user: User, key: str, content: str) -> PromptTem
         content=content,
         version=next_version,
         status=STATUS_DRAFT,
-        is_demo=active.is_demo if active else True,
+        is_demo=False,
         created_by=user.id,
     )
     db.add(row)

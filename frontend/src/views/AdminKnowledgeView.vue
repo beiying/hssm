@@ -1,21 +1,25 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { UploadFile } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
-import AdminApproveDialog from '@/components/admin/AdminApproveDialog.vue'
 import {
-  approveKnowledgeDoc,
   getKnowledgeDoc,
   importKnowledgeFile,
   importKnowledgeText,
   listKnowledgeDocs,
   retireKnowledgeDoc,
 } from '@/api/admin'
-import type { AdminKnowledgeDetail, AdminKnowledgeDoc } from '@/types/api'
-import { STATE_OVERVIEW_ORDER } from '@/types/api'
+import type {
+  AdminKnowledgeDetail,
+  AdminKnowledgeDoc,
+  CitationKind,
+  RuleDocKind,
+} from '@/types/api'
+import { CITATION_KIND_LABELS, STATE_OVERVIEW_ORDER } from '@/types/api'
 
-/** 知识库管理：导入（粘贴 / txt / md / PDF 文本层）→ 分块嵌入 → 检索生效；软下线不硬删。 */
+/** 知识库管理：导入（粘贴 / txt / md / PDF 文本层）→ 分块嵌入 → 检索生效；
+ * 管理员上传即正式（D13 / D05 登记，文档转正退役）；软下线不硬删。 */
 
 const SYSTEM_LABELS: Record<string, string> = {
   liver: '肝脏',
@@ -26,6 +30,18 @@ const SYSTEM_LABELS: Record<string, string> = {
   endocrine: '内分泌',
   nerve: '神经',
   musculoskeletal: '骨骼肌肉',
+}
+
+// 文档类型两级选择：文献 / 规则型 → 子类（状态 / 风险 / 干预规则）
+type DocKindGroup = 'literature' | 'rule'
+const RULE_KIND_OPTIONS: { value: RuleDocKind; label: string; hint: string }[] = [
+  { value: 'rule_state', label: CITATION_KIND_LABELS.rule_state, hint: '系统状态阈值表' },
+  { value: 'rule_risk', label: CITATION_KIND_LABELS.rule_risk, hint: '疾病风险分级标准' },
+  { value: 'rule_intervention', label: CITATION_KIND_LABELS.rule_intervention, hint: '干预建议规则' },
+]
+
+function kindLabel(kind: CitationKind | undefined): string {
+  return kind ? (CITATION_KIND_LABELS[kind] ?? kind) : '—'
 }
 
 const docs = ref<AdminKnowledgeDoc[]>([])
@@ -56,16 +72,25 @@ const importForm = reactive({
   source_type: 'manual',
   version: '1',
   system: '' as string,
-  evidence_level: 'demo-a',
+  doc_kind_group: 'literature' as DocKindGroup,
+  doc_kind: 'rule_state' as RuleDocKind,
+  // 证据等级：上传即正式 → 必填空值（口径待医学团队，D05 未决项）
+  evidence_level: '',
   text: '',
 })
+
+/** 提交给后端的 doc_kind：选「文献」为 literature，选「规则型」取所选子类 */
+const effectiveDocKind = computed<CitationKind>(() =>
+  importForm.doc_kind_group === 'rule' ? importForm.doc_kind : 'literature',
+)
 
 function openImport(): void {
   importMode.value = 'text'
   importFile.value = null
   Object.assign(importForm, {
     title: '', source_name: '', source_type: 'manual', version: '1',
-    system: '', evidence_level: 'demo-a', text: '',
+    system: '', doc_kind_group: 'literature', doc_kind: 'rule_state',
+    evidence_level: '', text: '',
   })
   importOpen.value = true
 }
@@ -79,6 +104,10 @@ async function submitImport(): Promise<void> {
     ElMessage.warning('标题与来源名称必填')
     return
   }
+  if (!importForm.evidence_level.trim()) {
+    ElMessage.warning('证据等级必填（上传即正式，不再有演示占位）')
+    return
+  }
   importing.value = true
   try {
     let doc: AdminKnowledgeDoc
@@ -90,6 +119,7 @@ async function submitImport(): Promise<void> {
         version: importForm.version || '1',
         system: importForm.system || null,
         evidence_level: importForm.evidence_level,
+        doc_kind: effectiveDocKind.value,
         text: importForm.text,
       })
     } else {
@@ -105,9 +135,10 @@ async function submitImport(): Promise<void> {
       form.append('version', importForm.version || '1')
       if (importForm.system) form.append('system', importForm.system)
       form.append('evidence_level', importForm.evidence_level)
+      form.append('doc_kind', effectiveDocKind.value)
       doc = await importKnowledgeFile(form)
     }
-    ElMessage.success(`导入成功：${doc.title}（${doc.chunk_count} 块，${doc.embedding_provider} 嵌入可检索；演示态）`)
+    ElMessage.success(`导入成功：${doc.title}（${doc.chunk_count} 块，${doc.embedding_provider} 嵌入可检索；${kindLabel(doc.doc_kind)} · 正式）`)
     importOpen.value = false
     await load()
   } catch {
@@ -131,7 +162,7 @@ async function openDetail(row: AdminKnowledgeDoc): Promise<void> {
   }
 }
 
-// ---------------- 停用 / 转正 ----------------
+// ---------------- 停用（转正已退役：上传即正式） ----------------
 
 async function retire(row: AdminKnowledgeDoc): Promise<void> {
   try {
@@ -151,34 +182,13 @@ async function retire(row: AdminKnowledgeDoc): Promise<void> {
     // 拦截器已提示
   }
 }
-
-const approveOpen = ref(false)
-const approveDocId = ref<number | null>(null)
-const approveLabel = ref('')
-
-function openApprove(row: AdminKnowledgeDoc): void {
-  approveDocId.value = row.id
-  approveLabel.value = `知识文档《${row.title}》`
-  approveOpen.value = true
-}
-
-async function handleApprove(evidenceRef: string, note: string): Promise<void> {
-  if (!approveDocId.value) return
-  try {
-    const result = await approveKnowledgeDoc(approveDocId.value, evidenceRef, note || undefined)
-    ElMessage.success(`已转正（凭证 ${result.evidence_ref}），台账已记录`)
-    await load()
-  } catch {
-    // 拦截器已提示
-  }
-}
 </script>
 
 <template>
   <div class="admin-knowledge">
     <PageHeader
       title="知识库管理"
-      subtitle="导入即分块 + 嵌入可检索（演示态）；停用为软下线，引用追溯不硬删"
+      subtitle="导入即分块 + 嵌入可检索，上传即正式（D13 / D05 登记）；停用为软下线，引用追溯不硬删"
     >
       <template #actions>
         <el-button type="primary" @click="openImport">导入文档</el-button>
@@ -190,12 +200,12 @@ async function handleApprove(evidenceRef: string, note: string): Promise<void> {
       type="info"
       :closable="false"
       show-icon
-      title="支持：粘贴文本 / txt / md / PDF 文本层"
-      description="扫描件 PDF（无文本层）将被如实拒绝——不做 OCR 推测，请提供文本层 PDF 或粘贴文本。导入即按当前 Embedding Provider 嵌入；向量空间与当前 Provider 不一致的文档标「需重嵌入」（不参与检索召回），在「管理总览」执行全量重嵌入。"
+      title="支持：粘贴文本 / txt / md / PDF 文本层 · 文档类型：文献 / 规则型（状态 / 风险 / 干预规则）"
+      description="管理员上传即正式（is_demo=false），文档转正已退役；存量演示文档请软下线。规则型文档每次 AI 分析全量投喂到对应阶段（阈值表 / 分级标准 / 干预规则），文献需打系统标签才会被按系统检索。扫描件 PDF（无文本层）如实拒绝——不做 OCR 推测。导入即按当前 Embedding Provider 嵌入；向量空间不一致的文档标「需重嵌入」，在「管理总览」执行全量重嵌入。"
     />
 
     <el-table v-loading="loading" :data="docs" size="small">
-      <el-table-column prop="title" label="标题" min-width="200">
+      <el-table-column prop="title" label="标题" min-width="160">
         <template #default="{ row }">
           <!-- flex 单元格：标题省略、徽标固定尾部不被裁（show-overflow-tooltip 会把徽标一起裁掉） -->
           <div class="title-cell" :title="row.title">
@@ -205,13 +215,20 @@ async function handleApprove(evidenceRef: string, note: string): Promise<void> {
         </template>
       </el-table-column>
       <el-table-column prop="source_name" label="来源" min-width="130" show-overflow-tooltip />
+      <el-table-column label="类型" width="90">
+        <template #default="{ row }">
+          <el-tag size="small" :type="row.doc_kind === 'literature' ? 'info' : 'warning'" effect="plain">
+            {{ kindLabel(row.doc_kind) }}
+          </el-tag>
+        </template>
+      </el-table-column>
       <el-table-column label="系统" width="90">
         <template #default="{ row }">
           {{ row.system ? SYSTEM_LABELS[row.system] ?? row.system : '—' }}
         </template>
       </el-table-column>
       <el-table-column prop="evidence_level" label="证据等级" width="100" />
-      <el-table-column prop="version" label="版本" width="90" />
+      <el-table-column prop="version" label="版本" width="120" show-overflow-tooltip />
       <el-table-column prop="chunk_count" label="分块" width="70" />
       <el-table-column label="状态" width="88">
         <template #default="{ row }">
@@ -230,16 +247,10 @@ async function handleApprove(evidenceRef: string, note: string): Promise<void> {
       <el-table-column label="导入日期" width="110">
         <template #default="{ row }">{{ row.created_at.slice(0, 10) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="170" fixed="right">
+      <el-table-column label="操作" width="120" fixed="right">
         <template #default="{ row }">
           <el-button size="small" link @click="openDetail(row)">详情</el-button>
           <el-button v-if="row.status === 'active'" size="small" link @click="retire(row)">停用</el-button>
-          <el-button
-            v-if="row.is_demo && row.status === 'active'"
-            size="small" type="warning" link @click="openApprove(row)"
-          >
-            转正
-          </el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -269,8 +280,42 @@ async function handleApprove(evidenceRef: string, note: string): Promise<void> {
             <el-option v-for="s in STATE_OVERVIEW_ORDER" :key="s" :label="SYSTEM_LABELS[s]" :value="s" />
           </el-select>
         </el-form-item>
-        <el-form-item label="证据等级">
-          <el-input v-model="importForm.evidence_level" maxlength="20" placeholder="D05 白名单交付前为演示占位" />
+        <!-- 文档类型两级选择：文献 / 规则型 → 子类（Knowledge-evidence-mode） -->
+        <el-form-item label="文档类型" required>
+          <div class="doc-kind">
+            <el-radio-group v-model="importForm.doc_kind_group">
+              <el-radio-button value="literature">文献</el-radio-button>
+              <el-radio-button value="rule">规则型</el-radio-button>
+            </el-radio-group>
+            <el-select
+              v-if="importForm.doc_kind_group === 'rule'"
+              v-model="importForm.doc_kind"
+              class="doc-kind-sub"
+            >
+              <el-option
+                v-for="opt in RULE_KIND_OPTIONS"
+                :key="opt.value"
+                :label="opt.label"
+                :value="opt.value"
+              >
+                <span>{{ opt.label }}</span>
+                <span class="doc-kind-hint">{{ opt.hint }}</span>
+              </el-option>
+            </el-select>
+          </div>
+          <div class="doc-kind-note">
+            <template v-if="importForm.doc_kind_group === 'rule'">
+              规则型每次 AI 分析全量投喂到对应阶段，不走向量检索；适合阈值表 / 分级标准 / 干预规则。
+            </template>
+            <template v-else>文献按系统标签向量检索；未打系统标签的文献只在跨系统检索中可见。</template>
+          </div>
+        </el-form-item>
+        <el-form-item label="证据等级" required>
+          <el-input
+            v-model="importForm.evidence_level"
+            maxlength="20"
+            placeholder="必填（口径待医学团队，D05 未决项；上传即正式，无演示占位）"
+          />
         </el-form-item>
 
         <el-form-item v-if="importMode === 'text'" label="正文" required>
@@ -303,6 +348,7 @@ async function handleApprove(evidenceRef: string, note: string): Promise<void> {
     <el-drawer v-model="detailOpen" :title="detail?.title ?? '文档详情'" size="620px">
       <template v-if="detail">
         <div class="kv"><span>来源</span><b>{{ detail.source_name }}（{{ detail.source_type }}）</b></div>
+        <div class="kv"><span>类型</span><b>{{ kindLabel(detail.doc_kind) }}</b></div>
         <div class="kv"><span>系统 / 等级</span><b>{{ detail.system ?? '—' }} / {{ detail.evidence_level }}</b></div>
         <div class="kv"><span>状态</span><b>{{ detail.status }} · {{ detail.is_demo ? '演示' : '正式' }} · {{ detail.chunk_count }} 块</b></div>
         <div class="kv"><span>嵌入空间</span><b>{{ detail.embedding_provider }}</b></div>
@@ -317,8 +363,6 @@ async function handleApprove(evidenceRef: string, note: string): Promise<void> {
         </el-collapse>
       </template>
     </el-drawer>
-
-    <AdminApproveDialog v-model="approveOpen" :entity-label="approveLabel" @confirm="handleApprove" />
   </div>
 </template>
 
@@ -353,6 +397,31 @@ async function handleApprove(evidenceRef: string, note: string): Promise<void> {
 
 .mode-switch {
   margin-bottom: 16px;
+}
+
+/* 文档类型两级选择：单选按钮组 + 规则型子类下拉并排 */
+.doc-kind {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.doc-kind-sub {
+  width: 240px;
+}
+
+.doc-kind-hint {
+  float: right;
+  font-size: 12px;
+  color: var(--hssm-text-secondary);
+}
+
+.doc-kind-note {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--hssm-text-secondary);
 }
 
 .upload-hint {

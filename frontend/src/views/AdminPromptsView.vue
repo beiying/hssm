@@ -2,10 +2,8 @@
 import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
-import AdminApproveDialog from '@/components/admin/AdminApproveDialog.vue'
 import {
   activatePromptVersion,
-  approvePrompt,
   createPromptVersion,
   dryRunPrompt,
   listPromptVersions,
@@ -19,7 +17,8 @@ import type {
   AnalysisCase,
 } from '@/types/api'
 
-/** Prompt 管理：整段入库可编辑（用户拍板）——版本/激活/试运行/转正。 */
+/** Prompt 管理：整段入库可编辑（用户拍板）——版本/激活/试运行；新建版本即正式
+ *  （Prompt 纳入「管理员上传即正式」，2026-12-01 拍板，转正端点已退役）。 */
 
 // 占位符字面量（模板里直接写 {{...}} 会被 Vue 编译器当作插值，须经常量转出）
 const PLACEHOLDER_TEXT = '{{context_json}}'
@@ -156,26 +155,6 @@ async function refreshDryRunVersions(): Promise<void> {
     // 拦截器已提示
   }
 }
-
-// ---------------- 转正 ----------------
-
-const approveOpen = ref(false)
-const approveKey = ref('')
-
-function openApprove(key: string): void {
-  approveKey.value = key
-  approveOpen.value = true
-}
-
-async function handleApprove(evidenceRef: string, note: string): Promise<void> {
-  try {
-    const result = await approvePrompt(approveKey.value, evidenceRef, note || undefined)
-    ElMessage.success(`已转正（凭证 ${result.evidence_ref}），台账已记录`)
-    await load()
-  } catch {
-    // 拦截器已提示（重复转正 409 等）
-  }
-}
 </script>
 
 <template>
@@ -212,16 +191,14 @@ async function handleApprove(evidenceRef: string, note: string): Promise<void> {
           <el-button size="small" type="primary" @click="openEditor(p.key)">新建版本</el-button>
           <el-button size="small" @click="openHistory(p.key)">版本历史 / 激活</el-button>
           <el-button size="small" @click="openDryRun(p.key)">试运行</el-button>
-          <el-button v-if="p.is_demo" size="small" type="warning" plain @click="openApprove(p.key)">
-            转正
-          </el-button>
         </div>
       </el-card>
     </div>
 
     <p class="page-note">
       用户消息模板必须包含 <span class="mono">{{ PLACEHOLDER_TEXT }}</span> 占位符（渲染时注入检索上下文 JSON）；
-      表内无 active 行时任务回退代码内置模板，管道不中断。
+      表内无 active 行时任务回退代码内置模板，管道不中断。新建版本一律正式（is_demo=false，Prompt 纳入
+      「管理员上传即正式」，转正已退役）；历史版本的演示标注如实保留。
     </p>
 
     <!-- 新版本 -->
@@ -297,12 +274,6 @@ async function handleApprove(evidenceRef: string, note: string): Promise<void> {
       </template>
       <p v-else class="hint">试运行不落任务表、只写审计；输出已过禁词与完整性校验（在线 Provider）。AI分析须已有状态计算结果。</p>
     </el-dialog>
-
-    <AdminApproveDialog
-      v-model="approveOpen"
-      :entity-label="PROMPT_KEY_LABELS[approveKey] ?? approveKey"
-      @confirm="handleApprove"
-    />
   </div>
 </template>
 

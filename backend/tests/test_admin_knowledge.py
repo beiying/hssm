@@ -1,8 +1,9 @@
 """Admin-console ③：知识导入（文本/txt/PDF 文本层）+ 软下线 + 转正台账。
 
-验收：导入全链路（全文 content + 分块 + 嵌入 + 可检索）、扫描件如实 422、
-停用后检索排除、转正凭证必填且单向（重复转正 409）、台账 approval_records
-落库、规则/Prompt 转正作用于 active 版本。
+验收：导入全链路（全文 content + 分块 + 嵌入 + 可检索；上传即正式 is_demo=false）、
+扫描件如实 422、停用后检索排除、规则转正凭证必填且作用于 active 版本、
+台账 approval_records 落库；文档与 Prompt 转正端点随「上传即正式」退役 410
+（Knowledge-evidence-mode 卡 A 批 6；服务层分支代码保留不调用）。
 """
 import sqlalchemy as sa
 
@@ -10,6 +11,7 @@ from app.db.base import SessionLocal
 from app.models.approval_record import ApprovalRecord
 from app.models.knowledge_chunk import KnowledgeChunk
 from app.models.knowledge_document import KnowledgeDocument
+from app.models.prompt_template import PromptTemplate
 from app.models.state_rule import StateRule
 from tests.conftest import auth_header
 from tests.test_admin_console import _audit_exists
@@ -76,7 +78,8 @@ def _search(client, token, query: str = "uric acid hydration") -> list[dict]:
 def test_import_text_creates_doc_chunks_and_searchable(client, admin_token, alice_token):
     doc = _import_text(client, admin_token)
     assert doc["status"] == "active"
-    assert doc["is_demo"] is True
+    assert doc["is_demo"] is False  # 管理员上传即正式（D13 / D05 登记，2026-11-29 拍板）
+    assert doc["doc_kind"] == "literature"
     assert doc["chunk_count"] >= 2
 
     with SessionLocal() as db:
@@ -193,35 +196,30 @@ def _approval_records(entity_type: str, entity_code: str) -> list:
         ).all()
 
 
-def test_approve_knowledge_document(client, admin_token):
+def test_knowledge_approve_retired_410(client, admin_token, alice_token):
+    """文档转正端点退役（「管理员上传即正式」，D13 / D05 登记）：require_admin 先行——
+    医生 403、管理员 410 gone；不写台账与审计、文档标注不变；服务层文档分支代码保留不调用。"""
     doc = _import_text(client, admin_token)
-    # 无凭证 → 422
+    records_before = len(_approval_records("knowledge_document", str(doc["id"])))
+    audit_before = _audit_exists("knowledge_approved", doc["id"])
+    body = {"evidence_ref": "D05-2026-001", "note": "白名单交付"}
+
     resp = client.post(
         f"/api/v1/admin/knowledge/documents/{doc['id']}/approve",
-        json={"evidence_ref": " "},
-        headers=auth_header(admin_token),
+        json=body, headers=auth_header(alice_token),
     )
-    assert resp.status_code == 422
-    # 带凭证 → 转正成功，台账 + 审计 + is_demo 翻转
+    assert resp.status_code == 403
     resp = client.post(
         f"/api/v1/admin/knowledge/documents/{doc['id']}/approve",
-        json={"evidence_ref": "D05-2026-001", "note": "白名单交付"},
-        headers=auth_header(admin_token),
+        json=body, headers=auth_header(admin_token),
     )
-    assert resp.status_code == 200, resp.text
-    assert resp.json()["is_demo"] is False
-    records = _approval_records("knowledge_document", str(doc["id"]))
-    assert len(records) == 1
-    assert records[0].evidence_ref == "D05-2026-001"
-    assert records[0].created_by is not None
-    assert _audit_exists("knowledge_approved", doc["id"])
-    # 单向不可逆：重复转正 → 409
-    resp = client.post(
-        f"/api/v1/admin/knowledge/documents/{doc['id']}/approve",
-        json={"evidence_ref": "D05-2026-002"},
-        headers=auth_header(admin_token),
-    )
-    assert resp.status_code == 409
+    assert resp.status_code == 410, resp.text
+    assert resp.json()["code"] == "gone"
+    assert "上传即正式" in resp.json()["message"]
+    assert len(_approval_records("knowledge_document", str(doc["id"]))) == records_before
+    assert _audit_exists("knowledge_approved", doc["id"]) == audit_before
+    with SessionLocal() as db:
+        assert db.get(KnowledgeDocument, doc["id"]).is_demo is False  # 导入即正式，不因端点改变
     _delete_doc(doc["id"])
 
 
@@ -269,13 +267,32 @@ def test_approve_rule_acts_on_active_version(client, admin_token):
     assert resp.status_code == 200
 
 
-def test_approve_prompt(client, admin_token):
+def test_prompt_approve_retired_410(client, admin_token, alice_token):
+    """Prompt 同「上传即正式」政策（2026-12-01 拍板）：转正端点退役 410、医生 403；
+    服务层 Prompt 分支代码保留不调用；种子 active 行标注不变（版本历史如实）。"""
+    with SessionLocal() as db:
+        active = db.scalar(
+            sa.select(PromptTemplate).where(
+                PromptTemplate.key == "ai_explanation_user",
+                PromptTemplate.status == "active",
+            )
+        )
+        active_id, active_demo = active.id, active.is_demo
+    records_before = len(_approval_records("prompt_template", "ai_explanation_user"))
+    body = {"evidence_ref": "PROMPT-REVIEW-001"}
+
     resp = client.post(
         "/api/v1/admin/prompts/ai_explanation_user/approve",
-        json={"evidence_ref": "PROMPT-REVIEW-001"},
-        headers=auth_header(admin_token),
+        json=body, headers=auth_header(alice_token),
     )
-    assert resp.status_code == 200, resp.text
-    assert resp.json()["is_demo"] is False
-    assert _approval_records("prompt_template", "ai_explanation_user")
-    assert _audit_exists("prompt_approved", resp.json()["id"])
+    assert resp.status_code == 403
+    resp = client.post(
+        "/api/v1/admin/prompts/ai_explanation_user/approve",
+        json=body, headers=auth_header(admin_token),
+    )
+    assert resp.status_code == 410, resp.text
+    assert resp.json()["code"] == "gone"
+    assert "一律正式" in resp.json()["message"]
+    assert len(_approval_records("prompt_template", "ai_explanation_user")) == records_before
+    with SessionLocal() as db:
+        assert db.get(PromptTemplate, active_id).is_demo == active_demo

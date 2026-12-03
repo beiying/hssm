@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
@@ -19,6 +19,7 @@ import {
   UserFilled,
 } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
+import { getAiConfig } from '@/api/admin'
 
 interface NavItem {
   label: string
@@ -39,19 +40,41 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 
+// 依据模式（Knowledge-evidence-mode 卡 A）：knowledge_only 下隐藏「规则管理」入口
+// （规则表已关闸、不参与分析；直接访问 /admin/rules 仍可见页面横幅）。
+// 读取失败按 rule_corpus 显示——不因配置页故障而隐藏功能。
+const knowledgeMode = ref(false)
+
+async function loadEvidenceMode(): Promise<void> {
+  try {
+    const config = await getAiConfig()
+    knowledgeMode.value = config.evidence_mode === 'knowledge_only'
+  } catch {
+    knowledgeMode.value = false
+  }
+}
+
+watch(
+  () => auth.user?.role,
+  (role) => {
+    if (role === 'admin') void loadEvidenceMode()
+  },
+  { immediate: true },
+)
+
 // Admin-console「系统管理」分组：仅 admin 角色渲染（最小管理台，D14 登记）
-const adminGroup: NavGroup = {
+const adminGroup = computed<NavGroup>(() => ({
   title: '系统管理',
   items: [
     { label: '管理总览', icon: Setting, to: '/admin' },
     { label: '规则管理', icon: List, to: '/admin/rules' },
     { label: '知识库管理', icon: Reading, to: '/admin/knowledge' },
     { label: 'Prompt 管理', icon: ChatDotRound, to: '/admin/prompts' },
-  ],
-}
+  ].filter((item) => !knowledgeMode.value || item.to !== '/admin/rules'),
+}))
 
 const visibleGroups = computed<NavGroup[]>(() =>
-  auth.user?.role === 'admin' ? [...navGroups, adminGroup] : navGroups,
+  auth.user?.role === 'admin' ? [...navGroups, adminGroup.value] : navGroups,
 )
 
 const roleLabel = computed(() => {
