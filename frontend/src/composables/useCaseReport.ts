@@ -42,8 +42,11 @@ export function useCaseReport(pageContextPrefix: string) {
   const latest = computed(() => result.value?.latest ?? null)
   const gate = computed(() => result.value?.gate ?? [])
   const publishable = computed(() => result.value?.publishable ?? false)
+  // 报告内容就绪判据：三引擎后门禁键为 full_analysis_succeeded（56ba33b 起后端不再返回
+  // state_calculated；旧键使预览 / 发布页恒走空态）。报告章节消费的 State / 风险 / 干预
+  // 结果均随 full_analysis 落库，故以该项为准。
   const stateGatePassed = computed(
-    () => gate.value.find((g) => g.key === 'state_calculated')?.passed ?? false,
+    () => gate.value.find((g) => g.key === 'full_analysis_succeeded')?.passed ?? false,
   )
   const isDraft = computed(() => latest.value?.status === 'draft')
   const isPublished = computed(() => latest.value?.status === 'published')
