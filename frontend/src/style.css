@@ -33,6 +33,26 @@ body {
   border: 1px solid var(--hssm-border);
 }
 
+/* 模块标题栏分色（八大系统 / 疾病风险）：卡上加 .mod-head-card 并设 --mod-tint / --mod-ink；
+   首行 .card-top 负边距铺满卡顶（卡内边距 16px），栏内徽标改白底保持对比 */
+.mod-head-card {
+  overflow: hidden;
+  --mod-tint: var(--hssm-state-unassessed-tint);
+  --mod-ink: var(--hssm-text-primary);
+}
+
+.mod-head-card > .card-top {
+  margin: -16px -16px 2px;
+  padding: 11px 16px 10px;
+  background: var(--mod-tint);
+}
+
+/* StatusBadge 的底色是内联样式，须 !important 才能改成白底 */
+.mod-head-card > .card-top .badge-source,
+.mod-head-card > .card-top .status-badge {
+  background: #fff !important;
+}
+
 /* 主 / 次按钮（保持 Element Plus 组件，仅统一样式） */
 .el-button {
   --el-button-border-radius: var(--hssm-radius-btn);

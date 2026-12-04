@@ -33,6 +33,32 @@
   --hssm-state-unassessed: #98a4b3;
   --hssm-state-unassessed-tint: #f1f4f8;
 
+  /* 类别色（结构化干预五类 + 复查）：标题栏背景 tint 与标题墨色成对；
+     与状态色（稳态 / 亚健康 / 风险）分离，避免与徽标语义冲突 */
+  --hssm-cat-clinical-tint: #e3f5f3;
+  --hssm-cat-clinical-ink: #0b7a70;
+  --hssm-cat-lifestyle-tint: #e8f5ea;
+  --hssm-cat-lifestyle-ink: #2a7d46;
+  --hssm-cat-nutrition-tint: #fdf1dc;
+  --hssm-cat-nutrition-ink: #9a6414;
+  --hssm-cat-physical-tint: #e6effa;
+  --hssm-cat-physical-ink: #275f9e;
+  --hssm-cat-antiaging-tint: #efe9f9;
+  --hssm-cat-antiaging-ink: #5f4590;
+  --hssm-cat-review-tint: #edf1f6;
+  --hssm-cat-review-ink: #475569;
+
+  /* 通用模块色板（八大系统 8 类 / 疾病风险白名单类）：tint + ink 成对，
+     与状态色、干预类别色同族低饱和 */
+  --hssm-accent-1-tint: #e3f5f3;  --hssm-accent-1-ink: #0b7a70;  /* 青 */
+  --hssm-accent-2-tint: #fdecef;  --hssm-accent-2-ink: #a33b4f;  /* 玫红 */
+  --hssm-accent-3-tint: #e8f5ea;  --hssm-accent-3-ink: #2a7d46;  /* 绿 */
+  --hssm-accent-4-tint: #fdf1dc;  --hssm-accent-4-ink: #9a6414;  /* 琥珀 */
+  --hssm-accent-5-tint: #e6effa;  --hssm-accent-5-ink: #275f9e;  /* 蓝 */
+  --hssm-accent-6-tint: #efe9f9;  --hssm-accent-6-ink: #5f4590;  /* 紫 */
+  --hssm-accent-7-tint: #e3f3fb;  --hssm-accent-7-ink: #1d6f9e;  /* 天蓝 */
+  --hssm-accent-8-tint: #edf1f6;  --hssm-accent-8-ink: #475569;  /* 灰蓝 */
+
   /* 字体 */
   --hssm-font-body: 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB',
     'Microsoft YaHei', sans-serif;

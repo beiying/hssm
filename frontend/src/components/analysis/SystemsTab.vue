@@ -5,6 +5,7 @@ import { getCaseAiAnalysis } from '@/api/aiAnalysis'
 import { getCaseState } from '@/api/state'
 import EmptyState from '@/components/EmptyState.vue'
 import StatusBadge, { type StateKey } from '@/components/StatusBadge.vue'
+import { SYSTEM_ACCENT_STYLE } from '@/components/analysis/moduleColors'
 import {
   AI_DIMENSION_LABELS,
   CITATION_KIND_LABELS,
@@ -289,8 +290,9 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
         <div
           v-for="s in orderedSystems"
           :key="s.system"
-          class="hssm-card system-card"
+          class="hssm-card system-card mod-head-card"
           :class="{ 'has-detail': s.algorithm_state !== null }"
+          :style="SYSTEM_ACCENT_STYLE[s.system]"
           role="button"
           tabindex="0"
           @click="s.algorithm_state !== null && (drawerSystem = s)"
@@ -670,7 +672,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 .sys-name {
   font-size: 14px;
   font-weight: 700;
-  color: var(--hssm-text-primary);
+  color: var(--mod-ink, var(--hssm-text-primary));
 }
 
 .sys-summary {

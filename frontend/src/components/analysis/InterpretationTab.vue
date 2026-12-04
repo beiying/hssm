@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { getCaseAiAnalysis } from '@/api/aiAnalysis'
+import { SYSTEM_ACCENT_STYLE } from '@/components/analysis/moduleColors'
 import EmptyState from '@/components/EmptyState.vue'
 import {
   AI_DIMENSION_LABELS,
@@ -96,9 +97,10 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
       <div
         v-for="group in explanationsBySystem"
         :key="group.system"
-        class="hssm-card system-group"
+        class="hssm-card system-group mod-head-card"
+        :style="SYSTEM_ACCENT_STYLE[group.system]"
       >
-        <div class="group-head">
+        <div class="card-top group-head">
           <span class="group-title">{{ group.items[0]?.system_name || group.system }}</span>
           <span class="group-count">{{ group.items.length }} 条解释</span>
         </div>
@@ -207,7 +209,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 .group-title {
   font-size: 14px;
   font-weight: 700;
-  color: var(--hssm-text-primary);
+  color: var(--mod-ink, var(--hssm-text-primary)); /* 随系统配色（与八大系统页同色） */
 }
 
 .group-count {
@@ -305,9 +307,35 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
   background: #fff;
 }
 
+/* 客户话术草稿：与其他卡同形的实线卡（卡片圆角 + 标题行浅底色 + 正文内边距），
+   「只读 / 草稿」语义由标题文案与灰蓝标题栏承担（用户 2026-12-04 指定） */
 .draft-collapse {
-  border-radius: 10px;
-  border: 1px dashed var(--hssm-border);
+  border: 1px solid var(--hssm-border);
+  border-radius: var(--hssm-radius-card);
+  background: var(--hssm-surface);
+  overflow: hidden;
+}
+
+.draft-collapse :deep(.el-collapse-item__header) {
+  height: auto;
+  min-height: 44px;
+  padding: 10px 16px;
+  background: var(--hssm-state-unassessed-tint);
+  border-bottom: none;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.draft-collapse :deep(.el-collapse-item__header.is-active) {
+  border-bottom: 1px solid var(--hssm-border);
+}
+
+.draft-collapse :deep(.el-collapse-item__wrap) {
+  border-bottom: none;
+}
+
+.draft-collapse :deep(.el-collapse-item__content) {
+  padding: 12px 16px 14px;
 }
 
 .draft-title {
@@ -319,7 +347,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 .draft-text {
   margin: 0;
   font-size: 13px;
-  line-height: 1.7;
+  line-height: 1.8;
   white-space: pre-line;
   color: var(--hssm-text-primary);
 }

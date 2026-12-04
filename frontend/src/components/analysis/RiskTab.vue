@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { getCaseRisk } from '@/api/risk'
 import EmptyState from '@/components/EmptyState.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
+import { riskAccentStyle } from '@/components/analysis/moduleColors'
 import {
   CITATION_KIND_LABELS,
   RISK_LEVEL_BADGE_STATES,
@@ -154,9 +155,10 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 
       <div class="risk-grid">
         <div
-          v-for="r in riskResult?.results ?? []"
+          v-for="(r, i) in riskResult?.results ?? []"
           :key="r.definition_code"
-          class="hssm-card risk-card"
+          class="hssm-card risk-card mod-head-card"
+          :style="riskAccentStyle(r.definition_code, i)"
         >
           <div class="card-top">
             <span class="risk-name">{{ r.definition_name }}</span>
@@ -449,7 +451,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 .risk-name {
   font-size: 15px;
   font-weight: 700;
-  color: var(--hssm-text-primary);
+  color: var(--mod-ink, var(--hssm-text-primary));
 }
 
 .badge-wrap {
