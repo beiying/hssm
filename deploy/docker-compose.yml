@@ -70,6 +70,11 @@ services:
 
   redis:
     image: redis:7-alpine
+    # AOF 持久化（2026-12-04 发版项）：队列消息落盘，redis 重启不再丢失排队中的任务
+    # （此前无持久化：服务重启遗留 pending 僵尸任务，只能页面取消）
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - hssm_redis:/data
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -80,3 +85,4 @@ services:
 volumes:
   hssm_storage:
   hssm_pgdata:
+  hssm_redis:
