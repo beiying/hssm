@@ -1,7 +1,7 @@
 # 任务卡：Knowledge-evidence-mode（知识库依据模式 · 卡 A）
 
 - 任务卡 ID／名称：Knowledge-evidence-mode（卡 A）
-- 起草日期／状态：2026-11-30 起草；2026-12-01 审核修订——**Prompt 纳入「管理员上传即正式」政策（拍板落地形态 A：迁移种 v2 正式版）**，涉及默认取值第 6 项、批 3 / 6 / 8、修改范围、端点 / 门禁 / 验收条目；**2026-12-02 用户审核通过——九项设计留白全部拍板**（第 2 项 B / 第 6 项 A / 第 1 项不截断 / 其余六项按默认），**工程未开工，待批 1**
+- 起草日期／状态：2026-11-30 起草；2026-12-01 审核修订——**Prompt 纳入「管理员上传即正式」政策（拍板落地形态 A：迁移种 v2 正式版）**，涉及默认取值第 6 项、批 3 / 6 / 8、修改范围、端点 / 门禁 / 验收条目；**2026-12-02 用户审核通过——九项设计留白全部拍板**（第 2 项 B / 第 6 项 A / 第 1 项不截断 / 其余六项按默认）；**2026-12-02～03 批 1–8 全部完成并经用户审核提交**（2b09be1 / 8d60c0d / 92370bc / 3397831 / 669bf6b·f8fb12e / f9d4f01 / c497c80，批 8 见本卡提交）——**本卡关闭**；全量 pytest 584 / 584、dev 真实 DeepSeek 知识模式端到端 succeeded；发版与 Prompt v3 调优另立卡
 - 设计依据：`docs/plans/2026-11-29-knowledge-evidence-mode-design.md` 第一～五、七～十、十二、十三节（第六节归卡 B，已落地）；前置设计 `2026-11-22-ai-triple-engine-design.md`、`2026-11-14-admin-console-design.md`；关联登记 D13（依据通路切换 + 「管理员上传即正式」）、D05（来源白名单职责调整）、D11（外发范围）、D09（报告模板演示版）；AGENTS.md 第三条注记
 - 业务场景与目标：AI 分析的依据由「三张规则表全量装载」切换为「知识库」——规则型文档（`doc_kind` 三子类：系统状态 / 疾病风险 / 干预规则）每次任务**全量装载并按契约段投喂**，文献按系统**真实向量检索**（卡 B 已交付）；全部片段进同一编号空间、带依据类型（`kind`）。配置开关 `AI_EVIDENCE_MODE=rule_corpus|knowledge_only`，**默认前者、现状零变化、可逆**。同卡落地两项已拍板事项：①契约 `citation_ids` 三处新增 + 知识模式校验墙三条（引用接地 / 有结论必有引用 / 无依据不下结论）；②**管理员上传即正式**（知识文档导入 `is_demo=false`、文档转正端点 410；**Prompt 模板同政策——2026-12-01 拍板：新建版本一律正式、v2 种子正式、Prompt 转正端点 410、表空回退代码默认保留**）与报告层 `is_demo` 真实传播。医生端三 Tab、报告、admin 展示依据类型。发版另卡。
 - 对应 PRD V1.2 章节：§0「业务已确认」条款（一次 AI 任务全流程 / 规则转知识库）与知识库、RAG 检索相关章节；无基线冲突——依据形态与「上传即正式」授权口径已列入 `docs/workflow/prd-revision-checklist.md` 第 9 条，待业务方新版 PRD 书面确认
@@ -80,19 +80,28 @@
 8. 回归：默认 `rule_corpus` 下全量 pytest 基线 498 + 新增全绿；`vue-tsc -b` + `npm run build`；Playwright 三 Tab 引用显示（含依据类型标签）+ admin 三页 + 报告预览；dev 真实 DeepSeek 端到端（引用闭集 / 每结论 ≥1 引用 / 无依据拒答 / 禁词零 / token 预算内）。
 
 ## 完成定义
-[ ] 读过现有源码且避免重复代码（复用 `citation_snapshot` / `build_ref_snapshots` / 四张结果表 / 410 先例 / 既有引用折叠卡）
-[ ] API/数据模型/前端实际可用（三结果 `citations` + admin 导入两级选择 + 三 Tab 与报告依据类型标签）
-[ ] 迁移 0014 测试库通过（升级 + 回滚；revision id ≤32 字符；Prompt v2 / v1 状态往返）
-[ ] 相关 pytest 实际运行并有结果（TDD 先 RED 后 GREEN + 全量基线 498 + 新增）
-[ ] 前端 `vue-tsc -b` + `npm run build` + Playwright（三 Tab / admin 三页 / 报告）实际运行
-[ ] dev 库：`alembic upgrade head` → `knowledge_only` 真实 DeepSeek 端到端 → 三子类规则型文档投喂范围验证 → 阈值重标并记录
-[ ] 安全和医学边界复核（校验墙四层不降 / 工具全只读 / 知识文档与 Prompt「上传即正式」按 D13·D05 登记 / 密钥不入日志 / D11 注记）
-[ ] 文档：`current-status.md`、本卡验证结果、医生手册、`deploy/env.prod.example`、blockers 实施注记
-[ ] 本轮停止，发版（迁移 0012～0014 + env + redis AOF）不自动开工
+[x] 读过现有源码且避免重复代码（复用 `citation_snapshot` / `build_ref_snapshots` / 四张结果表 / 410 先例 / 既有引用折叠卡）——批 1–7 各批「实现」段可查
+[x] API/数据模型/前端实际可用（三结果 `citations` + admin 导入两级选择 + 三 Tab 与报告依据类型标签）——批 1 / 4 / 5 / 6 / 7
+[x] 迁移 0014 测试库通过（升级 + 回滚；revision id 23 字符；Prompt v2 / v1 状态往返）——批 1 / 3 `test_migration_0014`；dev 库 12-03 升级 10 项核对
+[x] 相关 pytest 实际运行并有结果（TDD 先 RED 后 GREEN + 全量基线 + 新增）——各批 GREEN；全量见批 8
+[x] 前端 `vue-tsc -b` + `npm run build` + Playwright（三 Tab / admin 三页 / 报告）实际运行——批 5 19/19、批 6 28/28、批 7 19/19、批 8 真实模式 16/16
+[x] dev 库：`alembic upgrade head` → `knowledge_only` 真实 DeepSeek 端到端 → 三子类规则型文档投喂范围验证 → 阈值重标并记录——批 8（task #11 succeeded；规则型未被引用为登记发现）
+[x] 安全和医学边界复核（校验墙四层不降 / 工具全只读 / 知识文档与 Prompt「上传即正式」按 D13·D05 登记 / 密钥不入日志 / D11 注记）——批 8 D13 注记
+[x] 文档：`current-status.md`、本卡验证结果、医生手册、`deploy/env.prod.example`、blockers 实施注记——批 8
+[x] 本轮停止，发版（迁移 0012～0014 + env + redis AOF）不自动开工
 
 ## 验证结果
 
-### 批 7 · 医生端三 Tab + 专业解读（2026-12-03 完成；Playwright 先 RED 后 GREEN 19/19；纯前端零后端改动；待用户审核）
+### 批 8 · 登记 + 文档 + dev 验证（2026-12-03 完成；dev 真实 DeepSeek 知识模式端到端 succeeded；全量 pytest 见下；待用户审核）
+
+- **登记与文档（6 文件改 + 手册 PDF 重渲）**：`blockers-and-dependencies.md`——D13 实施注记（批 1–8 落地清单 + 红线复核：校验墙四层不降并新增三条、工具只读、引用接地、医生报告级审核、已发布不可覆盖均未动；「可回放不可复算」与单一前置不变；「演示环境 PRD 前即出现非演示标注」为 11-29 已登记的实施结果）、D05 实施注记（导入即正式 + `doc_kind` + 转正 410；证据等级口径与冲突规则仍待医学团队）、D11 实施注记（知识模式 LLM 外发实际形态：规则型文档块截 400 + 文献片段 top-k + 干预文献 top_k 6 + 检索 query 不截断；默认 rule_corpus 与 11-22 登记一致零变化）；`AGENTS.md` 三第一条注记追加 12-03 实施结果（开关默认可逆、墙不降、报告级 is_demo 口径、原文对正式链路继续有效）；医生手册——第一节演示态声明改「上传即正式 + 标注随所引依据」、Q8 与第七节同口径、第八节四行（总览依据模式 / 规则页知识模式隐藏 / 知识页两级选择与上传即正式 / Prompt 新建即正式）与「转正（仅规则）」段；`deploy/env.prod.example` 加 `AI_EVIDENCE_MODE` / `AI_KNOWLEDGE_TOP_K` 注释与「演示环境禁用 `local_demo`」；`render_pdf.py` 重渲手册 PDF（1153 KB）。手册中三引擎前的「AI 仅基于规则结论解释」措辞（Q7 / 第 6 步 / 第 8 步）未动——属卡范围外既有文案，登记。
+- **dev 真实验证（用户授权我改 `.env` 两行，已改回）**：`.env` 追加 `AI_EVIDENCE_MODE=knowledge_only` / `AI_KNOWLEDGE_TOP_K=8` → 重启四件套 → ai-config `knowledge_only` / 8 / 规则型 0 → admin API 上传三子类合成规则型文档各一篇（id 14 / 15 / 16，各 1 块，百炼 `text-embedding-v4` 真实嵌入，`is_demo=false`，计数 1/1/1）→ **案例 13 真实 DeepSeek 全量分析：task #11 `succeeded`，52 秒三段**，`evidence_mode=knowledge_only` / `rule_set_version=none` / `prompt_versions` 三 system key v2 / token 46.9k（预算 400k）/ score 71。落库核对（只读）：四表引用 kind ⊆ 各段允许集且 `hit_rule_codes` 恒空；State 有结论必有引用、无结论无引用；Risk assessed 必引；干预 recommended 必引；Knowledge 15 条 supported 全有引用 + 9 条 insufficient 无引用；`is_demo=True`（引用均为演示文献）如实；版本层 generated；GET 三结果接口带 `citations`。轨迹无 `load_rules`、含 `search_knowledge`。报告草稿 v2（知识模式内容）：状态 / 干预段带引用，依据章四来源 ai 49 / 风险 10 / 干预 8 / 状态 7，`review.is_demo=True`（模板）；离线渲染 PDF 448 KB（Chrome 渲同一 HTML 目检版式正常）。`calibrate-knowledge --top-k 10`：相关 top1 ≥ 0.707、无关 ≤ 0.349，**现阈值 0.5 居分隔带内，不改**。Playwright `/tmp/hssm-pw/verify-dev-knowledge.mjs` **16/16**（零 mock：admin 总览依据模式 / top-k 8 / 规则型 3 篇 / 无 local_hash 告警 / 侧栏隐藏规则管理 / 知识列表三篇规则型徽标 + 正式 / 规则页横幅；医生端状态卡「引用 4 条依据：文献」/ 演示态标注如实 / 抽屉 ① 4 条文献标签 / 风险脚 / 干预抽屉类别级引用 2 条；报告预览状态段 7 行 / 干预段 8 行 / 依据章 74 条四前缀），截图晋升 `docs/design/exports/dev-knowledge-{admin-home,admin-list,systems-drawer,report-pdf-top}.png`。收尾：三篇验证文档 **软下线**（`retired`，计数归零）、`.env` 临时两行移除、四件套重启 → dev 回到 `rule_corpus` / 3。案例 13 保留知识模式任务 #11 结果与报告草稿 v2 供查看（已发布 v1 快照不受影响）。
+- **真实验证才看得到的两条发现（登记，不在本卡修）**：①**三段首投均被校验墙驳回、重试一次后通过**（task 仍 succeeded）——State 首投两次：系统名写成中文（枚举报错）→ 改对枚举但把依据塞进 `rule_refs`（`"ref:1 代谢系统：…"`）且 `citation_ids` 为空 → 编排层墙驳回；Decision 首投字段名 `risk_code`（契约 `code`）；Knowledge 首投只覆盖有结论系统、未覆盖全部 supported 组合。墙按设计工作（拒绝 → 带纠正重试一次 → 通过），但 3/3 首投失败率说明 v2 Prompt 对「`system` 用枚举码、知识模式 `rule_refs` 留空、依据编号只能走 `citation_ids`、字段名」不够显式——建议另卡出 Prompt v3（需迁移种子 + 新版本号，不混入本卡）；②**三篇规则型文档四段均未被引用**（`knowledge_version` 只有 `demo-knowledge-1`，74 条引用全为 `literature`）——模型首投其实想引规则块（写进 `rule_refs`），被纠正后改引文献编号；**我的合成文档首句自述「验证用合成文本，不含真实医学口径」，很可能被模型当作非权威材料**，真实规则文档不会如此自述，故此项不构成「规则型投喂失效」的结论，但 Prompt 对「优先引用本段对应子类的规则型材料」的倾向性引导需要加强（并入上述 v3）。另：同一文档多块同标题导致报告依据行重复同标题（展示层去重候选）。
+- **全量 pytest**：第一次 **583 过 / 1 败（15:10）**——`test_deepseek_provider::test_happy_path_whitelists_and_grounding` 的 `_CITATION_KEYS` 精确键集缺 `kind`：批 2 加 `kind` 时漏更新的第二处白名单（当时只改了 `test_ai_provider` / `test_ai_corpus`，定向清单未含该文件），**预期的白名单扩展、非代码回归** → 修正后该文件 11/11；**第二次全量（干净基线）：**584 / 584 全绿（15:34）**——基线 498 + 卡 A 新增 86**。两条既有 SAWarning（`state_service.py:339` / `risk_service.py:405` 对 AI 行 `execution_id=None` 做 `db.get`）登记不修。
+- **修改文件**：`AGENTS.md`、`deploy/env.prod.example`、`docs/workflow/blockers-and-dependencies.md`、`docs/manual/doctor-workbench-guide.{md,pdf}`、`tests/test_deepseek_provider.py`（白名单 +kind）；截图 4 张。
+- **卡 A 收官**：批 1–8 全部完成；发版（ECS 迁移 0012～0014 + env + redis AOF）另卡，不自动开工。
+
+### 批 7 · 医生端三 Tab + 专业解读（2026-12-03 完成；Playwright 先 RED 后 GREEN 19/19；纯前端零后端改动；已审核提交 c497c80）
 
 - **实现（前端 6 改）**：
   - `types/api.ts`：新 `CitationSnapshot`（含 `kind`），`AiCitation` / `RiskCitation` 改继承 + `StateCitation`；`SystemStateItem.citations` / `InterventionCategoryResult.citations`；`AiAnalysisTaskBrief.evidence_mode`。
