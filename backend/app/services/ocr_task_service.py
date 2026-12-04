@@ -101,6 +101,24 @@ def retry_task(db: Session, task: OcrTask) -> OcrTask:
     return task
 
 
+def set_selection(db: Session, task: OcrTask, selected: bool) -> OcrTask:
+    """勾选 / 取消勾选参与 AI 分析（用户 2026-12-04）：仅 calculable 任务可改——未确认
+    校验的报告尚无计算资格，确认后默认选中。取消勾选全链路不参与（AI 输入 / 指标 Tab /
+    报告 / 发布门禁），重新勾选即恢复；修改只影响下一次分析，既有结果与已发布快照不变。"""
+    if task.status != STATUS_CALCULABLE:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "conflict",
+                "message": "仅校验确认（可计算）的报告可设置是否参与分析",
+            },
+        )
+    task.selected_for_analysis = selected
+    db.commit()
+    db.refresh(task)
+    return task
+
+
 def cancel_task(db: Session, task: OcrTask) -> OcrTask:
     """取消：仅 pending 任务（与 AI 任务取消同语义）。
 

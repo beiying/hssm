@@ -10,6 +10,7 @@ import {
   startAiAnalysis,
 } from '@/api/aiAnalysis'
 import { getCaseState } from '@/api/state'
+import { listMyOcrTasks, updateOcrTaskSelection } from '@/api/ocr'
 import { listCases } from '@/api/cases'
 import { listCustomers } from '@/api/customers'
 import EmptyState from '@/components/EmptyState.vue'
@@ -27,6 +28,7 @@ import {
   type CaseAiAnalysis,
   type CaseStateResult,
   type Customer,
+  type OcrTaskListItem,
 } from '@/types/api'
 
 const route = useRoute()
@@ -48,6 +50,41 @@ const taskBusy = ref(false)
 
 /** 任务完成/换案例后递增，驱动各 Tab 重取数据 */
 const refreshToken = ref(0)
+
+// 参与分析的报告（当前案例下 calculable 的 OCR 任务；勾选态 = 是否参与，修改只影响下一次分析）
+const ocrTasks = ref<OcrTaskListItem[]>([])
+const caseReports = computed(() =>
+  ocrTasks.value.filter((t) => t.case.id === selectedCaseId.value && t.status === 'calculable'),
+)
+const selectedReports = computed(() => caseReports.value.filter((t) => t.selected_for_analysis))
+/** 列表最多可见条数（每条 28px × 5 = 140px + 边距）；超出才滚动 */
+const REPORT_VISIBLE_MAX = 5
+/** 已分析（或分析进行中）后勾选框置灰：如需调整走「管理勾选」后重新分析（用户 2026-12-04 指定） */
+const selectionLocked = computed(() => analyzed.value || inFlight.value)
+const switchingReportId = ref<number | null>(null)
+
+/** 报告行的时间：取得计算资格 → 确认 → 创建 */
+function reportTime(t: OcrTaskListItem): string {
+  const v = t.calculated_at ?? t.confirmed_at ?? t.created_at
+  return v ? v.slice(0, 16).replace('T', ' ') : '—'
+}
+
+async function toggleReportSelection(task: OcrTaskListItem, selected: boolean): Promise<void> {
+  if (selectionLocked.value || switchingReportId.value !== null) return
+  switchingReportId.value = task.id
+  try {
+    await updateOcrTaskSelection(task.id, selected)
+    const target = ocrTasks.value.find((t) => t.id === task.id)
+    if (target) target.selected_for_analysis = selected
+    // 可计算计数随勾选变化（全部取消时前置提示即时出现）
+    if (selectedCaseId.value !== null) stateResult.value = await getCaseState(selectedCaseId.value)
+    ElMessage.success(selected ? '已勾选：该报告将参与本次 AI 分析' : '已取消勾选：该报告不参与本次 AI 分析')
+  } catch {
+    // 409（非可计算）由拦截器统一提示
+  } finally {
+    switchingReportId.value = null
+  }
+}
 
 interface CaseOption {
   id: number
@@ -164,12 +201,14 @@ async function loadCaseData(): Promise<void> {
   if (selectedCaseId.value === null) return
   loading.value = true
   try {
-    const [state, ai] = await Promise.all([
+    const [state, ai, ocr] = await Promise.all([
       getCaseState(selectedCaseId.value),
       getCaseAiAnalysis(selectedCaseId.value),
+      listMyOcrTasks(),
     ])
     stateResult.value = state
     analysis.value = ai
+    ocrTasks.value = ocr.items
     refreshToken.value += 1
     setContext(`AI 辅助分析 / AI 分析 / ${customerName.value}`)
   } catch {
@@ -266,7 +305,11 @@ function goCustomers(): void {
 }
 
 function goOcrReview(): void {
-  void router.push('/ocr-review')
+  // 带案例：OCR 校验列表按该案例预筛选并显示「全部」，勾选控件直接可见
+  void router.push({
+    path: '/ocr-review',
+    ...(selectedCaseId.value !== null ? { query: { caseId: String(selectedCaseId.value) } } : {}),
+  })
 }
 
 // ---------------------------------------------------------------- 轮询（任务进行中 3s 刷新 brief）
@@ -308,7 +351,7 @@ onUnmounted(stopPolling)
 <template>
   <div class="ai-page">
     <PageHeader
-      title="AI 分析结果"
+      title="AI 分析"
       subtitle="三引擎 AI 分析（State → Decision → Knowledge）· 一次分析产出五类内容 · 结论须经医生审核"
     >
       <template #actions>
@@ -425,10 +468,39 @@ onUnmounted(stopPolling)
         class="info-banner"
       >
         <template #title>
-          该AI分析尚无已确认指标（AI 分析前置）：请先完成 OCR 校验
+          该AI分析尚无已确认指标（AI 分析前置）：请先完成 OCR 校验，或在 OCR 校验列表勾选参与分析的报告
           <el-button size="small" type="primary" plain @click="goOcrReview">前往 OCR 校验</el-button>
         </template>
       </el-alert>
+
+      <!-- 参与分析的报告（Tab 上方；列表最多 5 条可见、超出滚动；分析前可勾选，分析后置灰） -->
+      <div class="hssm-card reports-strip">
+        <div class="strip-head">
+          <span class="strip-label">
+            参与分析的报告（{{ caseReports.length }} 份可参与，已勾选 {{ selectedReports.length }}）
+          </span>
+          <a class="a-link" @click="goOcrReview">管理勾选 →</a>
+          <span class="strip-note">
+            {{ selectionLocked ? '已分析：如需调整参与的报告，请到 OCR 校验列表勾选后重新分析' : '分析前可勾选；修改只影响本次分析' }}
+          </span>
+        </div>
+        <!-- 行高固定 28px：≤5 条不设 overflow（任何系统设置下都不出滚动条），>5 条才允许滚动 -->
+        <ul v-if="caseReports.length" class="report-list" :class="{ scrollable: caseReports.length > REPORT_VISIBLE_MAX }">
+          <li v-for="t in caseReports" :key="t.id" class="report-item">
+            <el-checkbox
+              :model-value="t.selected_for_analysis"
+              :disabled="selectionLocked || switchingReportId !== null"
+              :title="selectionLocked ? '已分析，勾选已锁定；调整请到 OCR 校验列表勾选后重新分析' : '勾选后参与本次 AI 分析；取消后指标与报告同步排除'"
+              @change="(v: boolean | string | number) => toggleReportSelection(t, Boolean(v))"
+            />
+            <span class="report-name" :title="t.file.original_filename">{{ t.file.original_filename }}</span>
+            <span class="report-meta" :title="'取得计算资格时间'">
+              校验确认 {{ reportTime(t) }}
+            </span>
+          </li>
+        </ul>
+        <p v-else class="strip-empty">暂无可参与分析的报告——请先上传报告并完成校验确认（已校验报告默认全部参与）</p>
+      </div>
 
       <!-- 五 Tab -->
       <el-tabs v-model="activeTab" class="analysis-tabs">
@@ -539,6 +611,75 @@ onUnmounted(stopPolling)
   font-size: 12px;
   line-height: 1.7;
   color: var(--hssm-text-secondary);
+}
+
+.reports-strip {
+  padding: 10px 16px 12px;
+  font-size: 12px;
+  color: var(--hssm-text-secondary);
+}
+
+.strip-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.strip-label {
+  font-weight: 500;
+  color: var(--hssm-text-primary);
+}
+
+.strip-note {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--hssm-text-muted);
+}
+
+/* 列表最多 5 条可见（每条 28px）；超过 5 条时容器限高并滚动——≤5 条不设 overflow，
+   避免 macOS「始终显示滚动条」下出现无意义的滚动条 */
+.report-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 4px 0 0;
+}
+
+.report-list.scrollable {
+  max-height: 148px;
+  overflow-y: auto;
+}
+
+.report-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  border-top: 1px solid var(--hssm-border);
+}
+
+.report-item:first-child {
+  border-top: none;
+}
+
+.report-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--hssm-text-primary);
+}
+
+.report-meta {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--hssm-text-muted);
+}
+
+.strip-empty {
+  margin: 0;
+  color: var(--hssm-text-muted);
 }
 
 .analysis-tabs :deep(.el-tabs__header) {

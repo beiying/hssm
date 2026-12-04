@@ -157,6 +157,8 @@ export interface OcrTaskListItem {
   status: OcrStatus
   engine: string
   is_demo: boolean
+  /** 是否参与 AI 分析（迁移 0015；仅 calculable 有意义，已校验默认选中） */
+  selected_for_analysis: boolean
   error: string | null
   finished_at: string | null
   confirmed_at: string | null

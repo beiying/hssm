@@ -84,6 +84,15 @@ export async function retryOcrTask(taskId: number): Promise<OcrTaskDetail> {
   return data
 }
 
+/** 勾选 / 取消勾选参与 AI 分析（仅 calculable 可改，否则 409；修改只影响下一次分析） */
+export async function updateOcrTaskSelection(
+  taskId: number,
+  selected: boolean,
+): Promise<OcrTaskDetail> {
+  const { data } = await http.patch<OcrTaskDetail>(`/ocr/tasks/${taskId}/selection`, { selected })
+  return data
+}
+
 /** 取消排队中的任务（仅 pending；僵尸遗留出口，与 AI 任务取消同语义） */
 export async function cancelOcrTask(taskId: number): Promise<OcrTaskDetail> {
   const { data } = await http.post<OcrTaskDetail>(`/ocr/tasks/${taskId}/cancel`)

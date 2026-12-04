@@ -121,7 +121,10 @@ def _fetch_rows(
         .order_by(OcrTask.id, OcrIndicator.id)
     )
     if calculable_only:
-        stmt = stmt.where(OcrTask.status == STATUS_CALCULABLE)
+        # 勾选参与 AI 分析（用户 2026-12-04）：取消勾选的报告不进指标 Tab / 报告
+        stmt = stmt.where(
+            OcrTask.status == STATUS_CALCULABLE, OcrTask.selected_for_analysis.is_(True)
+        )
     if row_id is not None:
         stmt = stmt.where(OcrIndicator.id == row_id)
     return db.execute(stmt).all()

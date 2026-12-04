@@ -82,7 +82,7 @@ def start_full_analysis(
             detail={
                 "code": "conflict",
                 "message": "该AI分析下无可计算数据：请先上传报告并完成指标校验，"
-                "再启动 AI 分析",
+                "再启动 AI 分析（或在 OCR 校验列表勾选参与分析的报告）",
             },
         )
     in_flight = db.scalar(

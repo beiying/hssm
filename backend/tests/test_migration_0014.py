@@ -183,7 +183,8 @@ def test_upgrade_0014_adds_evidence_columns_and_backfills(mig_schema):
 
 
 def test_downgrade_0014_drops_columns_and_table(mig_schema):
-    command.upgrade(_cfg(), "head")
+    # 显式升到 0014 而非 head：head 随后续迁移（0015 勾选列）前进，版本断言须稳定
+    command.upgrade(_cfg(), "0014_knowledge_evidence")
     with _connect_schema() as c:
         # 先证明升到的就是 0014 且新列 / 新表已就位（否则降级断言是空操作的假绿）
         version = c.execute(sa.text("SELECT version_num FROM alembic_version")).scalar_one()

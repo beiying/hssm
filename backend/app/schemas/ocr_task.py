@@ -17,6 +17,8 @@ class OcrTaskOut(BaseModel):
     started_at: datetime | None
     finished_at: datetime | None
     confirmed_by: int | None
+    # 是否参与 AI 分析（迁移 0015，默认 true）
+    selected_for_analysis: bool
     confirmed_at: datetime | None
     calculated_at: datetime | None
     created_at: datetime
@@ -59,6 +61,7 @@ class OcrTaskListItem(BaseModel):
     status: str
     engine: str
     is_demo: bool
+    selected_for_analysis: bool
     error: str | None
     finished_at: datetime | None
     confirmed_at: datetime | None
@@ -72,3 +75,9 @@ class OcrTaskListItem(BaseModel):
 class OcrTaskListOut(BaseModel):
     items: list[OcrTaskListItem]
     total: int
+
+
+class OcrSelectionIn(BaseModel):
+    """勾选参与 AI 分析（仅 calculable 任务可改）。"""
+
+    selected: bool

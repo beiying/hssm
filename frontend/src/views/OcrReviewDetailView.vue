@@ -181,8 +181,9 @@ async function loadTask(): Promise<void> {
   }
 }
 
-/** G9 联动：任务取得计算资格后，跳转该案例的 AI 分析页指标 Tab */
-function goAbnormalIndicators(): void {
+/** OCR 校验确认（取得计算资格）后的下一步主入口：进入该案例的 AI 分析页，
+ *  默认选中「指标」Tab（用户 2026-12-04 指定：校验完成后先看指标） */
+function goAiAnalysis(): void {
   const caseId = file.value?.analysis_case_id
   void router.push({
     path: '/ai-analysis',
@@ -418,9 +419,9 @@ onMounted(async () => {
             v-if="task.status === 'calculable'"
             type="primary"
             size="large"
-            @click="goAbnormalIndicators"
+            @click="goAiAnalysis"
           >
-            前往异常指标标记
+            前往 AI 分析
             <el-icon class="btn-icon"><ArrowRight /></el-icon>
           </el-button>
         </template>
@@ -439,9 +440,9 @@ onMounted(async () => {
         <a
           v-if="task.status === 'calculable'"
           class="a-link"
-          @click="goAbnormalIndicators"
+          @click="goAiAnalysis"
         >
-          前往异常指标标记 →
+          前往 AI 分析 →
         </a>
         <span class="meta warn">
           {{

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onActivated, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { cancelOcrTask, deleteOcrTask, listMyOcrTasks } from '@/api/ocr'
+import { cancelOcrTask, deleteOcrTask, listMyOcrTasks, updateOcrTaskSelection } from '@/api/ocr'
 import EmptyState from '@/components/EmptyState.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusBadge, { type StateKey } from '@/components/StatusBadge.vue'
@@ -16,12 +16,13 @@ import {
 type FilterKey = 'waiting_review' | 'all'
 
 const router = useRouter()
+const route = useRoute()
 const { setContext } = usePageContext()
 
 const tasks = ref<OcrTaskListItem[]>([])
 const loading = ref(false)
 const loadError = ref(false)
-const filter = ref<FilterKey>('waiting_review')
+const filter = ref<FilterKey>('all')  // 默认全部（用户 2026-12-04 指定）
 /** 客户/案例筛选（前端级联：任务列表自带上下文，零后端查询） */
 const customerFilter = ref<number | null>(null)
 const caseFilter = ref<number | null>(null)
@@ -93,6 +94,54 @@ function openReview(taskId: number): void {
   void router.push(`/ocr-review/${taskId}`)
 }
 
+/** 页头右上角「AI 分析」入口（用户 2026-12-04 指定，放在案例下拉之后）：
+ *  选中具体AI分析 → 进该案例并默认选中「指标」Tab（与校验页「前往 AI 分析」一致）；
+ *  未选 → 进 AI 分析页（页面自带案例选择并记住最近案例） */
+function goAiAnalysis(): void {
+  void router.push({
+    path: '/ai-analysis',
+    ...(caseFilter.value !== null
+      ? { query: { caseId: String(caseFilter.value), tab: 'indicators' } }
+      : {}),
+  })
+}
+
+// ---------------- 参与分析勾选（仅 calculable 可改；修改只影响下一次分析）
+
+// 勾选控件仅在选中具体AI分析后显示（用户 2026-12-04 指定）
+const showSelection = computed(() => filter.value === 'all' && caseFilter.value !== null)
+const selectableShown = computed(() => shown.value.filter((t) => t.status === 'calculable'))
+const selectedCount = computed(
+  () => selectableShown.value.filter((t) => t.selected_for_analysis).length,
+)
+const allSelected = computed(
+  () => selectableShown.value.length > 0 && selectedCount.value === selectableShown.value.length,
+)
+const partiallySelected = computed(
+  () => selectedCount.value > 0 && selectedCount.value < selectableShown.value.length,
+)
+const switchingTaskId = ref<number | null>(null)
+
+async function toggleSelection(task: OcrTaskListItem, selected: boolean): Promise<void> {
+  if (task.status !== 'calculable' || switchingTaskId.value !== null) return
+  switchingTaskId.value = task.id
+  try {
+    await updateOcrTaskSelection(task.id, selected)
+    const target = tasks.value.find((t) => t.id === task.id)
+    if (target) target.selected_for_analysis = selected
+    ElMessage.success(selected ? '已勾选：该报告将参与下一次 AI 分析' : '已取消勾选：该报告不参与 AI 分析（指标 / 报告同步排除）')
+  } catch {
+    // 409（非可计算）由拦截器统一提示
+  } finally {
+    switchingTaskId.value = null
+  }
+}
+
+async function toggleAll(selected: boolean): Promise<void> {
+  const targets = selectableShown.value.filter((t) => t.selected_for_analysis !== selected)
+  for (const t of targets) await toggleSelection(t, selected)
+}
+
 const deletingTaskId = ref<number | null>(null)
 
 /** 取消排队中的任务（僵尸 pending 出口，与 AI 任务取消同语义；历史留痕可再删除） */
@@ -137,9 +186,21 @@ async function handleDeleteTask(task: OcrTaskListItem): Promise<void> {
 // 数据每次激活时刷新（状态流转/删除即时可见）
 defineOptions({ name: 'OcrReviewListView' })
 
-onActivated(() => {
+/** 带 ?caseId= 进入（如 AI 分析页「管理勾选」）：按该案例预筛选并显示「全部」，勾选控件直接可见 */
+async function applyQueryCase(): Promise<void> {
+  const queryCase = Number(route.query.caseId)
+  if (!Number.isFinite(queryCase) || caseFilter.value !== null) return
+  const task = tasks.value.find((t) => t.case.id === queryCase)
+  if (!task) return
+  customerFilter.value = task.customer.id
+  caseFilter.value = task.case.id
+  filter.value = 'all'
+}
+
+onActivated(async () => {
   setContext('客户数据上传 / OCR 校验')
-  void load()
+  await load()
+  await applyQueryCase()
 })
 </script>
 
@@ -169,22 +230,56 @@ onActivated(() => {
         >
           <el-option v-for="c in cases" :key="c.id" :label="c.name" :value="c.id" />
         </el-select>
-        <el-radio-group v-model="filter">
-          <el-radio-button value="waiting_review">待校验</el-radio-button>
-          <el-radio-button value="all">全部</el-radio-button>
-        </el-radio-group>
+        <el-button type="primary" @click="goAiAnalysis">AI 分析</el-button>
       </template>
     </PageHeader>
+
+    <!-- 状态筛选另起一行居左；「全部」在前且为默认（用户 2026-12-04 指定） -->
+    <div class="filter-row">
+      <el-radio-group v-model="filter">
+        <el-radio-button value="all">全部</el-radio-button>
+        <el-radio-button value="waiting_review">待校验</el-radio-button>
+      </el-radio-group>
+      <span v-if="showSelection" class="select-hint">
+        勾选的报告才参与 AI 分析（已校验报告默认全部选中；修改只影响下一次分析，指标与报告同步排除）
+      </span>
+      <span v-else-if="filter === 'all'" class="select-hint">
+        选择具体AI分析后可勾选参与分析的报告
+      </span>
+    </div>
 
     <el-alert v-if="loadError" title="加载失败，请稍后重试" type="warning" :closable="false" show-icon />
 
     <div v-else class="hssm-card table-card" v-loading="loading">
       <div class="t-head">
+        <span v-if="showSelection" class="th w-check">
+          <el-checkbox
+            :model-value="allSelected"
+            :indeterminate="partiallySelected"
+            :disabled="selectableShown.length === 0 || switchingTaskId !== null"
+            title="全选 / 全不选参与 AI 分析的报告（仅已校验报告）"
+            @change="toggleAll(!allSelected)"
+          />
+        </span>
         <span class="th grow">客户 / AI分析</span><span class="th w-file">报告文件</span>
         <span class="th w-status">状态</span><span class="th w-time">时间</span>
         <span class="th w-op">操作</span>
       </div>
-      <div v-for="t in shown" :key="t.id" class="t-row">
+      <div v-for="t in shown" :key="t.id" class="t-row" :class="{ deselected: filter === 'all' && t.status === 'calculable' && !t.selected_for_analysis }">
+        <span v-if="showSelection" class="td w-check">
+          <el-checkbox
+            v-if="t.status === 'calculable'"
+            :model-value="t.selected_for_analysis"
+            :disabled="switchingTaskId !== null"
+            title="勾选后参与下一次 AI 分析；取消后指标与报告同步排除"
+            @change="(v: boolean | string | number) => toggleSelection(t, Boolean(v))"
+          />
+          <span
+            v-else
+            class="check-na"
+            :title="t.status === 'waiting_review' ? '校验确认后方可参与 AI 分析' : '仅已校验（可计算）的报告可参与分析'"
+          >—</span>
+        </span>
         <span class="td grow ctx">
           <span class="customer">{{ t.customer.name }}</span>
           <span class="case">{{ t.case.name }}</span>
@@ -229,6 +324,7 @@ onActivated(() => {
       />
       <p class="foot-note">
         校验门禁：全部待校验行处置完成方可确认；「可计算」仅表示数据资格，不构成任何医学结论。
+        参与分析：勾选的报告才进入 AI 分析（已校验默认全部选中），取消勾选的报告其指标同步从指标页与报告中排除。
       </p>
     </div>
   </div>
@@ -244,6 +340,33 @@ onActivated(() => {
 
 .table-card {
   padding: 16px;
+}
+
+.filter-row {
+  display: flex;
+}
+
+.select-hint {
+  margin-left: 14px;
+  font-size: 12px;
+  color: var(--hssm-text-muted);
+  align-self: center;
+}
+
+.w-check {
+  width: 28px;
+  display: inline-flex;
+  justify-content: center;
+}
+
+.check-na {
+  color: var(--hssm-text-muted);
+}
+
+.t-row.deselected .customer,
+.t-row.deselected .case,
+.t-row.deselected .w-file {
+  opacity: 0.55;
 }
 
 .sel-customer {

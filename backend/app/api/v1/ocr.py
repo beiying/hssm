@@ -20,6 +20,7 @@ from app.schemas.indicator import (
     OcrIndicatorUpdateIn,
 )
 from app.schemas.ocr_task import (
+    OcrSelectionIn,
     OcrTaskCaseBrief,
     OcrTaskConfirmOut,
     OcrTaskCustomerBrief,
@@ -74,6 +75,7 @@ def list_my_ocr_tasks(
             status=task.status,
             engine=task.engine,
             is_demo=task.is_demo,
+            selected_for_analysis=task.selected_for_analysis,
             error=task.error,
             finished_at=task.finished_at,
             confirmed_at=task.confirmed_at,
@@ -270,6 +272,29 @@ def cancel_ocr_task(
         user_id=current_user.id,
         entity_type="ocr_task",
         entity_id=task.id,
+        request=request,
+    )
+    return OcrTaskOut.model_validate(task)
+
+
+@router.patch("/tasks/{task_id}/selection", response_model=OcrTaskOut)
+def update_ocr_task_selection(
+    task_id: int,
+    payload: OcrSelectionIn,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> OcrTaskOut:
+    """勾选 / 取消勾选参与 AI 分析（仅 calculable；修改只影响下一次分析；审计留痕）。"""
+    task = _get_task_for_user(db, current_user, task_id)
+    task = ocr_task_service.set_selection(db, task, payload.selected)
+    audit.record(
+        db,
+        event_type=audit.EVENT_OCR_TASK_SELECTION_CHANGED,
+        user_id=current_user.id,
+        entity_type="ocr_task",
+        entity_id=task.id,
+        meta={"selected": payload.selected},
         request=request,
     )
     return OcrTaskOut.model_validate(task)

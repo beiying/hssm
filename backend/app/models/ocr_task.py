@@ -39,6 +39,9 @@ class OcrTask(Base):
     confirmed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     calculated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # 是否参与 AI 分析（用户 2026-12-04）：仅 calculable 任务有意义；取消勾选全链路不参与
+    # （AI 输入 / 指标 Tab / 报告 / 门禁），重新勾选即恢复；修改只影响下一次分析
+    selected_for_analysis: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

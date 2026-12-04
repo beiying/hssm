@@ -384,7 +384,7 @@ def check_gate(db: Session, case: AnalysisCase) -> list[dict]:
             "message": (
                 "指标校验已完成"
                 if indicators_ok
-                else "请先上传报告并完成指标校验确认"
+                else "请先上传报告并完成指标校验确认，或在 OCR 校验列表勾选参与分析的报告"
             ),
             "target": "/ocr-review",
         },
@@ -423,7 +423,7 @@ def generate_report(db: Session, user: User, case: AnalysisCase) -> ReportVersio
             status_code=status.HTTP_409_CONFLICT,
             detail={
                 "code": "conflict",
-                "message": "请先上传报告并完成指标校验确认，再生成报告",
+                "message": "请先上传报告并完成指标校验确认（或在 OCR 校验列表勾选参与分析的报告），再生成报告",
             },
         )
     if not gate["full_analysis_succeeded"]:

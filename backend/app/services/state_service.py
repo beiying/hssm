@@ -44,6 +44,8 @@ def _calculable_tasks(db: Session, case_id: int) -> list[OcrTask]:
             .where(
                 ReportFile.analysis_case_id == case_id,
                 OcrTask.status == STATUS_CALCULABLE,
+                # 勾选参与 AI 分析（用户 2026-12-04）：取消勾选的报告全链路不参与
+                OcrTask.selected_for_analysis.is_(True),
             )
         ).all()
     )
@@ -164,7 +166,7 @@ def calculate_case_state(
             status_code=status.HTTP_409_CONFLICT,
             detail={
                 "code": "conflict",
-                "message": "该AI分析下无可计算数据：请先上传报告并完成 OCR 校验（确认后存在有效映射的任务才可计算）",
+                "message": "该AI分析下无可计算数据：请先上传报告并完成 OCR 校验（确认后存在有效映射的任务才可计算），或在 OCR 校验列表勾选参与分析的报告",
             },
         )
 
