@@ -1,0 +1,45 @@
+# 任务卡：Prompt-v3-tuning（三引擎 Prompt v3 调优 · 卡 C）
+
+- 任务卡 ID／名称：Prompt-v3-tuning（卡 C）
+- 起草日期／状态：2026-12-04 起草；**2026-12-04 用户审核通过——设计留白四项全部按默认取值**，工程开工待批 1
+- 背景：卡 A 批 8 dev 真实验证（task #11，`knowledge_only` + 真实 DeepSeek，52 秒三段 `succeeded`）暴露两条只有真实链路才看得到的问题——①**三段首投全部被校验墙驳回、重试一次后通过**：State 首投两次（系统名写成中文「代谢系统」→ 枚举报错；改对枚举后把依据塞进 `rule_refs`（`"ref:1 代谢系统：…"`）且 `citation_ids` 为空 → 编排层墙驳回）、Decision 首投同类（`rule_refs: ["ref 2: …"]`）、Knowledge 首投只覆盖有结论系统（漏 18 个组合）；②**三篇规则型文档四段均未被引用**（74 条引用全为 `literature`）：模型首投其实想引规则块，被墙纠正后改引文献编号。根因在 Prompt / 工具说明 / 墙纠正文案三处措辞（见下盘点），不在墙与契约本身——墙按设计工作，结论接地且 ⊆ 可见集
+- 业务场景与目标：让真实链路**首投即过墙**并**优先引用规则型材料**。三段 system 模板升 v3（模式无关：回切 `rule_corpus` 无需换 Prompt）；`search_knowledge` 工具说明列枚举码；墙纠正文案在知识模式下指明 `rule_refs` 须为空、依据走 `citation_ids`。**不改**契约 / 墙规则 / 护栏值 / 枚举 / 校验逻辑
+- 对应登记：D13（Prompt 纳入「管理员上传即正式」：新建版本一律正式，迁移种 v3 `is_demo=false`）；D05 未决项（阈值表类规则型文档的医学口径仍待医学团队——Prompt 只引导「优先引用规则型材料」，**不替医学口径背书**）
+- 前置：卡 A 全部关闭（批 8 提交 4a45d1f）；dev 库已在 0014；dev `.env` 已回到 `rule_corpus`（批 8 验证后改回）
+- 已有代码（盘点 2026-12-04；路径省略 `backend/`）：
+  - **Prompt** `app/ai/prompts.py`（173 行）：`FULL_STATE_SYSTEM` L21–40——JSON 形 `"system": str` **未列枚举码**；条款 2「rule_refs 只能引用上下文实际提供的规则码」**未说无规则码时必须为空数组**；条款 4「优先引用 kind=rule_state」为软倾向。`FULL_DECISION_SYSTEM` L46–74（JSON 形 `risk_code` 与契约一致；条款 4 同为软倾向）；`FULL_KNOWLEDGE_SYSTEM` L80–93——「只为待解释组合生成解释，每组合一条」**未强调条数等于组合数、不得省略无结论系统**。`FULL_PROMPTS` L98（六 key 代码默认）；`FULL_SYSTEM_PROMPTS` L108（迁移 0014 种子源）；`FULL_PROMPTS_V1` L166（v1 冻结，供 0012）
+  - **Runner** `app/ai/pydantic_agent.py`：`search_knowledge(system: str)` L183——说明只写「读取指定系统的知识检索片段」，**未列枚举码**；未知系统名直接返回 `[]`（模型用中文名连查 8 次全空，浪费轮次）；Agent `retries=1` L125（框架内重试，与编排墙重试分层）
+  - **墙** `app/ai/contracts.py`：`_issues_for_rule_refs` L178——知识模式下 `rule_codes` 为空集，文案「引用了装载规则码闭集之外的规则」（rule 模式概念）使模型把规则块编号一并回避；`validate_state` L187「有结论必有引用（citation_ids）」L214；`validate_knowledge`「恰好覆盖 supported 组合」。编排 `_run_stage_with_wall` L537：`feedback = "；".join(last_issues)` 作为重试纠正文案
+  - **迁移**：`0014_knowledge_evidence` 种 v2 引 `FULL_SYSTEM_PROMPTS`（代码默认）；批 3 先例——改代码默认前先冻结旧文本（0012 改引 `FULL_PROMPTS_V1`），否则全新库会把新文本当旧版本种入
+  - **受影响测试**：`test_ai_evidence_contracts.py` L198–218（v2 文本约束 / v1 冻结逐 key 不同 / `FULL_SYSTEM_PROMPTS` 键集）；`test_migration_0014.py` L159–173（v2 种子内容 = 代码默认 `FULL_SYSTEM_PROMPTS`）、L200–205（降级 v1 复活）；`test_admin_console.py` L65–99（种子：active 为 v2 且 = 代码默认）、L361 `test_ai_task_records_prompt_versions`（system key 2）；`test_deepseek_provider.py`（mock LLM，不依赖文本）
+  - **dev 验证工具**：admin Prompt API（`POST /admin/prompts/{key}/versions` 新建草稿 / `/{version}/activate` 激活——新建即正式，无需迁移即可在 dev 验证文本）；批 8 只读核对脚本 `/tmp/hssm-dev/verify-e2e*.py`（临时）；`/tmp/hssm-pw/verify-dev-knowledge.mjs`
+- 允许修改的范围：`app/ai/prompts.py`（三 `*_system` 文本、冻结 `FULL_PROMPTS_V2`、`FULL_SYSTEM_PROMPTS` 指向 v3）；`app/ai/pydantic_agent.py`（仅 `search_knowledge` 说明与未知系统提示）；`app/ai/contracts.py`（仅 `_issues_for_rule_refs` 文案分支，规则不动）；`migrations/versions/0014_*.py`（导入来源改引 `FULL_PROMPTS_V2`）与新 `0015_prompt_v3.py`；`tests/`；dev 临时脚本不入库；文档：本卡、`current-status.md`、`blockers-and-dependencies.md` D13 注记
+- 明确不做／禁止改动：不改契约字段 / 枚举 / 墙规则 / 重试次数 / `ALLOWED_TOOLS` / 轮次与 token 护栏 / `temperature`；不做引用类型硬校验（卡 A 已否：子类间跨类引用医学上合法，墙只认编号闭集）；不改三个 `*_user` 模板（v1 继续用，不发新版本）；不在 Prompt 里宣称规则型文档「权威」或替医学口径背书（D05）；不动 `ScriptedDemoRunner`（测试基线与 Prompt 文本无关）；v3 文本未在 dev 达标前**不写迁移种子**
+- 设计留白的默认取值（审核可逐条否决）：
+  1. **交付形态 A：迁移种子**——`0015_prompt_v3`（revision id 14 字符）种三 `*_system` key **v3 active `is_demo=false` / v2 retired**（降级：删 v3、v2 复活 active）；`0014` 改引冻结的 `FULL_PROMPTS_V2`（导入来源变更、种子内容逐字不变，沿 0012→V1 先例，可否决）；代码默认 = v3。否决 B（仅 admin 手工建 v3、无迁移）：全新库会把 v2 种为 active，「DB 唯一事实源」口径退回。**升级假设如实**：dev / ECS 三 key 仅有种子行——dev 验证产生的 v3 行在批 2 升级前硬删（与种子同文本，审计留痕保留），ECS 升级时核对
+  2. **范围 = 文本 + 工具说明 + 墙纠正文案**（推荐）：三处同根因、改动均为措辞级；否决「只改 Prompt」——墙纠正文案是规则块被回避的直接机制，不改则首投被驳回后仍会丢规则块
+  3. **验收口径**：dev 真实 DeepSeek **连续两次运行**——(a) 三段**零重试**（`ai_agent_steps` 各段 turn 单调递增，无回退）；(b) 有结论的 State 条目各 ≥1 条 `rule_state` 引用、assessed 风险 ≥1 条 `rule_risk`、recommended 干预类别 ≥1 条 `rule_intervention`（Knowledge 可含 `rule_*`）；(c) 既有墙不变量全对（批 8 核对脚本口径）；(d) token < 400k。未达标如实记录，文本再迭代（dev 上 v3 未激活前可反复建草稿；激活后改文本 = 新版本号，不计入本卡种子版本）
+  4. **合成验证文档措辞**：标题仍标「验证用·合成」，**正文不再自述「不含真实医学口径」**（批 8 的自述很可能被模型当作非权威材料）；验证后软下线
+- 建议实施顺序（一批一验收，批间停下给摘要待审核）：
+  1. **文本与接线 + dev 验收**：`prompts.py`——v3 三段 system（State：列八枚举码且「不得用中文名」、无规则码时 `rule_refs` 须为空数组、有结论优先引 `rule_state`；Decision：同上 + 风险 / 干预类别级引用说明 + 优先引对应子类；Knowledge：条数等于待解释组合数、含未评估系统、可引规则型材料）；冻结 `FULL_PROMPTS_V2`（当前 v2 原文逐字），`FULL_SYSTEM_PROMPTS` 指向 v3；`pydantic_agent.search_knowledge` 说明列枚举码 + 未知系统返回提示串（合法值行为不变）；`contracts._issues_for_rule_refs` 知识模式分支文案（`rule_codes` 为空时：「本段未提供规则码，rule_refs 须为空数组；依据编号请填入 citation_ids（依据材料编号，含规则型材料与文献）」，rule 模式文案逐字不变）。TDD：v3 文本约束（枚举码 / 空数组条款 / 覆盖条款 / 倾向条款 / 模式无关）、V2 冻结逐 key 不同、工具说明、墙文案分支。dev：`.env` 切 `knowledge_only` / top_k 8 → admin API 为三 key 新建 v3 并激活 → 上传三子类合成文档（新措辞）→ 真实运行 ×2 → 按验收口径核对 → 记录 → 文档软下线；`.env` 改回。v3 在 dev 保持 active 至批 2
+  2. **迁移 + 文档**：硬删 dev 验证用 v3 行 → `0015_prompt_v3`（种子 = 定稿文本）+ `0014` 改引 `FULL_PROMPTS_V2` → 迁移测试（独立 schema：升级 v3 active 正式且内容 = 代码默认 / v2 retired；降级 v2 复活）→ 更新 `test_migration_0014`（v2 种子 = `FULL_PROMPTS_V2`、head 后 v2 retired）、`test_admin_console`（active 为 v3）、`test_ai_task_records_prompt_versions`（system key 3）、`test_ai_evidence_contracts`（v3 约束 + V2 冻结）→ dev `alembic upgrade head` 核对 → blockers D13 注记 + `current-status.md` + 本卡
+- 输入与输出（示例合成）：输入 = 三子类合成规则型文档（正文无自述）+ 案例 13 指标；输出 = `ai_agent_steps` 三段 turn 单调（零重试）、`state_citations` / `risk_citations` / `intervention_results.citations` 各含对应子类 `rule_*` 引用、`prompt_versions` 记 3
+- API／数据表／迁移影响：无新端点；`prompt_templates` 三 `*_system` key 增 v3 行（active `is_demo=false`）、v2 置 retired；迁移 `0015_prompt_v3`（down_revision=`0014_knowledge_evidence`）；`0014` 导入来源变更（种子内容不变）
+- 医学规则、引用和审核门禁：Prompt 为指令文本不含医学结论，禁词 / 契约墙 / 引用接地在代码层不随模板可改（D13 政策依据不变）；本卡只改引导措辞，墙规则、重试次数、工具只读、医生审核全部不动；规则型文档的医学口径仍待医学团队（D05），Prompt 倾向性引导不构成背书
+
+## 可复现验收用例
+
+1. 文本约束（离线 TDD）：v3 三段 system 含八枚举码、「rule_refs 须为空数组」条款、「条数等于待解释组合数」条款、对应子类倾向条款，且不含禁词；`FULL_PROMPTS_V2` 与 v3 逐 key 不同、与 0014 种子逐字相同；`search_knowledge` 说明含枚举码；`_issues_for_rule_refs` 在 `rule_codes` 为空时返回指明 `citation_ids` 通路的文案、非空时文案逐字不变
+2. dev 真实链路（DeepSeek）：连续两次运行三段零重试；State 有结论条目 / assessed 风险 / recommended 干预类别各 ≥1 条对应子类 `rule_*` 引用；墙不变量（引用 ⊆ 可见集、`hit_rule_codes` 恒空、supported 必引）全对；token < 400k；`prompt_versions` 三 system key = 3
+3. 迁移：0015 升级 / 降级于独立 schema 真实 alembic 通过；升级后 v3 active 正式且内容 = 代码默认、v2 retired；降级后 v2 复活 active（仍正式）、v3 行消失；0014 在全新库种 v2 = `FULL_PROMPTS_V2`
+4. 回归：默认 `rule_corpus` 下全量 pytest 基线 584 + 新增全绿；既有墙文案测试在 rule 模式逐字不变
+
+## 完成定义
+[ ] 读过现有源码且沿 0012→V1 冻结先例，避免双真相源
+[ ] v3 文本 / 工具说明 / 墙纠正文案实际可用（dev 真实链路两次达标）
+[ ] 迁移 0015 测试库通过（升级 + 回滚；revision id ≤32 字符；v3 / v2 状态往返）
+[ ] 相关 pytest 实际运行并有结果（TDD 先 RED 后 GREEN + 全量基线 584 + 新增）
+[ ] dev 库：admin 建 v3 验证 → 硬删验证行 → `alembic upgrade head` → v3 active 且任务 `prompt_versions` 记 3
+[ ] 安全和医学边界复核（墙规则 / 重试 / 工具只读不动；Prompt 不替医学口径背书）
+[ ] 文档：`current-status.md`、本卡验证结果、blockers D13 实施注记
+[ ] 本轮停止，发版（迁移 0012～0015 + env + redis AOF）不自动开工
