@@ -98,20 +98,31 @@ docker compose --env-file .env.prod ps    # api/worker/redis/db 四容器 runnin
 | 6 | 报告链路 | 生成草稿→审核发布→公开 H5 链接→下载 PDF | H5 无登录态可开；PDF 中文正常（fonts-noto-cjk + libpango 实证） |
 | 7 | 演示标注 | 检查页面 is_demo 标注 | 三重标注可见（上云不摘演示态） |
 | 8 | 安全最低集 | 无 token `curl /api/v1/customers`；外部探测 `<IP>:6379`、`<IP>:5432`；`git status` | 401；不可达；`.env.prod` 不在待提交清单 |
+| 9 | 报告勾选（2026-12 起） | `GET /api/v1/ocr/tasks`；带 `?caseId=` 打开 OCR 校验列表 | 列表项含 `selected_for_analysis`，calculable 行默认勾选；选中案例后才显示勾选列 |
 
 排查：`docker compose --env-file .env.prod logs -f api` / `logs -f worker`。常见问题见第 8 节。
 
 ## 6. 更新流程
 
 ```bash
-cd ~/hssm && git pull        # 或重新 rsync 覆盖
+cd ~/hssm && git pull        # 或重新 rsync 覆盖（方式二见下方注意）
 cd deploy
 docker compose --env-file .env.prod build
-docker compose --env-file .env.prod run --rm api .venv/bin/alembic upgrade head
+docker compose --env-file .env.prod run --rm --no-deps api .venv/bin/alembic upgrade head
 docker compose --env-file .env.prod up -d
 ```
 
-内测库独立于 dev 库——迁移在本环境执行即可（两端各自演化，注意双端都跑迁移保持链一致）。
+**方式二（tar 覆盖）注意——不要原地解包覆盖**：`tar xf` 只覆盖不删除，仓库里已删除的旧文件会在服务器残留；Dockerfile `COPY frontend/ ./` 会把残留一并拷进镜像，`vue-tsc` 对全目录做类型检查即失败（2026-12-04 发版实际踩坑：已删除的 `RiskAnalysisView.vue` 等旧视图报 TS 错误，构建 exit 2）。正确做法是**新目录解包后整体切换**，旧树留作回滚：
+
+```bash
+cd ~ && mkdir hssm.new && tar xf hssm.tar -C hssm.new
+cp -p hssm/deploy/.env.prod hssm.new/deploy/.env.prod      # 密钥文件不在包内，手工带入
+mv hssm hssm.old-<日期> && mv hssm.new hssm                   # compose 项目名固定为 hssm-staging（name:），目录名不影响容器归属
+```
+
+发版前先看磁盘：`df -h /` 与 `docker system df`——重建镜像需 3～3.5G 余量，构建缓存可 `docker builder prune -af` 回收；根分区写满会直接威胁运行中的数据库。redis 已开 AOF（`--appendonly yes` + `hssm_redis` 卷），队列消息随容器重建保留。
+
+内测库独立于 dev 库——迁移在本环境执行即可（两端各自演化，注意双端都跑迁移保持链一致）。迁移前建议留一份库快照：`docker compose --env-file .env.prod exec -T db pg_dump -U hssm -d hssm_dev -n hssm -Fc > ~/hssm-pre-<目标版本>.dump`。
 
 ## 7. 回退
 
