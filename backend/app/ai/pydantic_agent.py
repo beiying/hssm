@@ -42,6 +42,7 @@ from app.ai.runner import (
 )
 from app.core.config import get_settings
 from app.models.ai_analysis_task import EVIDENCE_KNOWLEDGE_ONLY
+from app.rules.engine import SYSTEMS
 
 _STAGE_MODELS = {
     STAGE_STATE: StateOutput,
@@ -181,7 +182,18 @@ class PydanticAIRunner:
 
     def _tool_search_knowledge(self, context: StageContext):
         def search_knowledge(system: str) -> str:
-            """读取指定系统的知识检索片段（citation 编号只能取自返回值）。"""
+            """读取指定系统在本段可见的知识检索片段（citation_ids 只能取自上下文依据材料）。
+            system 必须取枚举码：liver / vascular / gut / metabolic / immune /
+            endocrine / nerve / musculoskeletal（不得用中文名）。"""
+            if system not in SYSTEMS:
+                # 未知系统（如中文名）：返回提示而非静默空数组，避免模型反复空查（卡 C）
+                return json.dumps(
+                    {
+                        "error": f"未知系统「{system}」；system 须取枚举码："
+                        + " / ".join(SYSTEMS)
+                    },
+                    ensure_ascii=False,
+                )
             return json.dumps(
                 context.knowledge_view.get(system, []), ensure_ascii=False
             )[:20000]

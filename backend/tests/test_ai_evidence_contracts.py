@@ -192,10 +192,12 @@ def test_decision_rejections_without_citation_pass_under_visibility():
     validate_decision(out, RISK_WHITELIST, set(), visible=_DECISION_VISIBLE)  # 不抛
 
 
-# ---------------------------------------------------------------- Prompt v2 文本
+# ---------------------------------------------------------------- Prompt 文本（代码默认；卡 C 后为 v3）
 
 
-def test_v2_system_prompts_are_mode_agnostic_and_mention_citations():
+def test_current_system_prompts_are_mode_agnostic_and_mention_citations():
+    """代码默认三段 system（卡 C 起 v3）：模式无关且提及 citation_ids；
+    v2 冻结文本与 v3 的差异约束见 test_prompt_v3。"""
     for text in (prompts.FULL_STATE_SYSTEM, prompts.FULL_DECISION_SYSTEM,
                  prompts.FULL_KNOWLEDGE_SYSTEM):
         assert "citation_ids" in text
@@ -207,8 +209,8 @@ def test_v2_system_prompts_are_mode_agnostic_and_mention_citations():
     assert "依据材料" in prompts.FULL_KNOWLEDGE_SYSTEM
 
 
-def test_v1_prompts_frozen_and_differ_from_v2():
-    """v1 冻结文本（迁移种子专用）与 v2 代码默认逐 key 不同；user 模板不变。"""
+def test_v1_prompts_frozen_and_differ_from_current():
+    """v1 冻结文本（迁移种子专用）与当前代码默认（v3）逐 key 不同；user 模板不变。"""
     for key in ("full_analysis_state_system", "full_analysis_decision_system",
                 "full_analysis_knowledge_system"):
         assert prompts.FULL_PROMPTS_V1[key] != prompts.FULL_PROMPTS[key]

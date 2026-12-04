@@ -1,7 +1,7 @@
 # 任务卡：Prompt-v3-tuning（三引擎 Prompt v3 调优 · 卡 C）
 
 - 任务卡 ID／名称：Prompt-v3-tuning（卡 C）
-- 起草日期／状态：2026-12-04 起草；**2026-12-04 用户审核通过——设计留白四项全部按默认取值**，工程开工待批 1
+- 起草日期／状态：2026-12-04 起草；**2026-12-04 用户审核通过——设计留白四项全部按默认取值**；**2026-12-04 批 1 部分完成并经用户审核提交（见验证结果）：枚举码 / 规则型引用 / Knowledge 覆盖与 supported 三条已达标；「三段零重试」未达标——模型执意填 `rule_refs`，三轮文本迭代不可收敛，结构性修法另卡；批 2（迁移种子）按卡文前置未满足不开，本卡暂停**
 - 背景：卡 A 批 8 dev 真实验证（task #11，`knowledge_only` + 真实 DeepSeek，52 秒三段 `succeeded`）暴露两条只有真实链路才看得到的问题——①**三段首投全部被校验墙驳回、重试一次后通过**：State 首投两次（系统名写成中文「代谢系统」→ 枚举报错；改对枚举后把依据塞进 `rule_refs`（`"ref:1 代谢系统：…"`）且 `citation_ids` 为空 → 编排层墙驳回）、Decision 首投同类（`rule_refs: ["ref 2: …"]`）、Knowledge 首投只覆盖有结论系统（漏 18 个组合）；②**三篇规则型文档四段均未被引用**（74 条引用全为 `literature`）：模型首投其实想引规则块，被墙纠正后改引文献编号。根因在 Prompt / 工具说明 / 墙纠正文案三处措辞（见下盘点），不在墙与契约本身——墙按设计工作，结论接地且 ⊆ 可见集
 - 业务场景与目标：让真实链路**首投即过墙**并**优先引用规则型材料**。三段 system 模板升 v3（模式无关：回切 `rule_corpus` 无需换 Prompt）；`search_knowledge` 工具说明列枚举码；墙纠正文案在知识模式下指明 `rule_refs` 须为空、依据走 `citation_ids`。**不改**契约 / 墙规则 / 护栏值 / 枚举 / 校验逻辑
 - 对应登记：D13（Prompt 纳入「管理员上传即正式」：新建版本一律正式，迁移种 v3 `is_demo=false`）；D05 未决项（阈值表类规则型文档的医学口径仍待医学团队——Prompt 只引导「优先引用规则型材料」，**不替医学口径背书**）
@@ -35,11 +35,28 @@
 4. 回归：默认 `rule_corpus` 下全量 pytest 基线 584 + 新增全绿；既有墙文案测试在 rule 模式逐字不变
 
 ## 完成定义
-[ ] 读过现有源码且沿 0012→V1 冻结先例，避免双真相源
-[ ] v3 文本 / 工具说明 / 墙纠正文案实际可用（dev 真实链路两次达标）
-[ ] 迁移 0015 测试库通过（升级 + 回滚；revision id ≤32 字符；v3 / v2 状态往返）
-[ ] 相关 pytest 实际运行并有结果（TDD 先 RED 后 GREEN + 全量基线 584 + 新增）
-[ ] dev 库：admin 建 v3 验证 → 硬删验证行 → `alembic upgrade head` → v3 active 且任务 `prompt_versions` 记 3
-[ ] 安全和医学边界复核（墙规则 / 重试 / 工具只读不动；Prompt 不替医学口径背书）
-[ ] 文档：`current-status.md`、本卡验证结果、blockers D13 实施注记
-[ ] 本轮停止，发版（迁移 0012～0015 + env + redis AOF）不自动开工
+[x] 读过现有源码且沿 0012→V1 冻结先例，避免双真相源（v2 原文冻结、0014 种子源名称与文本不变）
+[ ] v3 文本 / 工具说明 / 墙纠正文案实际可用（dev 真实链路两次达标）——**部分**：规则型引用 / 枚举码 / Knowledge 达标，零重试未达标（见批 1）
+[ ] 迁移 0015 测试库通过（升级 + 回滚；revision id ≤32 字符；v3 / v2 状态往返）——未开（前置未满足）
+[ ] 相关 pytest 实际运行并有结果（TDD 先 RED 后 GREEN + 全量基线 584 + 新增）——TDD 与定向回归已跑；全量基线随批 2 一次跑
+[ ] dev 库：admin 建 v3 验证 → 硬删验证行 → `alembic upgrade head` → v3 active 且任务 `prompt_versions` 记 3——验证行 v3 / v4 待批 2 硬删；升级未做
+[x] 安全和医学边界复核（墙规则 / 重试 / 工具只读不动；Prompt 不替医学口径背书——文本不宣称「权威」，测试锁定）
+[ ] 文档：`current-status.md`、本卡验证结果、blockers D13 实施注记——前两项已做，D13 注记随批 2
+[x] 本轮停止，发版（迁移 0012～0015 + env + redis AOF）不自动开工
+
+## 验证结果
+
+### 批 1 · 文本与接线 + dev 验收（2026-12-04；部分完成——规则型引用已达标、零重试未达标；已审核提交）
+
+- **实现（后端 3 改 + 测试 1 新 1 改）**：`prompts.py`——三段 system 升 v3 为代码默认：State 列八枚举码且「不得用中文名」、引用接地条款前置、「未提供规则码时 rule_refs 必须为空数组」、有结论优先引 `rule_state`；Decision 同上 + 类别级引用说明 + 优先引 `rule_risk` / `rule_intervention`；Knowledge 条数等于待解释组合数、含未评估系统、`evidence_status` 一律 supported、可引规则型材料；两段 JSON 示例 `rule_refs` 改 `[]`。**冻结 v2 原文为 `_V2_*`**：`FULL_SYSTEM_PROMPTS`（0014 种子源）名称与文本均不变——**偏离卡文（更保守，可否决）**：卡文原定「0014 改引 `FULL_PROMPTS_V2`」，实际 0014 无需任何改动；新 `FULL_PROMPTS_V2`（六 key）与 `FULL_SYSTEM_PROMPTS_V3`（0015 种子源，待批 2）。`pydantic_agent.search_knowledge`：说明列枚举码、未知系统返回提示串（合法值行为不变）。`contracts._issues_for_rule_refs`：`rule_codes` 为空时文案改「本段未提供规则码，rule_refs 须为空数组；依据编号请填入 citation_ids」（rule 模式文案逐字不变，规则不动）。测试：新 `test_prompt_v3.py` 10 条，`test_ai_evidence_contracts` 两条 v2 命名改 current。
+- **离线验证**：TDD RED 7 / 10（3 过为 v2 已满足的特征化：子类倾向 / 模式无关 / rule 模式文案）→ GREEN 25 / 25；定向回归 14 文件 152 / 152（迭代前）、文本迭代后 8 文件 94 / 94（迁移种子 / admin / 契约 / 编排 / Provider）。全量基线随批 2。
+- **dev 真实验收（4 轮；`.env` 切 `knowledge_only` / 8；Prompt 经 admin API 新建并激活，走「新建即正式」真实路径；合成文档正文不自述非医学口径）**：
+  - task #12（v3 首版文本，现 dev v3 行）succeeded 107s / 33.2k token：枚举码 ✓、State 引 `rule_state` ✓（`knowledge_version` 含 `verify-rules-2`）；三段首投仍被拒——State `rule_refs: ["rule_state:代谢系统-…"]`、Decision `["ref 2:高尿酸血症风险（HUA）"]`、Knowledge 按首版「未评估系统应说明无数据」填了 `evidence_status: insufficient`（墙：LLM 段只允许 supported）。
+  - 文本迭代（引用条款前置 + JSON 示例 `[]` + Knowledge「一律 supported」）→ dev 建 v4 激活（现 dev v4 行 active）。
+  - task #13：**failed `Request timed out`——State 段首请求，DeepSeek 侧不稳（worker 日志多次 `Retrying request`），墙未介入**。
+  - task #14（v4）succeeded 124s / 51.6k：规则型引用达标（State 有结论条目各含 `rule_state`、Risk assessed 各含 `rule_risk`）、Knowledge 全 supported；**State / Decision 首投仍被拒**——`rule_refs` 分别填 `["1"]`（引用编号当字符串）与 `["血脂异常风险（DLP）"]`；Knowledge 首投亦一轮被拒、**原因不可还原**（`ai_agent_steps.action` 2000 字符截断、墙不记日志）。
+- **结论（如实）**：卡 A 批 8 三条发现中，**枚举码 / 规则型引用 / Knowledge 覆盖与 supported 已达标**；「三段零重试」**未达标**——模型只要看到输出 schema 里的 `rule_refs` 字段就当作必填（三轮三种填法；v3 / v4 文本两处明文禁止 + 示例 `[]` 均无效），**文本迭代不可收敛**，需结构性修法：知识模式下 LLM 输出 schema 去掉 `rule_refs`（多余字段忽略；契约类与墙不动）；Knowledge 首投被拒原因需墙记一行日志才能诊断。**用户 2026-12-04 拍板：按现状登记提交，批 2 不开，本卡暂停。**
+- **dev 现状**：验证文档 17–19 已软下线；`.env` 已改回 `rule_corpus`；三 key 为 **v4 active（admin 新建、正式）**、v3 retired、v2 retired——日后批 2 启动须先硬删 v3 / v4 行再跑迁移（否则种子 v3 与存量撞 active）。案例 13 保留 #12 / #14 结果。
+- **顺手观察（未修）**：`pydantic_agent.py:153` `PydanticAIDeprecationWarning: usage`（worker 日志既有告警）。
+- **修改文件**：`app/ai/{prompts,pydantic_agent,contracts}.py`；新 `tests/test_prompt_v3.py`，改 `test_ai_evidence_contracts.py`；文档 2。
+- **下一建议**：另立小卡「知识模式输出 schema 收窄 + 墙驳回日志」（schema 可离线 TDD；dev 验收两次零重试）；达标后回本卡批 2（0015 种子 = 定稿文本、dev 硬删 v3 / v4 行、既有断言更新）。

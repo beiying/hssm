@@ -175,7 +175,17 @@ class KnowledgeOutput(BaseModel):
 
 def _issues_for_rule_refs(refs: list[str], closed: set[str], label: str) -> list[str]:
     bad = [r for r in refs if r not in closed]
-    return [f"{label} 引用了装载规则码闭集之外的规则：{'、'.join(bad)}"] if bad else []
+    if not bad:
+        return []
+    if not closed:
+        # 知识模式（未装载规则码）：纠正文案指明 citation_ids 通路——rule 模式措辞
+        # 「闭集之外的规则」会让模型把规则型材料编号一并回避（卡 C，task #11 轨迹）
+        return [
+            f"{label}：本段未提供规则码，rule_refs 须为空数组 []；依据编号请填入 "
+            f"citation_ids（依据材料中的编号，含规则型材料与文献），不得填入："
+            f"{'、'.join(bad)}"
+        ]
+    return [f"{label} 引用了装载规则码闭集之外的规则：{'、'.join(bad)}"]
 
 
 def _issues_for_citation_ids(cites: list[int], visible: EvidenceVisibility, label: str) -> list[str]:
