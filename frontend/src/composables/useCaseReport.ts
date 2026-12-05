@@ -1,5 +1,5 @@
 import { computed, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   generateReport,
@@ -8,26 +8,31 @@ import {
   publishReport,
   regenerateH5Link,
 } from '@/api/report'
-import { listCases } from '@/api/cases'
-import { listCustomers } from '@/api/customers'
 import { usePageContext } from '@/composables/usePageContext'
-import { useCaseContextStore } from '@/stores/caseContext'
-import type { AnalysisCase, CaseReportResult, Customer } from '@/types/api'
+import type { CaseReportResult } from '@/types/api'
+
+/** 案例报告逻辑的输入：当前案例与客户由面板 props 给定（薄壳页来自案例下拉，工作区来自 URL 参数） */
+export interface CaseReportInput {
+  /** 面包屑文案前缀；空串 = 不写页面上下文（工作区的页头由外壳统一设置） */
+  pageContextPrefix: string
+  /** 当前AI分析 id：null = 未选 */
+  caseId: () => number | null
+  /** 当前客户名（面包屑 chip 用） */
+  customerName: () => string
+  /** 草稿生成 / 发布 / 客户链接轮换成功后的回调（工作区据此刷新徽标；可选） */
+  onChanged?: () => void
+}
 
 /**
- * 报告预览 / 审核发布两页共享的案例报告逻辑（G10 同页拆分）：
- * 案例选择与加载、版本查看、草稿生成、发布、客户链接签发/轮换/复制/下载。
- * 两页各自实例化；pageContextPrefix 用于面包屑文案区分。
+ * 报告预览 / 审核发布两面板共享的案例报告逻辑（G10 同页拆分）：
+ * 版本查看、草稿生成、发布、客户链接签发/轮换/复制/下载。
+ * 两面板各自实例化；案例选择与案例列表加载由调用方负责（客户工作区批 2 起），换案例即重取报告。
  */
-export function useCaseReport(pageContextPrefix: string) {
-  const route = useRoute()
+export function useCaseReport(input: CaseReportInput) {
   const router = useRouter()
   const { setContext } = usePageContext()
-  const caseContext = useCaseContextStore()
 
-  const cases = ref<AnalysisCase[]>([])
-  const customerById = ref<Map<number, Customer>>(new Map())
-  const selectedCaseId = ref<number | null>(null)
+  const selectedCaseId = computed(() => input.caseId())
   const loading = ref(false)
   const generating = ref(false)
   const publishing = ref(false)
@@ -38,7 +43,6 @@ export function useCaseReport(pageContextPrefix: string) {
   /** 发布/轮换时签发的 token（内存态：不入库、不进 GET 列表，刷新后需重新生成） */
   const activeToken = ref<string | null>(null)
 
-  const hasCases = computed(() => cases.value.length > 0)
   const latest = computed(() => result.value?.latest ?? null)
   const gate = computed(() => result.value?.gate ?? [])
   const publishable = computed(() => result.value?.publishable ?? false)
@@ -50,11 +54,6 @@ export function useCaseReport(pageContextPrefix: string) {
   )
   const isDraft = computed(() => latest.value?.status === 'draft')
   const isPublished = computed(() => latest.value?.status === 'published')
-
-  const customerName = computed(() => {
-    const current = cases.value.find((c) => c.id === selectedCaseId.value)
-    return current ? (customerById.value.get(current.customer_id)?.name ?? '—') : '—'
-  })
 
   const h5FullUrl = computed(() => {
     const token = activeToken.value
@@ -82,15 +81,6 @@ export function useCaseReport(pageContextPrefix: string) {
     })
   }
 
-  async function loadCases(): Promise<void> {
-    const [caseResult, customerResult] = await Promise.all([listCases(), listCustomers()])
-    cases.value = caseResult.items
-    customerById.value = new Map(customerResult.items.map((c) => [c.id, c]))
-    if (cases.value.length === 0) return
-    // 显式 query.caseId > 上次选择案例（跨页保持）> 列表第一个
-    selectedCaseId.value = caseContext.resolve(cases.value, Number(route.query.caseId))
-  }
-
   async function loadReport(): Promise<void> {
     if (selectedCaseId.value === null) return
     loading.value = true
@@ -99,7 +89,9 @@ export function useCaseReport(pageContextPrefix: string) {
         selectedCaseId.value,
         viewVersionNo.value ?? undefined,
       )
-      setContext(`${pageContextPrefix} / ${customerName.value}`)
+      if (input.pageContextPrefix) {
+        setContext(`${input.pageContextPrefix} / ${input.customerName() || '—'}`)
+      }
       if (result.value.latest?.status === 'draft') {
         reviewNote.value = reviewNote.value || result.value.latest.doctor_review_note || ''
       }
@@ -124,6 +116,7 @@ export function useCaseReport(pageContextPrefix: string) {
       ElMessage.success(
         `报告 v${result.value.latest?.version_no} 草稿已生成（重复生成覆盖重建当前草稿）`,
       )
+      input.onChanged?.()
     } catch {
       // 409 门禁/401/404 由拦截器统一提示
     } finally {
@@ -157,6 +150,7 @@ export function useCaseReport(pageContextPrefix: string) {
       ElMessage.success(
         `报告 v${result.value.latest?.version_no} 已发布（PDF 已生成，客户链接已签发）`,
       )
+      input.onChanged?.()
     } catch {
       // 409 门禁清单在门禁面板逐项展示
     } finally {
@@ -177,6 +171,7 @@ export function useCaseReport(pageContextPrefix: string) {
       const link = await regenerateH5Link(selectedCaseId.value)
       activeToken.value = link.token
       ElMessage.success('已重新生成链接，旧链接立即失效')
+      input.onChanged?.()
     } catch {
       // 409 无已发布版本由拦截器提示
     } finally {
@@ -189,18 +184,20 @@ export function useCaseReport(pageContextPrefix: string) {
     window.open(publicPdfUrl(activeToken.value), '_blank')
   }
 
-  watch(selectedCaseId, () => {
-    caseContext.remember(selectedCaseId.value)
-    viewVersionNo.value = null
-    activeToken.value = null
-    reviewNote.value = ''
-    void loadReport()
-  })
+  // 换案例：回到最新版本并清空签发态与审核意见，随即重取报告
+  watch(
+    selectedCaseId,
+    () => {
+      viewVersionNo.value = null
+      activeToken.value = null
+      reviewNote.value = ''
+      void loadReport()
+    },
+    { immediate: true },
+  )
 
   return {
     // 状态
-    cases,
-    customerById,
     selectedCaseId,
     loading,
     generating,
@@ -211,20 +208,17 @@ export function useCaseReport(pageContextPrefix: string) {
     reviewNote,
     activeToken,
     // 派生
-    hasCases,
     latest,
     gate,
     publishable,
     stateGatePassed,
     isDraft,
     isPublished,
-    customerName,
     h5FullUrl,
     // 方法
     formatDateTime,
     gateTargetLabel,
     goTarget,
-    loadCases,
     loadReport,
     switchVersion,
     handleGenerate,
