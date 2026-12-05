@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { createCase, listCases } from '@/api/cases'
 import { createCustomer, listCustomers } from '@/api/customers'
@@ -10,10 +10,9 @@ import type { AnalysisCase, Customer } from '@/types/api'
 
 /** P14 客户信息建档（G 向导流程）：新建客户 → 新建分析案例 → 去上传报告。
  * 右侧「已有客户」入口：老客户二次分析不走重复建档，直接带上下文进上传页。
- * 列表页「新建AI分析」入口：?customerId= 指向已有客户时跳过第 1 步直达第 2 步。 */
+ * 旧链接 `?customerId=`（列表页「新建AI分析」入口）自客户工作区批 4 起由路由 `beforeEnter` 直达工作区，不再进入本页。 */
 
 const router = useRouter()
-const route = useRoute()
 const { setContext } = usePageContext()
 
 type Step = 1 | 2 | 3
@@ -173,24 +172,11 @@ function resetAll(): void {
   matchedExisting.value = null
 }
 
-/** 以已有客户直接进入第 2 步新建AI分析（列表页入口与本页「已有客户」两处入口共用） */
+/** 以已有客户直接进入第 2 步新建AI分析（本页「已有客户」的匹配联想与客户列表两处入口共用） */
 function startForExisting(customer: Customer): void {
   createdCustomer.value = customer
   forExistingCustomer.value = true
   step.value = 2
-}
-
-/** 列表页「新建AI分析」入口：?customerId= 命中已有客户 → 以该客户直接进入第 2 步。
- * 客户取自挂载时已加载的列表（零新增请求）；未命中（已删除/无权）停留第 1 步并提示。 */
-function enterForExistingCustomer(): void {
-  const id = Number(route.query.customerId)
-  if (!Number.isInteger(id) || id <= 0) return
-  const customer = customers.value.find((c) => c.id === id)
-  if (!customer) {
-    ElMessage.warning('客户不存在或无权访问，请从第一步开始建档')
-    return
-  }
-  startForExisting(customer)
 }
 
 /** 建档向导完成 → 客户工作区「上传报告」Tab（带上新建的AI分析） */
@@ -220,7 +206,6 @@ onMounted(async () => {
   } catch {
     // 拦截器提示；已有客户入口呈空态
   }
-  enterForExistingCustomer()
 })
 </script>
 
