@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
@@ -11,6 +11,7 @@ import {
   deleteOcrIndicator,
   getOcrTask,
   listIndicatorDictionary,
+  listMyOcrTasks,
   retryOcrTask,
   updateOcrIndicator,
 } from '@/api/ocr'
@@ -28,6 +29,7 @@ import {
   type OcrIndicator,
   type OcrStatus,
   type OcrTaskDetail,
+  type OcrTaskListItem,
   type ReportFile,
 } from '@/types/api'
 
@@ -35,7 +37,8 @@ const route = useRoute()
 const router = useRouter()
 const { setContext } = usePageContext()
 
-const taskId = Number(route.params.taskId)
+/** 当前任务 id 取自路由参数：同路由「继续 OCR 校验」切换任务时随之变化（见下方 watch） */
+const taskId = computed(() => Number(route.params.taskId))
 const task = ref<OcrTaskDetail | null>(null)
 const file = ref<ReportFile | null>(null)
 const dictionary = ref<IndicatorDictionaryItem[]>([])
@@ -164,7 +167,7 @@ async function loadTask(): Promise<void> {
   loading.value = true
   loadError.value = false
   try {
-    task.value = await getOcrTask(taskId)
+    task.value = await getOcrTask(taskId.value)
     const f = await getFile(task.value.file_id)
     file.value = f
     setContext(`OCR 校验 / ${f.original_filename}`)
@@ -174,12 +177,40 @@ async function loadTask(): Promise<void> {
     } else {
       previewUrl.value = null
     }
+    await loadWaitingSiblings()
   } catch {
     loadError.value = true
     setContext('OCR 校验')
   } finally {
     loading.value = false
   }
+}
+
+/** 当前AI分析名下仍「待校验」的其他报告（按创建先后）——「继续 OCR 校验」入口的数据源；
+ *  加载失败由拦截器提示，入口不显示。 */
+const waitingSiblings = ref<OcrTaskListItem[]>([])
+const nextWaiting = computed(() => waitingSiblings.value[0] ?? null)
+
+async function loadWaitingSiblings(): Promise<void> {
+  const caseId = file.value?.analysis_case_id
+  const currentId = task.value?.id
+  if (caseId == null || currentId === undefined) {
+    waitingSiblings.value = []
+    return
+  }
+  try {
+    const result = await listMyOcrTasks()
+    waitingSiblings.value = result.items
+      .filter((t) => t.case.id === caseId && t.status === 'waiting_review' && t.id !== currentId)
+      .sort((a, b) => a.id - b.id)
+  } catch {
+    waitingSiblings.value = []
+  }
+}
+
+/** 校验完成后同一AI分析还有待校验报告：原位接着校验下一份（同路由切换任务，taskId 变化触发重载） */
+function goNextReview(): void {
+  if (nextWaiting.value) void router.push(`/ocr-review/${nextWaiting.value.id}`)
 }
 
 /** OCR 校验确认（取得计算资格）后的下一步主入口：进入该案例的客户工作区「AI 分析」Tab，
@@ -321,6 +352,8 @@ async function handleConfirm(): Promise<void> {
   try {
     const result = await confirmOcrTask(task.value.id)
     task.value = result.task
+    // 确认后刷新同案例的待校验清单（「继续 OCR 校验」入口随之出现 / 更新）
+    void loadWaitingSiblings()
     if (result.note) {
       ElMessage.warning(result.note)
     } else {
@@ -351,8 +384,19 @@ function backToList(): void {
   void router.push('/ocr-review')
 }
 
+// 同路由切换任务（「继续 OCR 校验」）时按新的 taskId 重载，并清掉上一份的批量选择与修正对话框
+watch(
+  taskId,
+  () => {
+    selectedIds.value = new Set()
+    editVisible.value = false
+    window.scrollTo({ top: 0 })
+    void loadTask()
+  },
+  { immediate: true },
+)
+
 onMounted(async () => {
-  void loadTask()
   try {
     const result = await listIndicatorDictionary()
     dictionary.value = result.items
@@ -409,6 +453,16 @@ onMounted(async () => {
           >
             确认完成（{{ reviewedCount }}/{{ task.indicators.length }}）
           </el-button>
+          <!-- 确认完成后同一AI分析还有待校验报告：先继续校验下一份，再去 AI 分析（用户 2026-12-05 指定） -->
+          <el-button
+            v-if="task.status === 'calculable' && nextWaiting"
+            size="large"
+            :title="`下一份：${nextWaiting.file.original_filename}`"
+            @click="goNextReview"
+          >
+            继续 OCR 校验{{ waitingSiblings.length > 1 ? `（剩 ${waitingSiblings.length} 份）` : '' }}
+            <el-icon class="btn-icon"><ArrowRight /></el-icon>
+          </el-button>
           <!-- 下一步主入口：确认完成的视线原位衔接，避免状态条链接被忽略 -->
           <el-button
             v-if="task.status === 'calculable'"
@@ -432,6 +486,14 @@ onMounted(async () => {
           医生确认 {{ timeLabel(task.confirmed_at) }}
         </span>
         <span v-if="task.calculated_at" class="meta">取得可计算资格 {{ timeLabel(task.calculated_at) }}</span>
+        <a
+          v-if="task.status === 'calculable' && nextWaiting"
+          class="a-link"
+          :title="`下一份：${nextWaiting.file.original_filename}`"
+          @click="goNextReview"
+        >
+          继续 OCR 校验 →
+        </a>
         <a
           v-if="task.status === 'calculable'"
           class="a-link"
