@@ -12,6 +12,7 @@
 - 追溯四要素：input_snapshot + ai_agent_steps 逐轮轨迹 + 三段原始输出 +
   模型/Prompt 版本——可回放、不可复算（如实登记）。
 """
+import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -577,10 +578,41 @@ def _run_stage_with_wall(
             )
         if not issues:
             return parsed
+        _log_wall_rejection(db, task, stage, _attempt, result.steps, issues)
         last_issues = issues
     raise OrchestratorError(
         f"阶段 {stage} 输出未通过校验（已重试一次）：{'；'.join(last_issues)}"
     )
+
+
+WALL_REJECTED_ACTION = "wall_rejected"
+
+
+def _log_wall_rejection(
+    db: Session,
+    task: AiAnalysisTask,
+    stage: str,
+    attempt: int,
+    steps: list[runner_mod.AgentStepRecord],
+    issues: list[str],
+) -> None:
+    """校验墙驳回日志（三段通用，只记日志不改行为）：紧随被驳回那一投的最后一步落一行
+    action='wall_rejected'，observation 存完整问题清单 JSON——轨迹 action 截断 2000 字、
+    墙此前不记日志，驳回原因只能翻库推测（2026-12-05 线上专业解读段失败的实际教训）。
+    """
+    last_turn = max((step.turn for step in steps), default=0)
+    db.add(
+        AiAgentStep(
+            task_id=task.id,
+            stage=stage,
+            turn=last_turn + 1,
+            action=WALL_REJECTED_ACTION,
+            observation=json.dumps(
+                {"attempt": attempt, "issues": issues}, ensure_ascii=False
+            ),
+        )
+    )
+    db.commit()
 
 
 def _merge_usage(
