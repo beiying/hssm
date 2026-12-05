@@ -102,6 +102,8 @@ docker compose --env-file .env.prod ps    # api/worker/redis/db 四容器 runnin
 
 排查：`docker compose --env-file .env.prod logs -f api` / `logs -f worker`。常见问题见第 8 节。
 
+**第 8 项端口探测注意（2026-12-05）**：本机若开着 TUN 模式代理，`nc -z` 对任意端口都会「succeeded」（关闭端口亦然），不能作为依据。可靠做法：先在服务器侧核对 `docker port hssm-staging-redis-1` / `hssm-staging-db-1`（应为空），再用第三方拨测（如 check-host.net 的 check-tcp 接口）从外部节点探 `<IP>:6379` / `5432`（应连接超时）并与 `<IP>:8000`（应可达）对照。宿主机 `ss -ltn` 可能另有共存业务监听 6379——那不是 hssm 的 redis，以安全组外网拦截为准。
+
 ## 6. 更新流程
 
 ```bash
@@ -124,12 +126,21 @@ mv hssm hssm.old-<日期> && mv hssm.new hssm                   # compose 项目
 
 内测库独立于 dev 库——迁移在本环境执行即可（两端各自演化，注意双端都跑迁移保持链一致）。迁移前建议留一份库快照：`docker compose --env-file .env.prod exec -T db pg_dump -U hssm -d hssm_dev -n hssm -Fc > ~/hssm-pre-<目标版本>.dump`。
 
+**定点发版（只发到某个提交，之后的提交不发）**：打包用提交号而不是 `HEAD`——本机 `git archive -o hssm.tar <提交号>`，与本地工作区当前所在提交无关（2026-12-05 发 `805ed61` 时工作区已在 e69a0ed）。切换前用 `diff -rq ~/hssm ~/hssm.new | grep -v docs/` 核对两棵树的非文档差异恰好等于预期文件集；服务器本地的非仓库文件（如 `.env.prod.bak-*`）会计入差异，需排除而非带入。**发版前给运行中的镜像打回滚 tag**：`docker tag hssm-backend:staging hssm-backend:rollback-<日期>`——同一镜像多一个名字，不占磁盘，回退免重建（见第 7 节）。
+
 ## 7. 回退
 
 ```bash
 cd ~/hssm && git checkout <上一可用提交>
 cd deploy && docker compose --env-file .env.prod build && docker compose --env-file .env.prod up -d
 # 数据库不回滚（迁移向后兼容由 Alembic downgrade 手工处理，内测环境优先重建数据）
+```
+
+**免重建回退（发版前打过回滚 tag 时优先用）**：代码树 `mv` 回旧树后，把 tag 重指为 staging 再 `up -d` 即可，不必重新构建：
+
+```bash
+cd ~ && mv hssm hssm.failed-<日期> && mv hssm.old-<日期> hssm
+cd ~/hssm/deploy && docker tag hssm-backend:rollback-<日期> hssm-backend:staging && docker compose --env-file .env.prod up -d
 ```
 
 ## 8. 常见问题
@@ -142,6 +153,7 @@ cd deploy && docker compose --env-file .env.prod build && docker compose --env-f
 - **pg_restore 报 vector 类型不存在**：先执行第 4 节的 `CREATE EXTENSION vector` 再导入。
 - **上传报告 500、api 日志 `PermissionError: ... /app/var/storage/cases/<id>`**：存储卷 `hssm-staging_hssm_storage` 里旧目录属主与容器内 `hssm` 用户的数字 uid 不一致（历史上 Dockerfile 的 `useradd` 未固定 uid，不同构建得到 1000 / 1002，卷按数字属主挂载；2026-12-05 发版后实证）。**修复**：`docker run --rm -v hssm-staging_hssm_storage:/s redis:7-alpine chown -R 1000:1000 /s`（服务不停），api 容器内 `id` 核对 uid；**预防**：Dockerfile 自 2026-12-05 固定 `--uid 1000 --gid 1000`，新构建不再漂移；重建镜像后若再出现同类报错，先核对 `docker compose exec api id` 与卷属主。
 - **远端 ssh 批量杀进程**：`ssh host 'pkill -f "docker compose.*build"'` 的模式会匹配到承载它的远端 shell 自身（命令行含同样文字），把会话一起杀掉（exit 255，后续命令不执行）；用不自匹配的写法（如 `buil[d]`）或先 `pgrep -af` 确认。
+- **远端后台构建拖住 ssh 会话**：`ssh host 'nohup docker compose ... build > log 2>&1 < /dev/null &'` 的会话不会按预期立即返回（2026-12-05 实测挂到构建结束）；构建本身已在跑，**另开一个 ssh 会话 `tail` 日志轮询即可，切勿重复起构建**。
 - **与其他业务共存的机器内存吃紧**：确保 swap 存在；OCR 解析大文件时 worker 内存峰值 ~1G（4G swap 兜底实测可跑）。
 
 ## 9. 已知边界与遗留（内测定性接受）
