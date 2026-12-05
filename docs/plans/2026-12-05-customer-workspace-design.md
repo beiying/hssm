@@ -1,10 +1,10 @@
 # 客户工作区（customer-workspace）设计定稿
 
 - 日期：2026-12-05
-- 状态：设计定稿（brainstorming 五节逐节经用户确认）；**工程未开工，待用户审核本文档**
+- 状态：设计定稿（brainstorming 五节逐节经用户确认；2026-12-05 经用户审核提交 11146c4）；工程按任务卡分五批实施
 - 性质：纯前端导航重组——侧栏信息架构主轴从「功能模块」改为「客户」；**后端零改动，医学结论 / 校验墙 / 发布门禁 / 审核留痕零改动**
 - 关联现状：`docs/plans/2026-10-29-header-nav-buttons-design.md`（跨页案例上下文 `caseContext`——本设计把「当前客户 + 当前AI分析」的事实源收敛为工作区 URL，`caseContext` 保留给全局 OCR 等页沿用）；`docs/design/hssm-v1.pen`（侧栏信息架构原型——本设计有意偏离，登记见第九节）
-- 关联任务卡：`docs/tasks/Customer-workspace.md`（待起草）
+- 关联任务卡：`docs/tasks/Customer-workspace.md`（2026-12-05 起草并审核定稿）
 - 受影响文档：`docs/manual/doctor-workbench-guide.md` + PDF（第 2 步起重写）
 - UI 设计稿：`docs/design/hssm-v1.pen`「页面 1」新增 **P17–P20**（第四行 y=2970，P01–P16 与既有组件未改动）；PNG 导出 `docs/design/exports/workspace-p17-ai-analysis.png` / `workspace-p18-upload.png` / `workspace-p19-empty.png` / `workspace-p20-narrow.png`（见第十节）
 
