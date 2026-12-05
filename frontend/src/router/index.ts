@@ -40,9 +40,11 @@ const router = createRouter({
           meta: { title: 'OCR 校验', context: '客户数据上传 / OCR 校验' },
         },
         {
-          // AI-analysis-page（卡 2）：单页五 Tab（指标/八大系统/疾病风险/专业解读/结构化干预）
+          // 客户工作区（customer-workspace 批 4）：原独立页退役，路径保留为重定向薄壳——旧 ?tab= 映射为内层 Tab，
+          // 四个更早的重定向（/state-overview 等）经此链式到达
           path: 'ai-analysis',
-          component: () => import('@/views/AiAnalysisView.vue'),
+          component: () => import('@/components/workspace/LegacyRedirectView.vue'),
+          props: { target: 'analysis' },
           meta: { title: 'AI 分析', context: 'AI 辅助分析 / AI 分析' },
         },
         {
@@ -63,23 +65,36 @@ const router = createRouter({
           redirect: (to) => ({ path: '/ai-analysis', query: { ...to.query, tab: 'interventions' } }),
         },
         {
+          // 客户工作区批 4：带 ?customerId= 的旧链接（老客户新建AI分析）改直达工作区并自动打开「新建AI分析」对话框
           path: 'customer-intake',
           component: () => import('@/views/CustomerIntakeView.vue'),
+          beforeEnter: (to) => {
+            const id = Number(to.query.customerId)
+            return to.query.customerId !== undefined && Number.isInteger(id) && id > 0
+              ? { path: `/customers/${id}`, query: { new: '1' }, replace: true }
+              : true
+          },
           meta: { title: '客户信息', context: '客户数据上传 / 新客户建档' },
         },
         {
+          // 客户工作区批 4：退役路径，重定向到工作区「上传报告」Tab
           path: 'report-upload',
-          component: () => import('@/views/ReportUploadView.vue'),
+          component: () => import('@/components/workspace/LegacyRedirectView.vue'),
+          props: { target: 'upload' },
           meta: { title: '报告上传', context: '客户数据上传 / 报告上传' },
         },
         {
+          // 客户工作区批 4：退役路径，重定向到工作区「报告预览」Tab
           path: 'report-preview',
-          component: () => import('@/views/ReportPreviewView.vue'),
+          component: () => import('@/components/workspace/LegacyRedirectView.vue'),
+          props: { target: 'preview' },
           meta: { title: '报告预览', context: '标准化报告生成 / 报告预览' },
         },
         {
+          // 客户工作区批 4：退役路径，重定向到工作区「审核发布」Tab
           path: 'report-publish',
-          component: () => import('@/views/ReportPublishView.vue'),
+          component: () => import('@/components/workspace/LegacyRedirectView.vue'),
+          props: { target: 'publish' },
           meta: { title: '审核发布', context: '标准化报告生成 / 审核发布' },
         },
         {

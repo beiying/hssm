@@ -17,7 +17,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  /** 页内跳转其他 Tab（如 State 联动 chip → 八大系统） */
+  /** 页内跳转：内层 Tab 名（如 State 联动 chip → 八大系统）或 'ocr'（请上层切到「OCR 校验」） */
   (e: 'navigate', tab: string): void
 }>()
 
@@ -170,7 +170,7 @@ async function submitMark(): Promise<void> {
 }
 
 function goOcrReview(): void {
-  void router.push('/ocr-review')
+  emit('navigate', 'ocr')
 }
 
 function goTaskDetail(taskId: number): void {

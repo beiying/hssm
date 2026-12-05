@@ -181,7 +181,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
       <div class="hssm-card">
         <EmptyState
           title="尚无干预结论"
-          desc="结构化干预由三引擎 AI 分析产出（五类建议 + 合法空态）：点击页头「AI 分析」启动分析"
+          desc="结构化干预由三引擎 AI 分析产出（五类建议 + 合法空态）：点击「AI 分析」启动分析"
         />
       </div>
     </template>

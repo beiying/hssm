@@ -74,7 +74,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
       <div class="hssm-card">
         <EmptyState
           title="尚无专业解读"
-          desc="专业解读由三引擎 AI 分析产出（按系统检索知识证据生成三维解释与引用）：点击页头「AI 分析」启动分析"
+          desc="专业解读由三引擎 AI 分析产出（按系统检索知识证据生成三维解释与引用）：点击「AI 分析」启动分析"
         />
       </div>
     </template>

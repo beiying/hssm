@@ -8,6 +8,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import StatusBadge, { type StateKey } from '@/components/StatusBadge.vue'
 import { usePageContext } from '@/composables/usePageContext'
 import { useCaseContextStore } from '@/stores/caseContext'
+import { goWorkspace } from '@/components/workspace/workspaceNav'
 import {
   OCR_STATUS_LABELS,
   type AnalysisCase,
@@ -125,14 +126,20 @@ function openReview(taskId: number): void {
 }
 
 /** 页头右上角「AI 分析」入口（用户 2026-12-04 指定，放在案例下拉之后）：
- *  选中具体AI分析 → 进该案例并默认选中「指标」Tab（与校验页「前往 AI 分析」一致）；
- *  未选 → 进 AI 分析页（页面自带案例选择并记住最近案例） */
+ *  选中具体AI分析 → 进该案例的客户工作区并落「AI 分析」Tab 的「指标」（与校验页「前往 AI 分析」一致）；
+ *  未选 → 进缺省案例（上次选择 > 第一个）的工作区 */
 function goAiAnalysis(): void {
+  void goWorkspace(router, { caseId: caseFilter.value ?? undefined, tab: 'analysis', section: 'indicators' })
+}
+
+/** 选中具体AI分析后出现的「进入工作区 →」：进该案例的客户工作区并落「OCR 校验」Tab（客户取自任务行，不发请求） */
+const selectedTask = computed(() => tasks.value.find((t) => t.case.id === caseFilter.value) ?? null)
+function goWorkspaceOcr(): void {
+  const task = selectedTask.value
+  if (!task) return
   void router.push({
-    path: '/ai-analysis',
-    ...(caseFilter.value !== null
-      ? { query: { caseId: String(caseFilter.value), tab: 'indicators' } }
-      : {}),
+    path: `/customers/${task.customer.id}`,
+    query: { caseId: String(task.case.id), tab: 'ocr' },
   })
 }
 
@@ -265,6 +272,7 @@ onActivated(async () => {
           <el-option v-for="c in cases" :key="c.id" :label="c.name" :value="c.id" />
         </el-select>
         <el-button type="primary" @click="goAiAnalysis">AI 分析</el-button>
+        <el-button v-if="selectedTask" @click="goWorkspaceOcr">进入工作区 →</el-button>
       </template>
     </PageHeader>
 

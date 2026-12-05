@@ -19,6 +19,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusBadge, { type StateKey } from '@/components/StatusBadge.vue'
 import { usePageContext } from '@/composables/usePageContext'
+import { goWorkspace } from '@/components/workspace/workspaceNav'
 import {
   INDICATOR_FLAG_LABELS,
   OCR_STATUS_LABELS,
@@ -181,16 +182,10 @@ async function loadTask(): Promise<void> {
   }
 }
 
-/** OCR 校验确认（取得计算资格）后的下一步主入口：进入该案例的 AI 分析页，
- *  默认选中「指标」Tab（用户 2026-12-04 指定：校验完成后先看指标） */
+/** OCR 校验确认（取得计算资格）后的下一步主入口：进入该案例的客户工作区「AI 分析」Tab，
+ *  默认选中「指标」（用户 2026-12-04 指定：校验完成后先看指标）；客户按案例反查 */
 function goAiAnalysis(): void {
-  const caseId = file.value?.analysis_case_id
-  void router.push({
-    path: '/ai-analysis',
-    ...(caseId
-      ? { query: { caseId: String(caseId), tab: 'indicators' } }
-      : { query: { tab: 'indicators' } }),
-  })
+  void goWorkspace(router, { caseId: file.value?.analysis_case_id, tab: 'analysis', section: 'indicators' })
 }
 
 function openEdit(row: OcrIndicator): void {

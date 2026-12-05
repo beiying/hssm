@@ -1,31 +1,24 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { useRouter } from 'vue-router'
 import { ArrowRight, CircleCheck, CircleClose, Document } from '@element-plus/icons-vue'
 import EmptyState from '@/components/EmptyState.vue'
-import PageHeader from '@/components/PageHeader.vue'
 import ReportSections from '@/components/report/ReportSections.vue'
 import { useCaseReport } from '@/composables/useCaseReport'
+import { workspaceNavForTarget, type WorkspaceNavigate } from '@/components/workspace/workspaceNav'
 import type { AnalysisCase, Customer } from '@/types/api'
 
-/** 审核发布面板（G10 拆分页；客户工作区批 2 由页面抽出）：发布门禁 / 版本历史 / 审核意见与发布 / 客户链接 / 报告内容固定视口。
- *  当前客户 / AI分析由调用方给定：薄壳页来自页头案例下拉（header-select 插槽），工作区来自 URL 参数。
- *  page = 薄壳页模式：面板自渲染页头（「去预览」入口），与预览面板同一套页头约定。 */
+/** 审核发布面板（G10 拆分页；客户工作区批 2 由页面抽出、批 4 去薄壳页模式）：发布门禁 / 版本历史 /
+ *  审核意见与发布 / 客户链接 / 报告内容固定视口。当前客户 / AI分析由客户工作区从 URL 参数解析后给定；
+ *  「去预览」与门禁「前往处理」经 navigate 事件交工作区切 Tab（不跳路由）。 */
 const props = defineProps<{
   customer: Customer | null
   case: AnalysisCase | null
-  page?: boolean
-  /** 薄壳页：名下是否有任何AI分析（false → 页面级「暂无AI分析」空态；工作区不走该分支） */
-  hasCases?: boolean
 }>()
 const emit = defineEmits<{
-  /** 发布 / 客户链接轮换成功后通知调用方（工作区刷新徽标；薄壳页无监听） */
+  /** 发布 / 客户链接轮换成功后通知调用方（工作区刷新徽标） */
   changed: []
+  /** 页内引导：请工作区切到指定 Tab（不跳路由） */
+  navigate: [target: WorkspaceNavigate]
 }>()
-
-const router = useRouter()
-
-const hasCases = computed(() => props.hasCases ?? false)
 
 const {
   publishing,
@@ -43,59 +36,33 @@ const {
   h5FullUrl,
   formatDateTime,
   gateTargetLabel,
-  goTarget,
   switchVersion,
   handlePublish,
   copyLink,
   handleRegenerateLink,
   downloadPdf,
 } = useCaseReport({
-  pageContextPrefix: props.page ? '标准化报告生成 / 审核发布' : '',
   caseId: () => props.case?.id ?? null,
-  customerName: () => props.customer?.name ?? '—',
   onChanged: () => emit('changed'),
 })
 
-function goPreview(): void {
-  void router.push({
-    path: '/report-preview',
-    query: props.case !== null ? { caseId: String(props.case.id) } : {},
-  })
+/** 发布门禁「前往处理」：工作区内切 Tab（OCR 校验 / AI 分析对应内层 Tab） */
+function goTarget(target: string): void {
+  emit('navigate', workspaceNavForTarget(target))
 }
 
-function goCustomers(): void {
-  void router.push('/customers')
+function goPreview(): void {
+  emit('navigate', { tab: 'preview' })
 }
 </script>
 
 <template>
-  <div class="report-page" :class="{ 'is-page': page }">
-    <PageHeader
-      v-if="page"
-      title="审核发布"
-      subtitle="四项发布门禁 · 医生审核意见随快照留痕 · 已发布版本不可覆盖（修改生成新版本）"
-    >
-      <template #actions>
-        <slot name="header-select" />
-        <el-button v-if="hasCases" size="large" @click="goPreview">
-          <el-icon class="btn-icon"><Document /></el-icon>去预览
-        </el-button>
-      </template>
-    </PageHeader>
-
+  <div class="report-page">
     <el-alert type="warning" :closable="false" show-icon class="demo-banner">
       <template #title>{{ result?.template.note ?? '报告结构为演示模板（is_demo）' }}</template>
     </el-alert>
 
-    <template v-if="page && !hasCases">
-      <div class="hssm-card">
-        <EmptyState title="暂无AI分析" desc="报告按AI分析生成：请先创建客户与AI分析">
-          <el-button type="primary" @click="goCustomers">前往客户列表</el-button>
-        </EmptyState>
-      </div>
-    </template>
-
-    <template v-else-if="!stateGatePassed">
+    <template v-if="!stateGatePassed">
       <div class="hssm-card">
         <EmptyState
           title="尚未计算八大系统状态"
@@ -187,7 +154,7 @@ function goCustomers(): void {
       <div v-if="!latest" class="hssm-card">
         <EmptyState
           title="尚未生成报告"
-          desc="全链路结果就绪后，在「报告预览」页生成报告草稿，再回到本页审核与发布"
+          desc="全链路结果就绪后，在「报告预览」Tab 生成报告草稿，再回到本 Tab 审核与发布"
         >
           <el-button type="primary" @click="goPreview">
             <el-icon class="btn-icon"><Document /></el-icon>去报告预览生成草稿
@@ -255,17 +222,10 @@ function goCustomers(): void {
         </div>
       </div>
     </template>
-
-    <footer v-if="page" class="page-footer">
-      医学边界：报告为审核后客户发布报告（单一模板）；内容快照固化于发布时点，其后源数据变化不影响已发布版本；
-      已发布版本不可覆盖，修改须生成新版本；对外 AI 内容须医生审核；报告结构为演示模板（D09 转正前 is_demo）。
-    </footer>
   </div>
 </template>
 
 <style scoped>
-/* 整页内边距仅薄壳页模式；工作区右列内不再留白 */
-.report-page.is-page { padding: 16px 24px 32px; }
 .demo-banner { margin-bottom: 12px; }
 .hssm-card { background: #fff; border: 1px solid var(--hssm-border, #e5eaf0); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
 .card-title { font-size: 15px; font-weight: 600; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }

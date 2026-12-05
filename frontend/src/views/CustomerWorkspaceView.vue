@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useElementSize } from '@vueuse/core'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
-import { Plus } from '@element-plus/icons-vue'
+import { Folder, Plus } from '@element-plus/icons-vue'
 import { getCaseAiAnalysis } from '@/api/aiAnalysis'
 import { createCase, listCases } from '@/api/cases'
 import { getCustomer } from '@/api/customers'
@@ -17,6 +17,13 @@ import ReportPreviewPanel from '@/components/workspace/ReportPreviewPanel.vue'
 import ReportPublishPanel from '@/components/workspace/ReportPublishPanel.vue'
 import ReportUploadPanel from '@/components/workspace/ReportUploadPanel.vue'
 import { normalizeAnalysisTab, type AnalysisTabKey } from '@/components/workspace/analysisTabs'
+import {
+  WORKSPACE_TABS,
+  WORKSPACE_TAB_LABELS,
+  normalizeWorkspaceTab,
+  type WorkspaceNavigate,
+  type WorkspaceTabKey,
+} from '@/components/workspace/workspaceNav'
 import { usePageContext } from '@/composables/usePageContext'
 import { useCaseContextStore } from '@/stores/caseContext'
 import {
@@ -40,26 +47,17 @@ const customerId = Number(route.params.id)
 
 // ---------------------------------------------------------------- Tab 与面板
 
-type WorkspaceTab = 'upload' | 'ocr' | 'analysis' | 'preview' | 'publish'
+const TABS: { key: WorkspaceTabKey; label: string }[] = WORKSPACE_TABS.map((key) => ({
+  key,
+  label: WORKSPACE_TAB_LABELS[key],
+}))
 
-const TABS: { key: WorkspaceTab; label: string }[] = [
-  { key: 'upload', label: '上传报告' },
-  { key: 'ocr', label: 'OCR 校验' },
-  { key: 'analysis', label: 'AI 分析' },
-  { key: 'preview', label: '报告预览' },
-  { key: 'publish', label: '审核发布' },
-]
-
-const PANELS: Record<WorkspaceTab, Component> = {
+const PANELS: Record<WorkspaceTabKey, Component> = {
   upload: ReportUploadPanel,
   ocr: OcrReviewPanel,
   analysis: AiAnalysisPanel,
   preview: ReportPreviewPanel,
   publish: ReportPublishPanel,
-}
-
-function normalizeTab(value: unknown): WorkspaceTab | null {
-  return typeof value === 'string' && TABS.some((t) => t.key === value) ? (value as WorkspaceTab) : null
 }
 
 function queryNumber(key: string): number | null {
@@ -147,20 +145,18 @@ async function loadSignals(): Promise<void> {
 // ---------------------------------------------------------------- Tab / 内层 Tab（URL 驱动）
 
 /** 缺省 Tab：有可分析报告 → AI 分析，否则 → 上传报告；徽标数据未到时为 null（右列显示加载） */
-const tab = computed<WorkspaceTab | null>(() => {
-  const explicit = normalizeTab(route.query.tab)
+const tab = computed<WorkspaceTabKey | null>(() => {
+  const explicit = normalizeWorkspaceTab(route.query.tab)
   if (explicit !== null) return explicit
   return signalsReady.value ? (hasCalculableReport.value ? 'analysis' : 'upload') : null
 })
 
 const section = computed<AnalysisTabKey>(() => normalizeAnalysisTab(route.query.section))
 
-const panelProps = computed(() =>
-  tab.value === 'analysis' ? { hasCases: true, section: section.value } : { hasCases: true },
-)
+const panelProps = computed(() => (tab.value === 'analysis' ? { section: section.value } : {}))
 
 function onTabChange(name: string | number): void {
-  const key = normalizeTab(name)
+  const key = normalizeWorkspaceTab(name)
   if (key === null || key === tab.value) return
   setQuery({ tab: key })
   // 切到 OCR 校验等 Tab 时顺带刷新徽标（从校验详情返回后的状态流转）
@@ -169,6 +165,11 @@ function onTabChange(name: string | number): void {
 
 function onSection(value: AnalysisTabKey): void {
   if (route.query.section !== value) setQuery({ section: value })
+}
+
+/** 面板页内引导（去 OCR 校验 / 去审核发布 / 门禁前往处理）：工作区内切 Tab，不跳路由 */
+function onNavigate(target: WorkspaceNavigate): void {
+  setQuery(target.section ? { tab: target.tab, section: target.section } : { tab: target.tab })
 }
 
 // ---------------------------------------------------------------- 宽窄屏（按实测宽度，不看视口）
@@ -413,8 +414,11 @@ onMounted(() => {
       <!-- 列表-详情：左列AI分析表（宽屏切换器）/ 右列卡片式 Tab + 当前面板 -->
       <div ref="bodyEl" class="ws-body" :class="{ narrow }">
         <aside v-if="!narrow" class="hssm-card case-nav">
-          <div class="nav-head">AI分析（{{ cases.length }}）</div>
-          <div v-if="cases.length === 0" class="nav-empty">暂无AI分析</div>
+          <div class="nav-head">AI分析<template v-if="cases.length > 0">（{{ cases.length }}）</template></div>
+          <div v-if="cases.length === 0" class="nav-empty">
+            <el-icon :size="18" class="nav-empty-icon"><Folder /></el-icon>
+            <span>暂无AI分析</span>
+          </div>
           <div
             v-for="c in cases"
             :key="c.id"
@@ -440,7 +444,7 @@ onMounted(() => {
           <div v-if="cases.length === 0" class="hssm-card ws-empty">
             <EmptyState
               title="该客户暂无AI分析"
-              :desc="`上传的报告必须挂到具体AI分析；请先为「${customer.name}」创建AI分析`"
+              desc="创建第一个AI分析后，即可上传报告、OCR 校验并生成报告"
             >
               <el-button type="primary" @click="openCreateDialog">创建AI分析</el-button>
             </EmptyState>
@@ -471,21 +475,25 @@ onMounted(() => {
               </el-tab-pane>
             </el-tabs>
 
-            <div v-if="tab === null" v-loading="true" class="hssm-card ws-loading" />
-            <!-- ws-panel 容器：八大系统 / 疾病风险栅格按容器宽度让位（批 1 追加的 @container 规则） -->
-            <div v-else class="ws-panel">
-              <KeepAlive>
-                <component
-                  :is="PANELS[tab]"
-                  :key="tab"
-                  :customer="customer"
-                  :case="currentCase"
-                  v-bind="panelProps"
-                  @busy="uploading = $event"
-                  @changed="loadSignals"
-                  @update:section="onSection"
-                />
-              </KeepAlive>
+            <div v-if="tab === null" v-loading="true" class="hssm-card ws-card ws-loading" />
+            <!-- 右列白色整块容器（设计稿 P17 / P18）：卡片式 Tab 挂在容器上沿、激活 Tab 与容器连成一体；
+                 内层 .ws-panel 容器让八大系统 / 疾病风险栅格按容器宽度让位（批 1 追加的 @container 规则） -->
+            <div v-else class="hssm-card ws-card">
+              <div class="ws-panel">
+                <KeepAlive>
+                  <component
+                    :is="PANELS[tab]"
+                    :key="tab"
+                    :customer="customer"
+                    :case="currentCase"
+                    v-bind="panelProps"
+                    @busy="uploading = $event"
+                    @changed="loadSignals"
+                    @navigate="onNavigate"
+                    @update:section="onSection"
+                  />
+                </KeepAlive>
+              </div>
             </div>
           </template>
         </section>
@@ -708,17 +716,32 @@ onMounted(() => {
 }
 
 .nav-empty {
-  padding: 28px 16px;
-  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 26px 16px;
   font-size: 13px;
   color: var(--hssm-text-muted);
   border-top: 1px solid var(--hssm-border);
 }
 
-/* 右列：卡片式工作区 Tab（外重）+ 面板内的下划线式内层 Tab（内轻） */
+.nav-empty-icon {
+  font-size: 18px;
+}
+
+/* 右列：卡片式工作区 Tab（外重）+ 白色整块容器 + 面板内的下划线式内层 Tab（内轻） */
 .ws-right {
   flex: 1;
   min-width: 0;
+}
+
+/* 白色整块容器（设计稿 P17 / P18）：不画上边框——表头的底边线就是容器的上沿，激活 Tab 的白色底边盖住它，
+   形成「Tab 挂在容器上」的连通外观 */
+.ws-card {
+  border-top: none;
+  border-radius: 0 var(--hssm-radius-card) var(--hssm-radius-card) var(--hssm-radius-card);
+  padding: 16px;
 }
 
 .ws-panel {
@@ -726,20 +749,42 @@ onMounted(() => {
   min-width: 0;
 }
 
+/* 面板最后一张卡不再留下边距（容器自带 16px 内边距） */
+.ws-panel :deep(.hssm-card:last-child) {
+  margin-bottom: 0;
+}
+
 .ws-loading {
   min-height: 320px;
 }
 
+/* 无案例空态卡：内容居中的高卡（设计稿 P19） */
 .ws-empty {
-  padding: 48px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 580px;
+  padding: 24px;
 }
 
+/* Tab 条紧贴容器：表头底边线即容器上沿；非激活 Tab 浅灰、激活 Tab 白底 + 主色顶边 */
 .ws-tabs :deep(.el-tabs__header) {
-  margin-bottom: 16px;
+  margin-bottom: 0;
+  border-bottom-color: var(--hssm-border);
 }
 
-/* 卡片式 Tab 的激活项加主色顶边（与设计稿 P17 一致） */
+.ws-tabs :deep(.el-tabs__nav) {
+  border-color: var(--hssm-border);
+  border-radius: 8px 8px 0 0;
+}
+
+.ws-tabs :deep(.el-tabs__item) {
+  background: var(--hssm-surface-alt);
+  border-left-color: var(--hssm-border);
+}
+
 .ws-tabs :deep(.el-tabs__item.is-active) {
+  background: var(--hssm-surface);
   box-shadow: inset 0 2px 0 var(--hssm-primary);
 }
 

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { MagicStick } from '@element-plus/icons-vue'
 import {
@@ -11,15 +10,13 @@ import {
 } from '@/api/aiAnalysis'
 import { getCaseState } from '@/api/state'
 import { listMyOcrTasks, updateOcrTaskSelection } from '@/api/ocr'
-import EmptyState from '@/components/EmptyState.vue'
-import PageHeader from '@/components/PageHeader.vue'
 import IndicatorsTab from '@/components/analysis/IndicatorsTab.vue'
 import SystemsTab from '@/components/analysis/SystemsTab.vue'
 import RiskTab from '@/components/analysis/RiskTab.vue'
 import InterpretationTab from '@/components/analysis/InterpretationTab.vue'
 import InterventionsTab from '@/components/analysis/InterventionsTab.vue'
 import { ANALYSIS_TAB_LABELS, normalizeAnalysisTab, type AnalysisTabKey } from '@/components/workspace/analysisTabs'
-import { usePageContext } from '@/composables/usePageContext'
+import type { WorkspaceNavigate } from '@/components/workspace/workspaceNav'
 import {
   AI_STAGE_LABELS,
   type AnalysisCase,
@@ -29,26 +26,22 @@ import {
   type OcrTaskListItem,
 } from '@/types/api'
 
-const router = useRouter()
-const { setContext } = usePageContext()
-
-/** AI 分析面板（三引擎；客户工作区批 2 由页面抽出）：任务信息条 / 进度 / 前置提示 / 参与分析的报告 / 内层五 Tab。
- *  当前客户 / AI分析由调用方给定：薄壳页来自页头案例下拉（header-select 插槽），工作区来自 URL 参数。
- *  page = 薄壳页模式：面板自渲染页头与页脚——「AI 分析 / 重新分析」启动按钮随正文状态，故留在面板内。
- *  内层 Tab 由调用方掌控（section / update:section）：薄壳页与 ?tab= 同步，工作区与 ?section= 同步。 */
+/** AI 分析面板（三引擎；客户工作区批 2 由页面抽出、批 4 去薄壳页模式）：任务信息条 / 进度 / 前置提示 /
+ *  参与分析的报告 / 内层五 Tab。当前客户 / AI分析由客户工作区从 URL 参数解析后给定。
+ *  「AI 分析 / 重新分析」启动按钮落在报告条右端（随正文状态）；
+ *  内层 Tab 由调用方掌控（section / update:section，与 ?section= 同步）；页内引导（去 OCR 校验）经 navigate 事件交工作区切 Tab。 */
 const props = defineProps<{
   customer: Customer | null
   case: AnalysisCase | null
-  page?: boolean
-  /** 薄壳页：名下是否有任何AI分析（false → 页面级「暂无AI分析」空态；工作区不走该分支） */
-  hasCases?: boolean
   /** 当前内层 Tab（缺省「八大系统」） */
   section?: string
 }>()
 const emit = defineEmits<{
   'update:section': [tab: AnalysisTabKey]
-  /** 启动 / 取消 / 重试 / 勾选变化、任务结束后通知调用方（工作区刷新徽标；薄壳页无监听） */
+  /** 启动 / 取消 / 重试 / 勾选变化、任务结束后通知调用方（工作区刷新徽标） */
   changed: []
+  /** 页内引导：请工作区切到指定 Tab（不跳路由） */
+  navigate: [target: WorkspaceNavigate]
 }>()
 
 const selectedCaseId = computed(() => props.case?.id ?? null)
@@ -98,7 +91,6 @@ async function toggleReportSelection(task: OcrTaskListItem, selected: boolean): 
   }
 }
 
-const hasCases = computed(() => props.hasCases ?? false)
 const calculableCount = computed(() => stateResult.value?.calculable_task_count ?? 0)
 const indicatorsConfirmed = computed(() => calculableCount.value > 0)
 
@@ -130,12 +122,6 @@ const stageIndex = computed(() => {
   return inFlight.value ? 0 : analyzed.value ? 3 : 0
 })
 
-const demoMark = computed(
-  () => analysis.value?.latest_task?.is_demo ?? stateResult.value?.is_demo ?? false,
-)
-
-const customerName = computed(() => props.customer?.name ?? '—')
-
 function formatDateTime(value: string | null): string {
   return value ? value.slice(0, 16).replace('T', ' ') : '—'
 }
@@ -149,8 +135,10 @@ const activeTab = computed<AnalysisTabKey>({
   set: (tab) => emit('update:section', tab),
 })
 
+/** 内层 Tab 组件上抛的导航：'ocr' → 请工作区切 Tab；其余按内层 Tab 名切换 */
 function handleTabNavigate(tab: string): void {
-  activeTab.value = normalizeAnalysisTab(tab)
+  if (tab === 'ocr') emit('navigate', { tab: 'ocr' })
+  else activeTab.value = normalizeAnalysisTab(tab)
 }
 
 // ---------------------------------------------------------------- 加载
@@ -168,9 +156,6 @@ async function loadCaseData(): Promise<void> {
     analysis.value = ai
     ocrTasks.value = ocr.items
     refreshToken.value += 1
-    if (props.page) {
-      setContext(`AI 辅助分析 / AI 分析 / ${customerName.value}`)
-    }
   } catch {
     // 加载失败由拦截器提示；页面呈现空态
   } finally {
@@ -258,16 +243,9 @@ async function handleCancel(): Promise<void> {
   }
 }
 
-function goCustomers(): void {
-  void router.push('/customers')
-}
-
+/** 页内引导「前往 OCR 校验 / 管理勾选」：请工作区切到「OCR 校验」Tab（固定到当前AI分析，勾选控件直接可见） */
 function goOcrReview(): void {
-  // 带案例：OCR 校验列表按该案例预筛选并显示「全部」，勾选控件直接可见
-  void router.push({
-    path: '/ocr-review',
-    ...(selectedCaseId.value !== null ? { query: { caseId: String(selectedCaseId.value) } } : {}),
-  })
+  emit('navigate', { tab: 'ocr' })
 }
 
 // ---------------------------------------------------------------- 轮询（任务进行中 3s 刷新 brief）
@@ -309,213 +287,167 @@ onUnmounted(stopPolling)
 
 <template>
   <div class="ai-page">
-    <PageHeader
-      v-if="page"
-      title="AI 分析"
-      subtitle="三引擎 AI 分析（State → Decision → Knowledge）· 一次分析产出五类内容 · 结论须经医生审核"
+    <!-- 任务信息条 -->
+    <el-alert v-if="analyzed" type="info" :closable="false" show-icon class="info-banner">
+      <template #title>
+        模型 {{ fullTask?.model_version ?? '—' }}
+        · 任务 #{{ fullTask?.id }}
+        · 生成时间 {{ formatDateTime(fullTask?.finished_at ?? fullTask?.created_at ?? null) }}
+        · 结论由 AI 产生，须经医生审核后发布
+        <span v-if="fullTask?.is_demo" class="demo-mark inline">演示态</span>
+      </template>
+    </el-alert>
+
+    <!-- 进行中：三阶段进度（三引擎任务）/ 通用占用提示（旧类型任务，含僵尸任务取消出口） -->
+    <div v-if="inFlight" class="hssm-card progress-card">
+      <div class="progress-head">
+        <span class="progress-title">AI 分析进行中</span>
+        <el-button size="small" :loading="taskBusy" @click="handleCancel">取消</el-button>
+      </div>
+      <template v-if="inFlightTask?.analysis_type === 'full_analysis'">
+        <el-steps :active="stageIndex" align-center finish-status="success" process-status="process">
+          <el-step title="系统状态推导" description="State 引擎" />
+          <el-step title="风险与干预决策" description="Decision 引擎" />
+          <el-step title="专业解读生成" description="Knowledge 引擎" />
+        </el-steps>
+        <p class="progress-note">
+          当前阶段：{{ fullTask?.stage ? AI_STAGE_LABELS[fullTask.stage] ?? fullTask.stage : '排队中' }}
+          · 完成后本页各 Tab 自动刷新（local_demo 同步执行；在线 Provider 由 worker 异步执行）
+        </p>
+      </template>
+      <template v-else>
+        <p class="progress-note legacy">
+          任务 #{{ inFlightTask?.id }}（历史解释任务，创建于
+          {{ formatDateTime(inFlightTask?.created_at ?? null) }}）处于进行中状态，
+          阻碍新的三引擎分析启动。若该任务长期无进展（如服务重启导致队列消息丢失的遗留任务），
+          可点击右上角「取消」解除占用；取消仅改任务状态，历史记录保留。
+        </p>
+      </template>
+    </div>
+
+    <!-- 失败：错误 + 重试 -->
+    <el-alert
+      v-else-if="failed"
+      type="error"
+      :closable="false"
+      show-icon
+      class="info-banner"
+      :title="`AI 分析失败${fullTask?.error ? `：${fullTask.error}` : ''}`"
     >
-      <template #actions>
-        <slot name="header-select" />
+      <el-button size="small" type="primary" plain :loading="taskBusy" @click="handleRetry">
+        重试
+      </el-button>
+    </el-alert>
+
+    <!-- 指标未确认：分析前置引导 -->
+    <el-alert
+      v-else-if="!indicatorsConfirmed"
+      type="warning"
+      :closable="false"
+      show-icon
+      class="info-banner"
+    >
+      <template #title>
+        该AI分析尚无已确认指标（AI 分析前置）：请先完成 OCR 校验，或在 OCR 校验列表勾选参与分析的报告
+        <el-button size="small" type="primary" plain @click="goOcrReview">前往 OCR 校验</el-button>
+      </template>
+    </el-alert>
+
+    <!-- 参与分析的报告（Tab 上方；列表最多 5 条可见、超出滚动；分析前可勾选，分析后置灰） -->
+    <div class="hssm-card reports-strip">
+      <div class="strip-head">
+        <span class="strip-label">
+          参与分析的报告（{{ caseReports.length }} 份可参与，已勾选 {{ selectedReports.length }}）
+        </span>
+        <a class="a-link" @click="goOcrReview">管理勾选 →</a>
+        <span class="strip-note">
+          {{ selectionLocked ? '已分析：如需调整参与的报告，请到 OCR 校验列表勾选后重新分析' : '分析前可勾选；修改只影响本次分析' }}
+        </span>
+        <!-- 「AI 分析 / 重新分析」启动按钮落在报告条右端（随正文状态） -->
         <el-tooltip
-          v-if="hasCases && !indicatorsConfirmed"
+          :disabled="indicatorsConfirmed"
           content="AI 分析以已确认指标为输入：请先完成 OCR 校验（确认后存在可计算任务）"
           placement="top"
         >
-          <span>
-            <el-button type="primary" size="large" disabled>
+          <span class="strip-start">
+            <el-button v-if="!indicatorsConfirmed" type="primary" size="small" disabled>
               <el-icon class="btn-icon"><MagicStick /></el-icon>AI 分析
+            </el-button>
+            <el-button
+              v-else
+              type="primary"
+              size="small"
+              :loading="starting"
+              :disabled="inFlight || taskBusy"
+              @click="handleStart"
+            >
+              <el-icon v-if="!starting" class="btn-icon"><MagicStick /></el-icon>
+              {{ analyzed ? '重新分析' : 'AI 分析' }}
             </el-button>
           </span>
         </el-tooltip>
-        <el-button
-          v-else-if="hasCases"
-          type="primary"
-          size="large"
-          :loading="starting"
-          :disabled="inFlight || taskBusy"
-          @click="handleStart"
-        >
-          <el-icon v-if="!starting" class="btn-icon"><MagicStick /></el-icon>
-          {{ analyzed ? '重新分析' : 'AI 分析' }}
-        </el-button>
-        <span v-if="demoMark" class="demo-mark">演示数据</span>
-      </template>
-    </PageHeader>
-
-    <template v-if="page && !hasCases">
-      <div class="hssm-card">
-        <EmptyState
-          title="暂无AI分析"
-          desc="请先在客户列表创建客户与AI分析，并上传报告完成 OCR 校验"
-        >
-          <el-button type="primary" @click="goCustomers">前往客户列表</el-button>
-        </EmptyState>
       </div>
-    </template>
-
-    <template v-else>
-      <!-- 任务信息条 -->
-      <el-alert v-if="analyzed" type="info" :closable="false" show-icon class="info-banner">
-        <template #title>
-          模型 {{ fullTask?.model_version ?? '—' }}
-          · 任务 #{{ fullTask?.id }}
-          · 生成时间 {{ formatDateTime(fullTask?.finished_at ?? fullTask?.created_at ?? null) }}
-          · 结论由 AI 产生，须经医生审核后发布
-          <span v-if="fullTask?.is_demo" class="demo-mark inline">演示态</span>
-        </template>
-      </el-alert>
-
-      <!-- 进行中：三阶段进度（三引擎任务）/ 通用占用提示（旧类型任务，含僵尸任务取消出口） -->
-      <div v-if="inFlight" class="hssm-card progress-card">
-        <div class="progress-head">
-          <span class="progress-title">AI 分析进行中</span>
-          <el-button size="small" :loading="taskBusy" @click="handleCancel">取消</el-button>
-        </div>
-        <template v-if="inFlightTask?.analysis_type === 'full_analysis'">
-          <el-steps :active="stageIndex" align-center finish-status="success" process-status="process">
-            <el-step title="系统状态推导" description="State 引擎" />
-            <el-step title="风险与干预决策" description="Decision 引擎" />
-            <el-step title="专业解读生成" description="Knowledge 引擎" />
-          </el-steps>
-          <p class="progress-note">
-            当前阶段：{{ fullTask?.stage ? AI_STAGE_LABELS[fullTask.stage] ?? fullTask.stage : '排队中' }}
-            · 完成后本页各 Tab 自动刷新（local_demo 同步执行；在线 Provider 由 worker 异步执行）
-          </p>
-        </template>
-        <template v-else>
-          <p class="progress-note legacy">
-            任务 #{{ inFlightTask?.id }}（历史解释任务，创建于
-            {{ formatDateTime(inFlightTask?.created_at ?? null) }}）处于进行中状态，
-            阻碍新的三引擎分析启动。若该任务长期无进展（如服务重启导致队列消息丢失的遗留任务），
-            可点击右上角「取消」解除占用；取消仅改任务状态，历史记录保留。
-          </p>
-        </template>
-      </div>
-
-      <!-- 失败：错误 + 重试 -->
-      <el-alert
-        v-else-if="failed"
-        type="error"
-        :closable="false"
-        show-icon
-        class="info-banner"
-        :title="`AI 分析失败${fullTask?.error ? `：${fullTask.error}` : ''}`"
-      >
-        <el-button size="small" type="primary" plain :loading="taskBusy" @click="handleRetry">
-          重试
-        </el-button>
-      </el-alert>
-
-      <!-- 指标未确认：分析前置引导 -->
-      <el-alert
-        v-else-if="!indicatorsConfirmed"
-        type="warning"
-        :closable="false"
-        show-icon
-        class="info-banner"
-      >
-        <template #title>
-          该AI分析尚无已确认指标（AI 分析前置）：请先完成 OCR 校验，或在 OCR 校验列表勾选参与分析的报告
-          <el-button size="small" type="primary" plain @click="goOcrReview">前往 OCR 校验</el-button>
-        </template>
-      </el-alert>
-
-      <!-- 参与分析的报告（Tab 上方；列表最多 5 条可见、超出滚动；分析前可勾选，分析后置灰） -->
-      <div class="hssm-card reports-strip">
-        <div class="strip-head">
-          <span class="strip-label">
-            参与分析的报告（{{ caseReports.length }} 份可参与，已勾选 {{ selectedReports.length }}）
+      <!-- 行高固定 28px：≤5 条不设 overflow（任何系统设置下都不出滚动条），>5 条才允许滚动 -->
+      <ul v-if="caseReports.length" class="report-list" :class="{ scrollable: caseReports.length > REPORT_VISIBLE_MAX }">
+        <li v-for="t in caseReports" :key="t.id" class="report-item">
+          <el-checkbox
+            :model-value="t.selected_for_analysis"
+            :disabled="selectionLocked || switchingReportId !== null"
+            :title="selectionLocked ? '已分析，勾选已锁定；调整请到 OCR 校验列表勾选后重新分析' : '勾选后参与本次 AI 分析；取消后指标与报告同步排除'"
+            @change="(v: boolean | string | number) => toggleReportSelection(t, Boolean(v))"
+          />
+          <span class="report-name" :title="t.file.original_filename">{{ t.file.original_filename }}</span>
+          <span class="report-meta" :title="'取得计算资格时间'">
+            校验确认 {{ reportTime(t) }}
           </span>
-          <a class="a-link" @click="goOcrReview">管理勾选 →</a>
-          <span class="strip-note">
-            {{ selectionLocked ? '已分析：如需调整参与的报告，请到 OCR 校验列表勾选后重新分析' : '分析前可勾选；修改只影响本次分析' }}
-          </span>
-          <!-- 工作区模式：「AI 分析 / 重新分析」启动按钮落在报告条右端（薄壳页位于页头；页头变体随薄壳退役删除） -->
-          <el-tooltip
-            v-if="!page"
-            :disabled="indicatorsConfirmed"
-            content="AI 分析以已确认指标为输入：请先完成 OCR 校验（确认后存在可计算任务）"
-            placement="top"
-          >
-            <span class="strip-start">
-              <el-button v-if="!indicatorsConfirmed" type="primary" size="small" disabled>
-                <el-icon class="btn-icon"><MagicStick /></el-icon>AI 分析
-              </el-button>
-              <el-button
-                v-else
-                type="primary"
-                size="small"
-                :loading="starting"
-                :disabled="inFlight || taskBusy"
-                @click="handleStart"
-              >
-                <el-icon v-if="!starting" class="btn-icon"><MagicStick /></el-icon>
-                {{ analyzed ? '重新分析' : 'AI 分析' }}
-              </el-button>
-            </span>
-          </el-tooltip>
-        </div>
-        <!-- 行高固定 28px：≤5 条不设 overflow（任何系统设置下都不出滚动条），>5 条才允许滚动 -->
-        <ul v-if="caseReports.length" class="report-list" :class="{ scrollable: caseReports.length > REPORT_VISIBLE_MAX }">
-          <li v-for="t in caseReports" :key="t.id" class="report-item">
-            <el-checkbox
-              :model-value="t.selected_for_analysis"
-              :disabled="selectionLocked || switchingReportId !== null"
-              :title="selectionLocked ? '已分析，勾选已锁定；调整请到 OCR 校验列表勾选后重新分析' : '勾选后参与本次 AI 分析；取消后指标与报告同步排除'"
-              @change="(v: boolean | string | number) => toggleReportSelection(t, Boolean(v))"
-            />
-            <span class="report-name" :title="t.file.original_filename">{{ t.file.original_filename }}</span>
-            <span class="report-meta" :title="'取得计算资格时间'">
-              校验确认 {{ reportTime(t) }}
-            </span>
-          </li>
-        </ul>
-        <p v-else class="strip-empty">暂无可参与分析的报告——请先上传报告并完成校验确认（已校验报告默认全部参与）</p>
-      </div>
+        </li>
+      </ul>
+      <p v-else class="strip-empty">暂无可参与分析的报告——请先上传报告并完成校验确认（已校验报告默认全部参与）</p>
+    </div>
 
-      <!-- 五 Tab -->
-      <el-tabs v-model="activeTab" class="analysis-tabs">
-        <el-tab-pane :label="TAB_LABELS.indicators" name="indicators" lazy>
-          <IndicatorsTab
-            v-if="selectedCaseId !== null"
-            :case-id="selectedCaseId"
-            :refresh-token="refreshToken"
-            @navigate="handleTabNavigate"
-          />
-        </el-tab-pane>
-        <el-tab-pane :label="TAB_LABELS.systems" name="systems">
-          <SystemsTab
-            v-if="selectedCaseId !== null"
-            :case-id="selectedCaseId"
-            :refresh-token="refreshToken"
-          />
-        </el-tab-pane>
-        <el-tab-pane :label="TAB_LABELS.risk" name="risk" lazy>
-          <RiskTab v-if="selectedCaseId !== null" :case-id="selectedCaseId" :refresh-token="refreshToken" />
-        </el-tab-pane>
-        <el-tab-pane :label="TAB_LABELS.interpretation" name="interpretation" lazy>
-          <InterpretationTab
-            v-if="selectedCaseId !== null"
-            :case-id="selectedCaseId"
-            :refresh-token="refreshToken"
-          />
-        </el-tab-pane>
-        <el-tab-pane :label="TAB_LABELS.interventions" name="interventions" lazy>
-          <InterventionsTab
-            v-if="selectedCaseId !== null"
-            :case-id="selectedCaseId"
-            :refresh-token="refreshToken"
-          />
-        </el-tab-pane>
-      </el-tabs>
+    <!-- 五 Tab -->
+    <el-tabs v-model="activeTab" class="analysis-tabs">
+      <el-tab-pane :label="TAB_LABELS.indicators" name="indicators" lazy>
+        <IndicatorsTab
+          v-if="selectedCaseId !== null"
+          :case-id="selectedCaseId"
+          :refresh-token="refreshToken"
+          @navigate="handleTabNavigate"
+        />
+      </el-tab-pane>
+      <el-tab-pane :label="TAB_LABELS.systems" name="systems">
+        <SystemsTab
+          v-if="selectedCaseId !== null"
+          :case-id="selectedCaseId"
+          :refresh-token="refreshToken"
+          @navigate="handleTabNavigate"
+        />
+      </el-tab-pane>
+      <el-tab-pane :label="TAB_LABELS.risk" name="risk" lazy>
+        <RiskTab v-if="selectedCaseId !== null" :case-id="selectedCaseId" :refresh-token="refreshToken" />
+      </el-tab-pane>
+      <el-tab-pane :label="TAB_LABELS.interpretation" name="interpretation" lazy>
+        <InterpretationTab
+          v-if="selectedCaseId !== null"
+          :case-id="selectedCaseId"
+          :refresh-token="refreshToken"
+        />
+      </el-tab-pane>
+      <el-tab-pane :label="TAB_LABELS.interventions" name="interventions" lazy>
+        <InterventionsTab
+          v-if="selectedCaseId !== null"
+          :case-id="selectedCaseId"
+          :refresh-token="refreshToken"
+        />
+      </el-tab-pane>
+    </el-tabs>
 
-      <p v-if="page" class="page-note">
-        医学红线：AI 结论由三引擎分析产生并经校验墙校验（枚举/条数/闭集引用/禁词），引用规则码与知识片段（带依据类型）可追溯；
-        演示态（D13 登记：转正前置为业务方新版 PRD 交付）下规则表与代码种子演示文档为演示语料，不构成医学依据；
-        管理员上传的知识文档即正式（D13 / D05 登记），本页演示标注随任务 is_demo 如实变化。
-        医生分块确认已归报告级审核：报告发布必经医生审核且已发布版本不可覆盖；无数据 / 无依据系统显式「证据不足」，不编造结论。
-      </p>
-    </template>
+    <p class="page-note">
+      医学红线：AI 结论由三引擎分析产生并经校验墙校验（枚举/条数/闭集引用/禁词），引用规则码与知识片段（带依据类型）可追溯；
+      演示态（D13 登记：转正前置为业务方新版 PRD 交付）下规则表与代码种子演示文档为演示语料，不构成医学依据；
+      管理员上传的知识文档即正式（D13 / D05 登记），本页演示标注随任务 is_demo 如实变化。
+      医生分块确认已归报告级审核：报告发布必经医生审核且已发布版本不可覆盖；无数据 / 无依据系统显式「证据不足」，不编造结论。
+    </p>
   </div>
 </template>
 

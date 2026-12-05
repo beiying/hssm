@@ -123,7 +123,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
       <div class="hssm-card">
         <EmptyState
           title="尚无风险结论"
-          desc="疾病风险由三引擎 AI 分析产出（白名单闭集 + 四级等级）：点击页头「AI 分析」启动分析"
+          desc="疾病风险由三引擎 AI 分析产出（白名单闭集 + 四级等级）：点击「AI 分析」启动分析"
         />
       </div>
     </template>
@@ -422,20 +422,8 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
   align-items: stretch;
 }
 
-@media (max-width: 1280px) {
-  .risk-grid {
-    grid-template-columns: repeat(2, minmax(280px, 1fr));
-  }
-}
-
-@media (max-width: 680px) {
-  .risk-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* 容器驱动（客户工作区批 1）：祖先挂 ws-panel 容器（工作区右列面板，批 3 接线）时按容器宽度让位，
-   1440 视口右列约 852px → 2 列；整页形态下无该容器，规则不生效。 */
+/* 容器驱动（客户工作区）：按所在 ws-panel 容器（工作区右列）的宽度让位——
+   1440 视口右列约 852px → 2 列；容器 > 900px 走基础列数。 */
 @container ws-panel (max-width: 900px) {
   .risk-grid {
     grid-template-columns: repeat(2, minmax(280px, 1fr));
@@ -445,13 +433,6 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 @container ws-panel (max-width: 600px) {
   .risk-grid {
     grid-template-columns: 1fr;
-  }
-}
-
-/* 宽容器显式回到基础列数：压过仍在生效的旧视口断点（薄壳页 /ai-analysis 退役时随 @media 一并清理，批 4） */
-@container ws-panel (min-width: 901px) {
-  .risk-grid {
-    grid-template-columns: repeat(3, minmax(280px, 1fr));
   }
 }
 

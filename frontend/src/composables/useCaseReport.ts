@@ -1,5 +1,4 @@
 import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   generateReport,
@@ -8,17 +7,12 @@ import {
   publishReport,
   regenerateH5Link,
 } from '@/api/report'
-import { usePageContext } from '@/composables/usePageContext'
 import type { CaseReportResult } from '@/types/api'
 
-/** 案例报告逻辑的输入：当前案例与客户由面板 props 给定（薄壳页来自案例下拉，工作区来自 URL 参数） */
+/** 案例报告逻辑的输入：当前案例由面板 props 给定（工作区从 URL 参数解析） */
 export interface CaseReportInput {
-  /** 面包屑文案前缀；空串 = 不写页面上下文（工作区的页头由外壳统一设置） */
-  pageContextPrefix: string
   /** 当前AI分析 id：null = 未选 */
   caseId: () => number | null
-  /** 当前客户名（面包屑 chip 用） */
-  customerName: () => string
   /** 草稿生成 / 发布 / 客户链接轮换成功后的回调（工作区据此刷新徽标；可选） */
   onChanged?: () => void
 }
@@ -27,11 +21,9 @@ export interface CaseReportInput {
  * 报告预览 / 审核发布两面板共享的案例报告逻辑（G10 同页拆分）：
  * 版本查看、草稿生成、发布、客户链接签发/轮换/复制/下载。
  * 两面板各自实例化；案例选择与案例列表加载由调用方负责（客户工作区批 2 起），换案例即重取报告。
+ * 门禁「前往处理」的落位由面板决定（工作区内切 Tab），本处只提供文案。
  */
 export function useCaseReport(input: CaseReportInput) {
-  const router = useRouter()
-  const { setContext } = usePageContext()
-
   const selectedCaseId = computed(() => input.caseId())
   const loading = ref(false)
   const generating = ref(false)
@@ -74,13 +66,6 @@ export function useCaseReport(input: CaseReportInput) {
     return '相关页面'
   }
 
-  function goTarget(target: string): void {
-    void router.push({
-      path: target,
-      query: selectedCaseId.value !== null ? { caseId: String(selectedCaseId.value) } : {},
-    })
-  }
-
   async function loadReport(): Promise<void> {
     if (selectedCaseId.value === null) return
     loading.value = true
@@ -89,9 +74,6 @@ export function useCaseReport(input: CaseReportInput) {
         selectedCaseId.value,
         viewVersionNo.value ?? undefined,
       )
-      if (input.pageContextPrefix) {
-        setContext(`${input.pageContextPrefix} / ${input.customerName() || '—'}`)
-      }
       if (result.value.latest?.status === 'draft') {
         reviewNote.value = reviewNote.value || result.value.latest.doctor_review_note || ''
       }
@@ -218,7 +200,6 @@ export function useCaseReport(input: CaseReportInput) {
     // 方法
     formatDateTime,
     gateTargetLabel,
-    goTarget,
     loadReport,
     switchVersion,
     handleGenerate,

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { getCaseAiAnalysis } from '@/api/aiAnalysis'
 import { getCaseState } from '@/api/state'
 import EmptyState from '@/components/EmptyState.vue'
@@ -27,7 +26,10 @@ const props = defineProps<{
   refreshToken: number
 }>()
 
-const router = useRouter()
+const emit = defineEmits<{
+  /** 页内引导：'ocr' → 请上层切到「OCR 校验」（工作区内切 Tab，不跳路由） */
+  (e: 'navigate', tab: string): void
+}>()
 
 const loading = ref(false)
 const stateResult = ref<CaseStateResult | null>(null)
@@ -181,7 +183,7 @@ function formatDateTime(value: string | null): string {
 }
 
 function goOcrReview(): void {
-  void router.push('/ocr-review')
+  emit('navigate', 'ocr')
 }
 
 async function load(): Promise<void> {
@@ -214,7 +216,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
           :desc="
             calculableCount === 0
               ? 'AI 分析以已确认指标为输入：请先上传报告并完成 OCR 校验（确认后存在有效映射的任务才可分析）'
-              : '该AI分析已具备可计算任务：点击页头「AI 分析」启动三引擎分析，产出八大系统结论'
+              : '该AI分析已具备可计算任务：点击「AI 分析」启动三引擎分析，产出八大系统结论'
           "
         >
           <el-button v-if="calculableCount === 0" @click="goOcrReview">前往 OCR 校验</el-button>
@@ -634,20 +636,8 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
   gap: 16px;
 }
 
-@media (max-width: 1280px) {
-  .system-grid {
-    grid-template-columns: repeat(2, minmax(220px, 1fr));
-  }
-}
-
-@media (max-width: 680px) {
-  .system-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* 容器驱动（客户工作区批 1 追加、批 3 接线）：祖先挂 ws-panel 容器（工作区右列）时按容器宽度让位——
-   1440 视口右列约 852px、1280 视口约 992px 均为 3 列（与设计稿 P17 / P20 一致）；薄壳整页无该容器，规则不生效。 */
+/* 容器驱动（客户工作区）：按所在 ws-panel 容器（工作区右列）的宽度让位——
+   1440 视口右列约 852px、1280 视口约 992px 均为 3 列（与设计稿 P17 / P20 一致）；容器 > 1000px 走基础列数。 */
 @container ws-panel (max-width: 1000px) {
   .system-grid {
     grid-template-columns: repeat(3, minmax(220px, 1fr));
@@ -663,13 +653,6 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 @container ws-panel (max-width: 460px) {
   .system-grid {
     grid-template-columns: 1fr;
-  }
-}
-
-/* 宽容器显式回到基础列数：压过仍在生效的旧视口断点（薄壳页 /ai-analysis 退役时随 @media 一并清理，批 4） */
-@container ws-panel (min-width: 1001px) {
-  .system-grid {
-    grid-template-columns: repeat(4, minmax(220px, 1fr));
   }
 }
 

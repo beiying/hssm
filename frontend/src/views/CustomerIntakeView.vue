@@ -193,10 +193,11 @@ function enterForExistingCustomer(): void {
   startForExisting(customer)
 }
 
+/** 建档向导完成 → 客户工作区「上传报告」Tab（带上新建的AI分析） */
 function goUpload(customerId: number, caseId?: number): void {
   void router.push({
-    path: '/report-upload',
-    query: caseId !== undefined ? { customerId: String(customerId), caseId: String(caseId) } : { customerId: String(customerId) },
+    path: `/customers/${customerId}`,
+    query: { tab: 'upload', ...(caseId !== undefined ? { caseId: String(caseId) } : {}) },
   })
 }
 

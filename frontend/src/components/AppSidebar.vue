@@ -4,17 +4,13 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
   ChatDotRound,
-  CircleCheck,
-  Document,
   DocumentChecked,
   Files,
   List,
-  MagicStick,
   Odometer,
   Reading,
   Setting,
   SwitchButton,
-  Upload,
   User,
   UserFilled,
 } from '@element-plus/icons-vue'
@@ -88,36 +84,17 @@ const roleScope = computed(() =>
 
 const initial = computed(() => auth.user?.display_name?.charAt(0) ?? '用')
 
-// 信息架构完整保留（对应 .pen AppSidebar）；G2+ 模块仅展示并标记待实现
+// 信息架构（customer-workspace，用户 2026-12-05 拍板）：「客户」主轴——工作台 / 客户列表 / 客户信息 / OCR 校验；
+// 报告上传 / AI 分析 / 报告预览 / 审核发布并入客户工作区（/customers/:id，侧栏高亮「客户列表」）。
+// 有意偏离 .pen 原型 AppSidebar 的功能模块分组（登记见设计稿第九节）；四项同组、不设分组标题（设计稿 P17 侧栏）。
 const navGroups: NavGroup[] = [
   {
     items: [
       { label: 'Dashboard 工作台', icon: Odometer, to: '/' },
       { label: '客户列表', icon: User, to: '/customers' },
-    ],
-  },
-  {
-    title: '客户数据上传',
-    items: [
-      // 向导流程（2026-10-24）：客户信息=建档向导起点，报告上传=独立上传页（P14/P15）
+      // 客户信息 = 建档向导起点（新客户）；OCR 校验 = 跨客户全局队列（工作区内另有固定到当前案例的「OCR 校验」Tab）
       { label: '客户信息', icon: Files, to: '/customer-intake' },
-      { label: '报告上传', icon: Upload, to: '/report-upload' },
       { label: 'OCR 校验', icon: DocumentChecked, to: '/ocr-review' },
-    ],
-  },
-  {
-    // AI-analysis-page（卡 2）：五页收敛单页五 Tab，侧栏收敛单项
-    title: 'AI 辅助分析',
-    items: [
-      { label: 'AI 分析', icon: MagicStick, to: '/ai-analysis' },
-    ],
-  },
-  {
-    title: '标准化报告生成',
-    items: [
-      // G10 拆分：报告预览以内容预览为主（草稿生成入口），审核发布承载门禁/审核/发布/链接
-      { label: '报告预览', icon: Document, to: '/report-preview' },
-      { label: '审核发布', icon: CircleCheck, to: '/report-publish' },
     ],
   },
 ]
