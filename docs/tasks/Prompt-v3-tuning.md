@@ -60,3 +60,10 @@
 - **顺手观察（未修）**：`pydantic_agent.py:153` `PydanticAIDeprecationWarning: usage`（worker 日志既有告警）。
 - **修改文件**：`app/ai/{prompts,pydantic_agent,contracts}.py`；新 `tests/test_prompt_v3.py`，改 `test_ai_evidence_contracts.py`；文档 2。
 - **下一建议**：另立小卡「知识模式输出 schema 收窄 + 墙驳回日志」（schema 可离线 TDD；dev 验收两次零重试）；达标后回本卡批 2（0015 种子 = 定稿文本、dev 硬删 v3 / v4 行、既有断言更新）。
+
+## 2026-12-05 更新：线上因 v2 缺条款致专业解读段失败——已手工切 v3（待用户审核登记）
+
+- **现象**：线上（ECS 内测环境，`rule_corpus` + DeepSeek）首次三引擎分析（任务 #10）在 knowledge 段两投均被墙驳回——模型对四格填 `insufficient` 无引用；线上激活的是迁移 0014 种下的 **v2**（数据库有激活行时优先于代码默认 v3），而「evidence_status 一律填 supported」条款只在 v3。dev 能过是因为 dev 库里激活的是 12-04 手工建的 v4。
+- **处置（A2，用户 2026-12-05 批准）**：容器内用 `prompt_service.create_version` + `activate` 为三段 `*_system` 新建 **v3（= 代码默认原文，逐字节核对一致）并激活**，v2 / v1 退役；写入前备份 `~/hssm-prompt_templates-pre-v3-20261205.csv`；重试任务 #10 **succeeded**（24 格全部 supported 带引用；state 首投即过、decision 与 knowledge 各重试一次后过——「零重试」仍未达标）。
+- **对本卡的影响**：线上现状与 dev 同形——三 key 各有手工激活的 v3 行（线上）/ v3–v4 行（dev）。**日后批 2 迁移种子须先处理存量行**（两环境都要硬删手工行再迁移，否则种子 v3 与存量撞 active / 唯一约束）。
+- **结构性后续**：另立卡 `docs/tasks/Knowledge-wall-fallback.md`（专业解读段「证据不足」回落 + 墙驳回日志，待用户审核）。
