@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onActivated, ref } from 'vue'
+import { computed, onActivated, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { cancelOcrTask, deleteOcrTask, listMyOcrTasks, updateOcrTaskSelection } from '@/api/ocr'
@@ -7,6 +7,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusBadge, { type StateKey } from '@/components/StatusBadge.vue'
 import { usePageContext } from '@/composables/usePageContext'
+import { useCaseContextStore } from '@/stores/caseContext'
 import {
   OCR_STATUS_LABELS,
   type OcrStatus,
@@ -18,6 +19,7 @@ type FilterKey = 'waiting_review' | 'all'
 const router = useRouter()
 const route = useRoute()
 const { setContext } = usePageContext()
+const caseContext = useCaseContextStore()
 
 const tasks = ref<OcrTaskListItem[]>([])
 const loading = ref(false)
@@ -51,6 +53,9 @@ function onCustomerChange(): void {
     caseFilter.value = null
   }
 }
+
+// 选中的AI分析记入跨页上下文（与各分析页一致）：侧栏去报告上传 / AI 分析等页面沿用同一案例
+watch(caseFilter, (id) => caseContext.remember(id))
 
 const shown = computed(() =>
   tasks.value.filter(

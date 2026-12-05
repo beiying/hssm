@@ -9,14 +9,16 @@ import { cancelOcrTask, deleteOcrTask, retryOcrTask } from '@/api/ocr'
 import EmptyState from '@/components/EmptyState.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { usePageContext } from '@/composables/usePageContext'
+import { useCaseContextStore } from '@/stores/caseContext'
 import { MAX_UPLOAD_MB, type AnalysisCase, type Customer, type OcrStatus, type ReportFile } from '@/types/api'
 
-/** P15 报告上传（G 向导流程）：独立上传页。从建档向导带入客户/案例，或页头直接选择；
- * 解析完成（待校验）后行内「进入 OCR 校验」直达校验详情。 */
+/** P15 报告上传（G 向导流程）：独立上传页。从建档向导带入客户/案例、沿用其他页面（如 OCR 校验列表）
+ * 选中的AI分析（跨页案例上下文），或页头直接选择；解析完成（待校验）后行内「进入 OCR 校验」直达校验详情。 */
 
 const route = useRoute()
 const router = useRouter()
 const { setContext } = usePageContext()
+const caseContext = useCaseContextStore()
 
 const customers = ref<Customer[]>([])
 const cases = ref<AnalysisCase[]>([])
@@ -24,6 +26,8 @@ const customerId = ref<number | null>(null)
 const caseId = ref<number | null>(null)
 const files = ref<ReportFile[]>([])
 const loadingFiles = ref(false)
+/** 名下AI分析是否已加载完成：加载中或加载失败时不做「该客户暂无AI分析」判断，避免误判 */
+const casesLoaded = ref(false)
 const uploading = ref(false)
 const dragOver = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -31,6 +35,13 @@ let pollTimer: number | null = null
 
 const customerById = computed(() => new Map(customers.value.map((c) => [c.id, c])))
 const currentCase = computed(() => cases.value.find((c) => c.id === caseId.value) ?? null)
+const currentCustomerName = computed(
+  () => customerById.value.get(customerId.value ?? -1)?.name ?? '该客户',
+)
+/** 已选客户且名下没有AI分析：空态改为「创建AI分析」（用户 2026-12-05 指定） */
+const customerWithoutCases = computed(
+  () => customerId.value !== null && casesLoaded.value && cases.value.length === 0,
+)
 const hasDemoEngine = computed(() => files.value.some((f) => f.ocr_task?.is_demo))
 
 const statusMeta: Record<OcrStatus, { label: string; tag: 'info' | 'warning' | 'success' | 'danger' }> = {
@@ -54,6 +65,10 @@ const counts = computed(() => {
   return { total: files.value.length, pending, waiting }
 })
 
+/** 页头「OCR 校验」按钮显示条件（用户 2026-12-05 指定）：已选AI分析且该分析有「待校验」报告——
+ *  与信息条「待校验」同一口径；解析中的尚不可校验、客户没有AI分析或未选AI分析时都不显示 */
+const showOcrEntry = computed(() => caseId.value !== null && counts.value.waiting > 0)
+
 function formatSize(size: number): string {
   if (size >= 1024 * 1024) return `${(size / 1024 / 1024).toFixed(1)} MB`
   return `${Math.max(1, Math.round(size / 1024))} KB`
@@ -66,8 +81,16 @@ function goIntake(): void {
 async function loadCasesFor(customer: number | null): Promise<void> {
   caseId.value = null
   cases.value = []
+  casesLoaded.value = false
   if (customer === null) return
   cases.value = (await listCases(customer)).items
+  casesLoaded.value = true
+}
+
+/** 与客户列表「新建AI分析」同入口：建档向导跳过第 1 步，直达该客户的「新建AI分析」 */
+function goCreateCase(): void {
+  if (customerId.value === null) return
+  void router.push({ path: '/customer-intake', query: { customerId: String(customerId.value) } })
 }
 
 async function loadFiles(): Promise<void> {
@@ -149,6 +172,13 @@ function goReview(taskId: number): void {
   void router.push(`/ocr-review/${taskId}`)
 }
 
+/** 页头「OCR 校验」入口（放在AI分析下拉之后，仅 showOcrEntry 时显示）：
+ *  进入该案例的 OCR 校验列表（复用列表页 ?caseId= 预筛选，带入客户/案例并切「全部」） */
+function goOcrReview(): void {
+  if (caseId.value === null) return
+  void router.push({ path: '/ocr-review', query: { caseId: String(caseId.value) } })
+}
+
 const taskBusyId = ref<number | null>(null)
 
 async function cancelPending(taskId: number): Promise<void> {
@@ -202,24 +232,44 @@ watch(customerId, async () => {
   await loadCasesFor(customerId.value)
 })
 
-watch(caseId, () => {
+watch(caseId, (id) => {
+  // 选中的AI分析记入跨页上下文（与各分析页一致）
+  caseContext.remember(id)
   stopPoll()
   void loadFiles().then(schedulePoll)
 })
 
+/** 进入页应带入的客户/AI分析：显式 query（客户列表 / 建档向导入口）优先；否则沿用上次选择的案例
+ *  （跨页保持——OCR 校验列表、AI 分析等页面选中的AI分析，按 customer_id 反查客户）。
+ *  都没有则保持未选：上传页不自动挑第一个案例，避免报告误挂到无关AI分析。 */
+function pickInitialTarget(allCases: AnalysisCase[]): { customerId: number; caseId: number | null } | null {
+  const fromQueryCustomer = Number(route.query.customerId)
+  const hasQueryCustomer =
+    Number.isFinite(fromQueryCustomer) && customers.value.some((c) => c.id === fromQueryCustomer)
+  const fromQueryCase = Number(route.query.caseId)
+  if (hasQueryCustomer && Number.isFinite(fromQueryCase)) {
+    const hit = allCases.find((c) => c.id === fromQueryCase && c.customer_id === fromQueryCustomer)
+    if (hit) return { customerId: hit.customer_id, caseId: hit.id }
+  }
+  const last = caseContext.lastCaseId
+  const lastHit = last === null ? undefined : allCases.find((c) => c.id === last)
+  // 显式指定了客户时，只在该客户名下沿用上次案例
+  if (lastHit && (!hasQueryCustomer || lastHit.customer_id === fromQueryCustomer)) {
+    return { customerId: lastHit.customer_id, caseId: lastHit.id }
+  }
+  return hasQueryCustomer ? { customerId: fromQueryCustomer, caseId: null } : null
+}
+
 onMounted(async () => {
   setContext('客户数据上传 / 报告上传')
   try {
-    customers.value = (await listCustomers()).items
-    const fromQueryCustomer = Number(route.query.customerId)
-    const fromQueryCase = Number(route.query.caseId)
-    if (Number.isFinite(fromQueryCustomer) && customers.value.some((c) => c.id === fromQueryCustomer)) {
-      customerId.value = fromQueryCustomer
-      await loadCasesFor(fromQueryCustomer)
-      if (Number.isFinite(fromQueryCase) && cases.value.some((c) => c.id === fromQueryCase)) {
-        caseId.value = fromQueryCase
-      }
-    }
+    const [customerResult, caseResult] = await Promise.all([listCustomers(), listCases()])
+    customers.value = customerResult.items
+    const target = pickInitialTarget(caseResult.items)
+    if (target === null) return
+    customerId.value = target.customerId
+    await loadCasesFor(target.customerId)
+    if (target.caseId !== null) caseId.value = target.caseId
   } catch {
     // 拦截器提示；页面呈现空态
   }
@@ -262,12 +312,21 @@ onBeforeUnmount(stopPoll)
             :label="`${c.name} · ${c.case_date}`"
           />
         </el-select>
+        <el-button v-if="showOcrEntry" type="primary" @click="goOcrReview">OCR 校验</el-button>
       </template>
     </PageHeader>
 
     <template v-if="currentCase === null">
       <div class="hssm-card">
         <EmptyState
+          v-if="customerWithoutCases"
+          title="该客户暂无AI分析"
+          :desc="`上传的报告必须挂到具体AI分析；请先为「${currentCustomerName}」创建AI分析`"
+        >
+          <el-button type="primary" @click="goCreateCase">创建AI分析</el-button>
+        </EmptyState>
+        <EmptyState
+          v-else
           title="请选择客户与AI分析"
           desc="上传的报告必须挂到具体AI分析；新客户请从「客户信息」建档向导开始"
         >
@@ -366,6 +425,8 @@ onBeforeUnmount(stopPoll)
 
 <style scoped>
 .upload-page { padding: 16px 24px 32px; }
+/* 页头与下方信息条 / 空态卡留 16px（与 OCR 校验列表页页头间距一致；公共 PageHeader 无下边距） */
+.upload-page :deep(.page-header) { margin-bottom: 16px; }
 .hssm-card { background: #fff; border: 1px solid var(--hssm-border, #e5eaf0); border-radius: 14px; padding: 16px 20px; margin-bottom: 16px; }
 .sel-customer { width: 160px; }
 .sel-case { width: 260px; }
