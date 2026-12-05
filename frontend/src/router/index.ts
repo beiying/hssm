@@ -24,9 +24,10 @@ const router = createRouter({
           meta: { title: '客户列表', context: '我的工作区' },
         },
         {
+          // 客户工作区（customer-workspace 批 3）：原客户详情页演进，路径不变（书签继续有效）
           path: 'customers/:id',
-          component: () => import('@/views/CustomerDetailView.vue'),
-          meta: { title: '客户详情', context: '' },
+          component: () => import('@/views/CustomerWorkspaceView.vue'),
+          meta: { title: '客户工作区', context: '' },
         },
         {
           path: 'ocr-review',

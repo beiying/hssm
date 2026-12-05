@@ -90,7 +90,11 @@ function schedulePoll(): void {
   if (counts.value.pending > 0) {
     pollTimer = window.setInterval(() => {
       void loadFiles().then(() => {
-        if (counts.value.pending === 0) stopPoll()
+        if (counts.value.pending === 0) {
+          stopPoll()
+          // 解析全部结束（转待校验 / 失败）：通知调用方刷新徽标
+          emit('changed')
+        }
       })
     }, 3000)
   }
@@ -222,7 +226,7 @@ onBeforeUnmount(stopPoll)
 </script>
 
 <template>
-  <div class="upload-page">
+  <div class="upload-page" :class="{ 'is-page': page }">
     <PageHeader
       v-if="page"
       title="报告上传"
@@ -328,7 +332,8 @@ onBeforeUnmount(stopPoll)
 </template>
 
 <style scoped>
-.upload-page { padding: 16px 24px 32px; }
+/* 整页内边距仅薄壳页模式；工作区右列内不再留白 */
+.upload-page.is-page { padding: 16px 24px 32px; }
 /* 页头与下方信息条 / 空态卡留 16px（与 OCR 校验列表页页头间距一致；公共 PageHeader 无下边距） */
 .upload-page :deep(.page-header) { margin-bottom: 16px; }
 .hssm-card { background: #fff; border: 1px solid var(--hssm-border, #e5eaf0); border-radius: 14px; padding: 16px 20px; margin-bottom: 16px; }

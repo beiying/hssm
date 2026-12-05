@@ -106,8 +106,13 @@ async function loadDashboard(): Promise<void> {
   }
 }
 
+/** 最近AI分析 → 客户工作区并落到「AI 分析」Tab（带上该客户最新的AI分析） */
 function goCustomer(id: number): void {
-  void router.push(`/customers/${id}`)
+  const latest = latestCases.value[id]
+  void router.push({
+    path: `/customers/${id}`,
+    query: { tab: 'analysis', ...(latest ? { caseId: String(latest.id) } : {}) },
+  })
 }
 
 function pendingFeature(name: string): void {

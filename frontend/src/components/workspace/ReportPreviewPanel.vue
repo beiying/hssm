@@ -72,7 +72,7 @@ function goCustomers(): void {
 </script>
 
 <template>
-  <div class="report-page">
+  <div class="report-page" :class="{ 'is-page': page }">
     <PageHeader
       v-if="page"
       title="报告预览"
@@ -138,6 +138,17 @@ function goCustomers(): void {
         <span v-if="viewVersionNo !== null" class="version-bar-hint">
           正在查看历史版本（只读），发布与链接管理请前往「审核发布」
         </span>
+        <!-- 工作区模式：「生成 / 重新生成草稿」落在版本行右端（薄壳页位于页头） -->
+        <el-button
+          v-if="!page && stateGatePassed"
+          class="version-generate"
+          type="primary"
+          size="small"
+          :loading="generating"
+          @click="handleGenerate"
+        >
+          {{ latest?.status === 'draft' ? '重新生成草稿' : '生成报告草稿' }}
+        </el-button>
       </div>
 
       <!-- 报告内容（预览主体，自然高度） -->
@@ -172,7 +183,8 @@ function goCustomers(): void {
 </template>
 
 <style scoped>
-.report-page { padding: 16px 24px 32px; }
+/* 整页内边距仅薄壳页模式；工作区右列内不再留白 */
+.report-page.is-page { padding: 16px 24px 32px; }
 .demo-banner { margin-bottom: 12px; }
 .hssm-card { background: #fff; border: 1px solid var(--hssm-border, #e5eaf0); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
 .card-title { font-size: 15px; font-weight: 600; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
@@ -181,5 +193,6 @@ function goCustomers(): void {
 .version-bar-label { font-size: 13px; color: var(--hssm-text-secondary, #758394); }
 .version-select { width: 240px; }
 .version-bar-hint { font-size: 12px; color: var(--hssm-text-secondary, #758394); }
+.version-generate { margin-left: auto; }
 .page-footer { margin-top: 16px; color: var(--hssm-text-secondary, #9aa6b2); font-size: 12px; border-top: 1px solid var(--hssm-border, #e5eaf0); padding-top: 8px; line-height: 1.8; }
 </style>

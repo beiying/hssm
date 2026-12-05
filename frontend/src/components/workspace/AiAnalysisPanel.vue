@@ -430,6 +430,30 @@ onUnmounted(stopPolling)
           <span class="strip-note">
             {{ selectionLocked ? '已分析：如需调整参与的报告，请到 OCR 校验列表勾选后重新分析' : '分析前可勾选；修改只影响本次分析' }}
           </span>
+          <!-- 工作区模式：「AI 分析 / 重新分析」启动按钮落在报告条右端（薄壳页位于页头；页头变体随薄壳退役删除） -->
+          <el-tooltip
+            v-if="!page"
+            :disabled="indicatorsConfirmed"
+            content="AI 分析以已确认指标为输入：请先完成 OCR 校验（确认后存在可计算任务）"
+            placement="top"
+          >
+            <span class="strip-start">
+              <el-button v-if="!indicatorsConfirmed" type="primary" size="small" disabled>
+                <el-icon class="btn-icon"><MagicStick /></el-icon>AI 分析
+              </el-button>
+              <el-button
+                v-else
+                type="primary"
+                size="small"
+                :loading="starting"
+                :disabled="inFlight || taskBusy"
+                @click="handleStart"
+              >
+                <el-icon v-if="!starting" class="btn-icon"><MagicStick /></el-icon>
+                {{ analyzed ? '重新分析' : 'AI 分析' }}
+              </el-button>
+            </span>
+          </el-tooltip>
         </div>
         <!-- 行高固定 28px：≤5 条不设 overflow（任何系统设置下都不出滚动条），>5 条才允许滚动 -->
         <ul v-if="caseReports.length" class="report-list" :class="{ scrollable: caseReports.length > REPORT_VISIBLE_MAX }">
@@ -572,6 +596,10 @@ onUnmounted(stopPolling)
 .strip-label {
   font-weight: 500;
   color: var(--hssm-text-primary);
+}
+
+.strip-start {
+  flex-shrink: 0;
 }
 
 .strip-note {

@@ -448,6 +448,13 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
   }
 }
 
+/* 宽容器显式回到基础列数：压过仍在生效的旧视口断点（薄壳页 /ai-analysis 退役时随 @media 一并清理，批 4） */
+@container ws-panel (min-width: 901px) {
+  .risk-grid {
+    grid-template-columns: repeat(3, minmax(280px, 1fr));
+  }
+}
+
 .risk-card {
   padding: 16px;
   display: flex;

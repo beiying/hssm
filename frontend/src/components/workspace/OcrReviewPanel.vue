@@ -351,8 +351,10 @@ onActivated(async () => {
         v-if="shown.length === 0 && !loading"
         title="暂无待校验任务"
         :desc="
-          customerFilter != null || caseFilter != null || filter === 'waiting_review'
-            ? '当前筛选条件下没有任务，可切换「全部」或清除客户/AI分析筛选'
+          isFixed
+            ? '当前筛选条件下没有任务，可切换「全部」查看该AI分析的全部报告'
+            : customerFilter != null || caseFilter != null || filter === 'waiting_review'
+              ? '当前筛选条件下没有任务，可切换「全部」或清除客户/AI分析筛选'
             : '在客户详情上传检测报告后，解析完成的任务会出现在这里'
         "
       />

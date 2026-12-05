@@ -98,20 +98,20 @@ function goCreateCustomer(): void {
   void router.push('/customer-intake')
 }
 
-/** 老客户新建 AI 分析：直达建档向导第 2 步（客户已存在，跳过新建客户） */
+/** 老客户新建 AI 分析：进客户工作区并自动打开「新建AI分析」对话框（new=1） */
 function goCreateAiAnalysis(row: Row): void {
-  void router.push({ path: '/customer-intake', query: { customerId: String(row.customer.id) } })
+  void router.push({ path: `/customers/${row.customer.id}`, query: { new: '1' } })
 }
 
 function goDetail(row: Row): void {
   void router.push(`/customers/${row.customer.id}`)
 }
 
-/** 上传报告：有 AI 分析则默认选中第一个（列表按创建时间倒序，第一个即最近一次）；没有则只带客户、到上传页再建 */
+/** 上传报告：进客户工作区「上传报告」Tab；有 AI 分析则默认选中第一个（列表按创建时间倒序，第一个即最近一次） */
 function goUpload(row: Row): void {
-  const query: Record<string, string> = { customerId: String(row.customer.id) }
+  const query: Record<string, string> = { tab: 'upload' }
   if (row.latestCase) query.caseId = String(row.latestCase.id)
-  void router.push({ path: '/report-upload', query })
+  void router.push({ path: `/customers/${row.customer.id}`, query })
 }
 
 function genderLabel(gender: string | null): string {

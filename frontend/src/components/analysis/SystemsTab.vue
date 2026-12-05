@@ -646,9 +646,9 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
   }
 }
 
-/* 容器驱动（客户工作区批 1）：祖先挂 ws-panel 容器（工作区右列面板，批 3 接线）时按容器宽度让位，
-   1440 视口右列约 852px → 3 列；整页形态下无该容器，规则不生效。 */
-@container ws-panel (max-width: 900px) {
+/* 容器驱动（客户工作区批 1 追加、批 3 接线）：祖先挂 ws-panel 容器（工作区右列）时按容器宽度让位——
+   1440 视口右列约 852px、1280 视口约 992px 均为 3 列（与设计稿 P17 / P20 一致）；薄壳整页无该容器，规则不生效。 */
+@container ws-panel (max-width: 1000px) {
   .system-grid {
     grid-template-columns: repeat(3, minmax(220px, 1fr));
   }
@@ -663,6 +663,13 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 @container ws-panel (max-width: 460px) {
   .system-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* 宽容器显式回到基础列数：压过仍在生效的旧视口断点（薄壳页 /ai-analysis 退役时随 @media 一并清理，批 4） */
+@container ws-panel (min-width: 1001px) {
+  .system-grid {
+    grid-template-columns: repeat(4, minmax(220px, 1fr));
   }
 }
 

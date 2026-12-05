@@ -208,7 +208,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
         </template>
       </el-alert>
 
-      <div class="grid">
+      <div class="grid" :class="{ 'is-narrow': isNarrow }">
         <div v-for="(col, ci) in columns" :key="ci" class="col">
           <!-- 五类统一卡模板：推荐态列条目，其余为合法空态（紧凑横排） -->
           <div
@@ -455,6 +455,11 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
   grid-template-columns: repeat(2, minmax(340px, 1fr));
   gap: 16px;
   align-items: start;
+}
+
+/* 窄屏单列须切成单轨：固定两轨下唯一的 .col 只会落在左轨（卡片只占一半宽度） */
+.grid.is-narrow {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* 列内独立堆叠：短卡不再被同行的长卡撑出留白 */

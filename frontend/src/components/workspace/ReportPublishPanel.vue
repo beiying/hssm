@@ -69,7 +69,7 @@ function goCustomers(): void {
 </script>
 
 <template>
-  <div class="report-page">
+  <div class="report-page" :class="{ 'is-page': page }">
     <PageHeader
       v-if="page"
       title="审核发布"
@@ -264,7 +264,8 @@ function goCustomers(): void {
 </template>
 
 <style scoped>
-.report-page { padding: 16px 24px 32px; }
+/* 整页内边距仅薄壳页模式；工作区右列内不再留白 */
+.report-page.is-page { padding: 16px 24px 32px; }
 .demo-banner { margin-bottom: 12px; }
 .hssm-card { background: #fff; border: 1px solid var(--hssm-border, #e5eaf0); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
 .card-title { font-size: 15px; font-weight: 600; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
