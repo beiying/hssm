@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, onActivated, onUnmounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { MagicStick } from '@element-plus/icons-vue'
 import {
@@ -283,6 +283,17 @@ watch(
 )
 
 onUnmounted(stopPolling)
+
+// 工作区面板挂在 KeepAlive 里：在「OCR 校验」Tab 改过参与分析的勾选后，本面板的前置提示与可计算计数不能停留旧值，
+// 再次激活时重取。首次激活紧跟挂载（上面的 immediate 加载刚发生），跳过以免重复请求。
+let firstActivation = true
+onActivated(() => {
+  if (firstActivation) {
+    firstActivation = false
+    return
+  }
+  if (selectedCaseId.value !== null) void loadCaseData()
+})
 </script>
 
 <template>

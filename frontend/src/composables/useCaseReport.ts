@@ -1,4 +1,4 @@
-import { computed, ref, watch } from 'vue'
+import { computed, onActivated, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   generateReport,
@@ -177,6 +177,18 @@ export function useCaseReport(input: CaseReportInput) {
     },
     { immediate: true },
   )
+
+  // 客户工作区的面板挂在 KeepAlive 里：切 Tab 不销毁，另一 Tab 的操作（预览生成草稿 / 发布完成）改的是同一份报告，
+  // 本面板再次激活时必须重取，否则停在旧状态（2026-12-05 用户反馈：生成草稿后审核发布 Tab 仍显示「尚未生成报告」）。
+  // 首次激活紧跟挂载，上面的 immediate 加载刚发生，跳过以免重复请求；已填未提交的审核意见不被覆盖（loadReport 只在空时回填）。
+  let firstActivation = true
+  onActivated(() => {
+    if (firstActivation) {
+      firstActivation = false
+      return
+    }
+    void loadReport()
+  })
 
   return {
     // 状态
