@@ -140,6 +140,8 @@ cd deploy && docker compose --env-file .env.prod build && docker compose --env-f
 - **db 连接失败**：`docker compose ps db` 是否 healthy；`.env.prod` 的 `DATABASE_URL` 密码与 `HSSM_DB_PASSWORD` 是否一致；是否漏带 `--env-file .env.prod`。
 - **worker 解析任务一直 pending**：`logs worker`；确认 REDIS_URL 用服务名 `redis` 而非 localhost。
 - **pg_restore 报 vector 类型不存在**：先执行第 4 节的 `CREATE EXTENSION vector` 再导入。
+- **上传报告 500、api 日志 `PermissionError: ... /app/var/storage/cases/<id>`**：存储卷 `hssm-staging_hssm_storage` 里旧目录属主与容器内 `hssm` 用户的数字 uid 不一致（历史上 Dockerfile 的 `useradd` 未固定 uid，不同构建得到 1000 / 1002，卷按数字属主挂载；2026-12-05 发版后实证）。**修复**：`docker run --rm -v hssm-staging_hssm_storage:/s redis:7-alpine chown -R 1000:1000 /s`（服务不停），api 容器内 `id` 核对 uid；**预防**：Dockerfile 自 2026-12-05 固定 `--uid 1000 --gid 1000`，新构建不再漂移；重建镜像后若再出现同类报错，先核对 `docker compose exec api id` 与卷属主。
+- **远端 ssh 批量杀进程**：`ssh host 'pkill -f "docker compose.*build"'` 的模式会匹配到承载它的远端 shell 自身（命令行含同样文字），把会话一起杀掉（exit 255，后续命令不执行）；用不自匹配的写法（如 `buil[d]`）或先 `pgrep -af` 确认。
 - **与其他业务共存的机器内存吃紧**：确保 swap 存在；OCR 解析大文件时 worker 内存峰值 ~1G（4G swap 兜底实测可跑）。
 
 ## 9. 已知边界与遗留（内测定性接受）

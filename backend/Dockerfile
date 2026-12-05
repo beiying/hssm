@@ -29,7 +29,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN pip install --no-cache-dir -i https://pypi.tuna.tsinghua.edu.cn/simple uv
 
 WORKDIR /app
-RUN useradd --create-home --shell /bin/false hssm
+# 固定 uid/gid = 1000：named volume 按数字属主挂载，useradd 不指定会随基础镜像的系统用户
+# 编号漂移（10-30 构建 1000 → 11-15 构建 1002 → 12-04 构建 1000），重建后旧目录写不进去
+# （2026-12-05 内测环境上传 500 实证，见 docs/deploy/staging-deploy.md 常见问题）
+RUN groupadd --gid 1000 hssm \
+    && useradd --uid 1000 --gid 1000 --create-home --shell /bin/false hssm
 
 # 依赖层（lock 变化才重建）
 COPY backend/pyproject.toml backend/uv.lock ./
