@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useElementSize } from '@vueuse/core'
 import { Cpu, Timer } from '@element-plus/icons-vue'
 import { getCaseInterventions } from '@/api/interventions'
 import EmptyState from '@/components/EmptyState.vue'
@@ -26,7 +27,7 @@ const props = defineProps<{
 /** P09 布局：Row1 临床+生活方式 / Row2 营养+复查(有数据时) / Row3 物理+抗衰空态卡 */
 /** 双列各自独立堆叠（左：临床 / 营养 / 精准抗衰；右：生活方式 / 物理修复 + 复查留痕）——
  *  列内顺排，消除行对齐造成的短卡下方留白；展开全文只在列内下推、不跨列跳动。
- *  窄屏（≤1100px）单列按恒定五类顺序。 */
+ *  窄屏（根节点宽 ≤ 812px）单列按恒定五类顺序。 */
 const COLUMN_LAYOUT: InterventionCategoryKey[][] = [
   ['clinical', 'nutrition', 'precision_antiaging'],
   ['lifestyle', 'physical_recovery'],
@@ -43,17 +44,13 @@ function setClampable(code: string, value: boolean): void {
   clampable.value = next
 }
 
-const isNarrow = ref(false)
-let narrowMq: MediaQueryList | null = null
-function syncNarrow(): void {
-  isNarrow.value = !!narrowMq?.matches
-}
-onMounted(() => {
-  narrowMq = window.matchMedia('(max-width: 1100px)')
-  syncNarrow()
-  narrowMq.addEventListener('change', syncNarrow)
-})
-onUnmounted(() => narrowMq?.removeEventListener('change', syncNarrow))
+/** 窄屏判定按本组件根节点的实测宽度（容器驱动）：放进较窄的容器（客户工作区右列）时同样让位，不看视口。
+ *  阈值 812 = 旧视口断点 1100 − 侧栏 240 − 内容区内边距 48，整页形态下与原 matchMedia 行为一致；
+ *  未测得宽度（首次渲染前 / 所在 Tab 隐藏）按宽屏处理，与改造前初值一致。 */
+const NARROW_MAX_WIDTH = 812
+const rootEl = ref<HTMLElement | null>(null)
+const { width: rootWidth } = useElementSize(rootEl)
+const isNarrow = computed(() => rootWidth.value > 0 && rootWidth.value <= NARROW_MAX_WIDTH)
 const columns = computed(() => (isNarrow.value ? [CANONICAL_ORDER] : COLUMN_LAYOUT))
 
 /** 白名单未交付两类的业务原因（空态为合法结果；其余类别只显示引擎给出的原因） */
@@ -179,7 +176,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 </script>
 
 <template>
-  <div v-loading="loading" class="iv-tab">
+  <div ref="rootEl" v-loading="loading" class="iv-tab">
     <template v-if="!calculated">
       <div class="hssm-card">
         <EmptyState

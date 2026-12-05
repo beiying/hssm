@@ -434,6 +434,20 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
   }
 }
 
+/* 容器驱动（客户工作区批 1）：祖先挂 ws-panel 容器（工作区右列面板，批 3 接线）时按容器宽度让位，
+   1440 视口右列约 852px → 2 列；整页形态下无该容器，规则不生效。 */
+@container ws-panel (max-width: 900px) {
+  .risk-grid {
+    grid-template-columns: repeat(2, minmax(280px, 1fr));
+  }
+}
+
+@container ws-panel (max-width: 600px) {
+  .risk-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .risk-card {
   padding: 16px;
   display: flex;
