@@ -345,6 +345,58 @@ def validate_knowledge(
         raise ContractError(issues)
 
 
+def split_knowledge_wall(
+    out: KnowledgeOutput,
+    supported_pairs: set[tuple[str, str]],
+    citation_refs: set[int],
+) -> tuple[list[str], set[tuple[str, str]]]:
+    """专业解读段墙的分级（Knowledge-wall-fallback，用户 2026-12-06 审核）：
+    返回（必须失败的问题, 可回落的组合）。
+
+    可回落 = 模型对「有检索依据」的格子自己判证据不足（evidence_status ≠ supported，不论是否
+    带闭集内引用——dev 真实 DeepSeek 任务 #19 实测模型对无数据系统写「insufficient + 带引用」，
+    卡文原「且无引用」条件覆盖不到、每次仍多耗一轮，实施时放宽、可否决）或整格缺失——
+    不产生任何表述，由服务端固定 insufficient 文案补齐（与无检索依据的组合同口径）；
+    仍必须失败：重复 / 越权组合 / 闭集外引用 / supported 却无引用（声称有依据拿不出引用）/ 空内容。
+    严格契约 validate_knowledge 本身不动（State / Decision 墙与直接调用方不受影响）。
+    """
+    blocking: list[str] = []
+    fallback: set[tuple[str, str]] = set()
+    got_pairs = [(e.system, e.dimension) for e in out.explanations]
+    if len(set(got_pairs)) != len(got_pairs):
+        blocking.append(f"Knowledge 段存在重复 system/dimension：{got_pairs}")
+    extra = [f"{s}/{d}" for s, d in got_pairs if (s, d) not in supported_pairs]
+    if extra:
+        blocking.append(
+            f"Knowledge 段输出了无检索依据的组合（应由服务端固定文案）："
+            f"{'、'.join(extra)}"
+        )
+    # 整格缺失 = 模型没下结论：同样回落（服务端补齐），不计入「缺少必需组合」
+    fallback |= supported_pairs - set(got_pairs)
+    for e in out.explanations:
+        cell_blocking = False
+        bad_refs = [c for c in e.citation_ids if c not in citation_refs]
+        if bad_refs:
+            blocking.append(
+                f"{e.system}/{e.dimension} 引用了快照闭集之外的片段编号：{bad_refs}"
+            )
+            cell_blocking = True
+        if not e.content.strip():
+            blocking.append(f"{e.system}/{e.dimension}：content 不能为空")
+            cell_blocking = True
+        if cell_blocking:
+            continue  # 有硬性问题的格子不进入回落集合（回落不掩盖编造 / 空输出）
+        if (e.system, e.dimension) in supported_pairs and e.evidence_status != "supported":
+            # 模型自己判证据不足 → 回落（其正文整体丢弃，不进入报告；闭集外引用已在上面单独拦截）
+            fallback.add((e.system, e.dimension))
+        else:
+            if e.evidence_status != "supported":
+                blocking.append(f"{e.system}/{e.dimension}：LLM 段只允许 supported")
+            if not e.citation_ids:
+                blocking.append(f"{e.system}/{e.dimension}：supported 必须携带引用")
+    return blocking, fallback
+
+
 def check_forbidden_texts(*texts: str) -> None:
     """禁词后置校验（代码层红线，不随 Prompt 模板可改）。"""
     issues: list[str] = []

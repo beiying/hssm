@@ -29,8 +29,8 @@ from app.ai.contracts import (
     KnowledgeOutput,
     StateOutput,
     check_forbidden_texts,
+    split_knowledge_wall,
     validate_decision,
-    validate_knowledge,
     validate_state,
 )
 from app.ai.corpus import (
@@ -566,10 +566,29 @@ def _run_stage_with_wall(
                     ],
                 )
             else:
-                validate_knowledge(
+                # 禁词红线先于回落：模型自判证据不足的格子若正文含禁词，不因丢弃而放过
+                check_forbidden_texts(*[e.content for e in parsed.explanations])
+                blocking, fallback_pairs = split_knowledge_wall(
                     parsed, set(supported_pairs), set(refs)
                 )
-                check_forbidden_texts(*[e.content for e in parsed.explanations])
+                if blocking:
+                    raise ContractError(blocking)
+                if fallback_pairs:
+                    # 回落（Knowledge-wall-fallback，用户 2026-12-06 审核）：
+                    # 模型自己判证据不足 / 整格缺失的格子交给服务端固定文案（_persist 补齐），
+                    # 首投即过、不消耗第二次 LLM 调用；留痕一行便于追溯
+                    _log_stage_note(
+                        db, task, stage, result.steps,
+                        KNOWLEDGE_FALLBACK_ACTION,
+                        {
+                            "attempt": _attempt,
+                            "fallback_pairs": sorted([s, d] for s, d in fallback_pairs),
+                        },
+                    )
+                    parsed.explanations = [
+                        e for e in parsed.explanations
+                        if (e.system, e.dimension) not in fallback_pairs
+                    ]
         except (ValidationError, ContractError) as exc:
             issues = (
                 exc.issues
@@ -586,6 +605,29 @@ def _run_stage_with_wall(
 
 
 WALL_REJECTED_ACTION = "wall_rejected"
+KNOWLEDGE_FALLBACK_ACTION = "knowledge_fallback"
+
+
+def _log_stage_note(
+    db: Session,
+    task: AiAnalysisTask,
+    stage: str,
+    steps: list[runner_mod.AgentStepRecord],
+    action: str,
+    payload: dict[str, Any],
+) -> None:
+    """在某一投的步骤之后落一行编排层留痕（turn = 该投最大步骤 turn + 1），observation 存 JSON。"""
+    last_turn = max((step.turn for step in steps), default=0)
+    db.add(
+        AiAgentStep(
+            task_id=task.id,
+            stage=stage,
+            turn=last_turn + 1,
+            action=action,
+            observation=json.dumps(payload, ensure_ascii=False),
+        )
+    )
+    db.commit()
 
 
 def _log_wall_rejection(
@@ -600,19 +642,10 @@ def _log_wall_rejection(
     action='wall_rejected'，observation 存完整问题清单 JSON——轨迹 action 截断 2000 字、
     墙此前不记日志，驳回原因只能翻库推测（2026-12-05 线上专业解读段失败的实际教训）。
     """
-    last_turn = max((step.turn for step in steps), default=0)
-    db.add(
-        AiAgentStep(
-            task_id=task.id,
-            stage=stage,
-            turn=last_turn + 1,
-            action=WALL_REJECTED_ACTION,
-            observation=json.dumps(
-                {"attempt": attempt, "issues": issues}, ensure_ascii=False
-            ),
-        )
+    _log_stage_note(
+        db, task, stage, steps, WALL_REJECTED_ACTION,
+        {"attempt": attempt, "issues": issues},
     )
-    db.commit()
 
 
 def _merge_usage(
