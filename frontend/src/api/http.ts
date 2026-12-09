@@ -41,7 +41,11 @@ http.interceptors.response.use(
           localStorage.removeItem(TOKEN_KEY)
           localStorage.removeItem(USER_KEY)
           onUnauthorized?.()
-          ElMessage.error(data?.message ?? '登录已过期，请重新登录')
+          // grouping：并发多个 401（一页多接口同时过期）合并为一条提示
+          ElMessage.error({
+            message: data?.message ?? '登录已过期，请重新登录',
+            grouping: true,
+          })
         }
         // 登录接口的 401 由调用方展示具体原因
       } else {
