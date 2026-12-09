@@ -21,6 +21,7 @@ from pydantic import ValidationError
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app.ai import observability as obs
 from app.ai import runner as runner_mod
 from app.ai.contracts import (
     ContractError,
@@ -443,84 +444,101 @@ def run_full_analysis(db: Session, task: AiAnalysisTask) -> None:
     category_systems = load_category_systems(db) if evidence.knowledge_only else {}
     intervention_ref_nums: set[int] = set()
     intervention_materials: list[dict[str, Any]] = []
-    for stage in (STAGE_STATE, STAGE_DECISION, STAGE_KNOWLEDGE):
-        task.stage = stage
-        db.commit()
-        if evidence.knowledge_only:
-            if stage == STAGE_DECISION and STAGE_STATE in outputs:
-                # 干预文献：State 段之后检索（拍板 B），去重后追加编号；State 段不可见
-                non_stable = [
-                    s["system"] for s in outputs[STAGE_STATE]["systems"]
-                    if s.get("state") in ("subhealth", "risk", "imbalance")
-                ]
-                intervention_materials = _append_intervention_refs(
-                    db, refs, ref_system, non_stable
+    with obs.trace_full_analysis(
+        task_id=task.id,
+        case_id=task.case_id,
+        triggered_by=task.triggered_by,
+        evidence_mode=evidence.mode,
+        model_version=runner.model_version,
+        prompt_versions=prompt_versions,
+        rule_set_version=corpus.rule_set_version,
+        is_demo=bool(task.is_demo or runner.is_demo),
+    ) as root_span:
+        for stage in (STAGE_STATE, STAGE_DECISION, STAGE_KNOWLEDGE):
+            task.stage = stage
+            db.commit()
+            if evidence.knowledge_only:
+                if stage == STAGE_DECISION and STAGE_STATE in outputs:
+                    # 干预文献：State 段之后检索（拍板 B），去重后追加编号；State 段不可见
+                    non_stable = [
+                        s["system"] for s in outputs[STAGE_STATE]["systems"]
+                        if s.get("state") in ("subhealth", "risk", "imbalance")
+                    ]
+                    intervention_materials = _append_intervention_refs(
+                        db, refs, ref_system, non_stable
+                    )
+                    intervention_ref_nums = {m["ref"] for m in intervention_materials}
+                visible = _stage_visibility(
+                    stage, refs, ref_system, intervention_ref_nums, category_systems
                 )
-                intervention_ref_nums = {m["ref"] for m in intervention_materials}
-            visible = _stage_visibility(
-                stage, refs, ref_system, intervention_ref_nums, category_systems
+                materials = _evidence_materials(refs, visible.refs)
+            else:
+                visible, materials = None, []
+            context = StageContext(
+                stage=stage,
+                prompts=stage_prompts[stage],
+                case_digest={
+                    "indicators": snapshot["indicators"],
+                    "text_blocks": snapshot["text_blocks"],
+                    "basic_info": snapshot["basic_info"],
+                },
+                rule_payload={
+                    "state_blocks": corpus.state_blocks,
+                    "risk_blocks": corpus.risk_blocks,
+                    "intervention_blocks": corpus.intervention_blocks,
+                    "risk_whitelist": risk_whitelist,
+                },
+                risk_whitelist=risk_whitelist,
+                knowledge_view=knowledge_view if stage == STAGE_KNOWLEDGE else {},
+                supported_pairs=(
+                    [[s, d] for s, d in supported_pairs]
+                    if stage == STAGE_KNOWLEDGE
+                    else []
+                ),
+                prior_stages=outputs,
+                system_indicator_codes=system_codes,
+                category_indicator_codes=category_codes,
+                refs_by_system=refs_by_system,
+                evidence_mode=evidence.mode,
+                evidence_materials=materials,
+                visible=visible,
+                intervention_refs=intervention_materials if stage != STAGE_STATE else [],
+                category_systems=category_systems,
             )
-            materials = _evidence_materials(refs, visible.refs)
-        else:
-            visible, materials = None, []
-        context = StageContext(
-            stage=stage,
-            prompts=stage_prompts[stage],
-            case_digest={
-                "indicators": snapshot["indicators"],
-                "text_blocks": snapshot["text_blocks"],
-                "basic_info": snapshot["basic_info"],
-            },
-            rule_payload={
-                "state_blocks": corpus.state_blocks,
-                "risk_blocks": corpus.risk_blocks,
-                "intervention_blocks": corpus.intervention_blocks,
-                "risk_whitelist": risk_whitelist,
-            },
-            risk_whitelist=risk_whitelist,
-            knowledge_view=knowledge_view if stage == STAGE_KNOWLEDGE else {},
-            supported_pairs=(
-                [[s, d] for s, d in supported_pairs]
-                if stage == STAGE_KNOWLEDGE
-                else []
-            ),
-            prior_stages=outputs,
-            system_indicator_codes=system_codes,
-            category_indicator_codes=category_codes,
-            refs_by_system=refs_by_system,
-            evidence_mode=evidence.mode,
-            evidence_materials=materials,
-            visible=visible,
-            intervention_refs=intervention_materials if stage != STAGE_STATE else [],
-            category_systems=category_systems,
-        )
-        parsed = _run_stage_with_wall(
-            db, task, runner, stage, stage_models[stage], context,
-            corpus, risk_whitelist, refs, supported_pairs,
-        )
-        outputs[stage] = parsed.model_dump()
-        token_total += int(
-            (task.token_usage or {})
-            .get("stages", {})
-            .get(stage, {})
-            .get("total_tokens", 0)
-            or 0
-        )
-        budget = get_settings().ai_task_token_budget
-        if budget and token_total > budget:
-            raise OrchestratorError(
-                f"单任务 token 用量 {token_total} 超过预算 {budget}"
-                "（护栏拦截，如实失败）"
+            parsed = _run_stage_with_wall(
+                db, task, runner, stage, stage_models[stage], context,
+                corpus, risk_whitelist, refs, supported_pairs,
             )
+            outputs[stage] = parsed.model_dump()
+            token_total += int(
+                (task.token_usage or {})
+                .get("stages", {})
+                .get(stage, {})
+                .get("total_tokens", 0)
+                or 0
+            )
+            budget = get_settings().ai_task_token_budget
+            if budget and token_total > budget:
+                raise OrchestratorError(
+                    f"单任务 token 用量 {token_total} 超过预算 {budget}"
+                    "（护栏拦截，如实失败）"
+                )
 
-    state_out = StateOutput.model_validate(outputs[STAGE_STATE])
-    decision_out = DecisionOutput.model_validate(outputs[STAGE_DECISION])
-    knowledge_out = KnowledgeOutput.model_validate(outputs[STAGE_KNOWLEDGE])
-    score = compute_score(state_out, decision_out)
-    _persist(
-        db, task, case, corpus, refs, supported_pairs,
-        state_out, decision_out, knowledge_out, score,
-    )
+        state_out = StateOutput.model_validate(outputs[STAGE_STATE])
+        decision_out = DecisionOutput.model_validate(outputs[STAGE_DECISION])
+        knowledge_out = KnowledgeOutput.model_validate(outputs[STAGE_KNOWLEDGE])
+        score = compute_score(state_out, decision_out)
+        _persist(
+            db, task, case, corpus, refs, supported_pairs,
+            state_out, decision_out, knowledge_out, score,
+        )
+        obs.record_task_outcome(
+            status="succeeded",
+            score=score.score,
+            score_grade=score.grade,
+            token_total=token_total,
+            span=root_span,
+        )
 
 
 def _run_stage_with_wall(
@@ -543,62 +561,67 @@ def _run_stage_with_wall(
     last_issues: list[str] = []
     for _attempt in (1, 2):
         feedback = "；".join(last_issues) if last_issues else None
-        result: StageResult = runner.run_stage(stage, context, feedback)
-        _persist_steps(db, task, result.steps)
-        task.token_usage = _merge_usage(task.token_usage, stage, result.usage)
-        issues: list[str] = []
-        try:
-            parsed = model_cls.model_validate(result.output)
-            if stage == STAGE_STATE:
-                # 知识模式加传本段可见集（三条墙）；rule 模式 context.visible=None 逐字不变
-                validate_state(parsed, corpus.rule_codes, visible=context.visible)
-            elif stage == STAGE_DECISION:
-                validate_decision(
-                    parsed, risk_whitelist, corpus.rule_codes, visible=context.visible
-                )
-                check_forbidden_texts(
-                    *[r.explanation for r in parsed.risks],
-                    *[
-                        text
-                        for c in parsed.interventions
-                        for item in c.items
-                        for text in (item.content, item.reason)
-                    ],
-                )
-            else:
-                # 禁词红线先于回落：模型自判证据不足的格子若正文含禁词，不因丢弃而放过
-                check_forbidden_texts(*[e.content for e in parsed.explanations])
-                blocking, fallback_pairs = split_knowledge_wall(
-                    parsed, set(supported_pairs), set(refs)
-                )
-                if blocking:
-                    raise ContractError(blocking)
-                if fallback_pairs:
-                    # 回落（Knowledge-wall-fallback，用户 2026-12-06 审核）：
-                    # 模型自己判证据不足 / 整格缺失的格子交给服务端固定文案（_persist 补齐），
-                    # 首投即过、不消耗第二次 LLM 调用；留痕一行便于追溯
-                    _log_stage_note(
-                        db, task, stage, result.steps,
-                        KNOWLEDGE_FALLBACK_ACTION,
-                        {
-                            "attempt": _attempt,
-                            "fallback_pairs": sorted([s, d] for s, d in fallback_pairs),
-                        },
+        with obs.trace_stage(stage, _attempt) as stage_span:
+            result: StageResult = runner.run_stage(stage, context, feedback)
+            obs.record_stage_usage(stage_span, result.usage)
+            _persist_steps(db, task, result.steps)
+            task.token_usage = _merge_usage(task.token_usage, stage, result.usage)
+            issues: list[str] = []
+            try:
+                parsed = model_cls.model_validate(result.output)
+                if stage == STAGE_STATE:
+                    # 知识模式加传本段可见集（三条墙）；rule 模式 context.visible=None 逐字不变
+                    validate_state(parsed, corpus.rule_codes, visible=context.visible)
+                elif stage == STAGE_DECISION:
+                    validate_decision(
+                        parsed, risk_whitelist, corpus.rule_codes, visible=context.visible
                     )
-                    parsed.explanations = [
-                        e for e in parsed.explanations
-                        if (e.system, e.dimension) not in fallback_pairs
-                    ]
-        except (ValidationError, ContractError) as exc:
-            issues = (
-                exc.issues
-                if isinstance(exc, ContractError)
-                else [f"输出结构不符合契约：{exc.errors()[:5]}"]
-            )
-        if not issues:
-            return parsed
-        _log_wall_rejection(db, task, stage, _attempt, result.steps, issues)
-        last_issues = issues
+                    check_forbidden_texts(
+                        *[r.explanation for r in parsed.risks],
+                        *[
+                            text
+                            for c in parsed.interventions
+                            for item in c.items
+                            for text in (item.content, item.reason)
+                        ],
+                    )
+                else:
+                    # 禁词红线先于回落：模型自判证据不足的格子若正文含禁词，不因丢弃而放过
+                    check_forbidden_texts(*[e.content for e in parsed.explanations])
+                    blocking, fallback_pairs = split_knowledge_wall(
+                        parsed, set(supported_pairs), set(refs)
+                    )
+                    if blocking:
+                        raise ContractError(blocking)
+                    if fallback_pairs:
+                        # 回落（Knowledge-wall-fallback，用户 2026-12-06 审核）：
+                        # 模型自己判证据不足 / 整格缺失的格子交给服务端固定文案（_persist 补齐），
+                        # 首投即过、不消耗第二次 LLM 调用；留痕一行便于追溯
+                        sorted_pairs = sorted([s, d] for s, d in fallback_pairs)
+                        _log_stage_note(
+                            db, task, stage, result.steps,
+                            KNOWLEDGE_FALLBACK_ACTION,
+                            {
+                                "attempt": _attempt,
+                                "fallback_pairs": sorted_pairs,
+                            },
+                        )
+                        obs.record_knowledge_fallback(_attempt, sorted_pairs)
+                        parsed.explanations = [
+                            e for e in parsed.explanations
+                            if (e.system, e.dimension) not in fallback_pairs
+                        ]
+            except (ValidationError, ContractError) as exc:
+                issues = (
+                    exc.issues
+                    if isinstance(exc, ContractError)
+                    else [f"输出结构不符合契约：{exc.errors()[:5]}"]
+                )
+            if not issues:
+                return parsed
+            _log_wall_rejection(db, task, stage, _attempt, result.steps, issues)
+            obs.record_wall_rejection(stage, _attempt, issues)
+            last_issues = issues
     raise OrchestratorError(
         f"阶段 {stage} 输出未通过校验（已重试一次）：{'；'.join(last_issues)}"
     )

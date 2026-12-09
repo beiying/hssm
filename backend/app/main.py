@@ -1,11 +1,23 @@
 """应用工厂。启动：uv run uvicorn app.main:app --reload"""
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.ai.observability import init_observability, shutdown_observability
 from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.core.static import mount_spa
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    init_observability()
+    try:
+        yield
+    finally:
+        shutdown_observability()
 
 
 def create_app() -> FastAPI:
@@ -16,6 +28,7 @@ def create_app() -> FastAPI:
         version="0.1.0",
         docs_url="/docs",
         description="HSSM V1.0 后端接口（G1 登录/客户/案例；G2 上传/OCR 任务；G3 人工校验/指标标准化）",
+        lifespan=_lifespan,
     )
     app.add_middleware(
         CORSMiddleware,

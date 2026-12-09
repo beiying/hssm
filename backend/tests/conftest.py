@@ -52,6 +52,12 @@ os.environ["KNOWLEDGE_MIN_SCORE"] = "0.1"
 # 的 AI_EVIDENCE_MODE 解耦，防止 dev 切知识模式后测试套件行为漂移（知识模式用例内 monkeypatch）
 os.environ["AI_EVIDENCE_MODE"] = "rule_corpus"
 os.environ["AI_KNOWLEDGE_TOP_K"] = "3"
+# Langfuse 观测基线固定关闭且清空密钥——与 backend/.env 解耦，防止 pytest 触网
+os.environ["LANGFUSE_ENABLED"] = "false"
+os.environ["LANGFUSE_PUBLIC_KEY"] = ""
+os.environ["LANGFUSE_SECRET_KEY"] = ""
+os.environ["LANGFUSE_BASE_URL"] = ""
+os.environ["LANGFUSE_CAPTURE_CONTENT"] = "true"
 os.environ["STORAGE_LOCAL_ROOT"] = tempfile.mkdtemp(prefix="hssm-test-storage-")
 
 import pytest

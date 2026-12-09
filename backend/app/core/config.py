@@ -76,6 +76,14 @@ class Settings(BaseSettings):
     # 每系统文献向量检索 top-k（原编排层写死 3；默认相同故 rule 模式零变化，
     # 知识模式 dev 验证建议 8，以真实 token 用量复核预算）
     ai_knowledge_top_k: int = Field(default=3, ge=1)
+    # LLM 可观测性（Langfuse 自托管/OTLP 旁路监测，默认关闭）：
+    # 仅作只读观测，不替代数据库留痕；任一上报失败均故障隔离、不影响业务任务。
+    # 密钥仅存 backend/.env 或部署 env，严禁入库或写入日志。
+    langfuse_enabled: bool = False
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
+    langfuse_base_url: str = ""
+    langfuse_capture_content: bool = True
     # G11：SPA 静态托管——指向前端构建产物目录（frontend/dist）时启用同源部署；
     # 空（默认）= 不挂载，本地 dev/测试零行为变化
     static_dist_dir: str = ""

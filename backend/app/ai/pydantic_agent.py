@@ -100,6 +100,7 @@ class PydanticAIRunner:
     ) -> StageResult:
         settings = get_settings()
         agent = Agent(
+            name=f"hssm-{stage}",
             model=OpenAIChatModel(
                 settings.deepseek_model,
                 provider=OpenAIProvider(

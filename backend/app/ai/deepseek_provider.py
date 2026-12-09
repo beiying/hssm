@@ -14,6 +14,7 @@ from typing import Any
 import httpx
 from pydantic import BaseModel, ConfigDict, field_validator
 
+from app.ai import observability as obs
 from app.ai.contracts import FORBIDDEN_WORDS
 from app.ai.provider import DIMENSIONS, citation_snapshot
 from app.core.config import get_settings
@@ -157,19 +158,28 @@ class DeepSeekProvider:
         own_client = self._client is None
         client = self._client or httpx.Client(timeout=settings.ai_llm_timeout_seconds)
         try:
-            resp = client.post(
-                f"{settings.deepseek_base_url.rstrip('/')}/chat/completions",
-                headers={"Authorization": f"Bearer {settings.deepseek_api_key}"},
-                json={
-                    "model": settings.deepseek_model,
-                    "messages": messages,
-                    "temperature": 0.0,
-                    "response_format": {"type": "json_object"},
-                },
-            )
-            resp.raise_for_status()
-            data = resp.json()
-            return data["choices"][0]["message"]["content"]
+            with obs.trace_legacy_generation(
+                model=settings.deepseek_model,
+                messages=messages,
+                temperature=0.0,
+            ) as gen:
+                resp = client.post(
+                    f"{settings.deepseek_base_url.rstrip('/')}/chat/completions",
+                    headers={"Authorization": f"Bearer {settings.deepseek_api_key}"},
+                    json={
+                        "model": settings.deepseek_model,
+                        "messages": messages,
+                        "temperature": 0.0,
+                        "response_format": {"type": "json_object"},
+                    },
+                )
+                resp.raise_for_status()
+                data = resp.json()
+                content = data["choices"][0]["message"]["content"]
+                obs.finish_legacy_generation(
+                    gen, content=content, usage=data.get("usage")
+                )
+                return content
         finally:
             if own_client:
                 client.close()
