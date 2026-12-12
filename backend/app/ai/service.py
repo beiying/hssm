@@ -397,7 +397,7 @@ def _persist_result(
     """generated 版本层 + 解释 + 引用快照一次性落库；任务转 succeeded。
 
     is_demo 诚实口径：真实 Provider（is_demo=False）但引用知识为演示 chunk 时，
-    任务/版本仍标演示态——知识库 D05 转正前，接入真实 LLM 不改变演示标注。
+    任务/版本仍标演示态——演示标注由引用数据的 is_demo 决定，与接入真实 LLM 无关。
     """
     knowledge_demo = any(
         cite.get("is_demo")

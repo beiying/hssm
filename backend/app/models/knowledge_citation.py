@@ -12,8 +12,8 @@ class KnowledgeCitation(Base):
 
     document_id / chunk_id / source_id 刻意不设外键——引用是生成时点的快照，
     知识库后续更新、替换或删除 chunk 不影响已生成引用（可追溯性优先）。
-    source_id 为来源稳定标识，当前等于知识文档 id；D05 交付正式来源编号后
-    仅替换取值逻辑，表结构不变。
+    source_id 为来源稳定标识，当前等于知识文档 id；未来若引入正式来源
+    编号体系，仅替换取值逻辑，表结构不变。
     """
 
     __tablename__ = "knowledge_citations"

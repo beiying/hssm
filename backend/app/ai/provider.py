@@ -49,7 +49,7 @@ def citation_snapshot(item: dict) -> dict:
     编号，无法编造标题/原文。kind 取素材的 doc_kind（缺省 literature）。
     """
     return {
-        "source_id": item["document_id"],  # 来源稳定标识；D05 后映射正式来源编号
+        "source_id": item["document_id"],  # 来源稳定标识；未来引入正式来源编号体系再映射
         "document_id": item["document_id"],
         "chunk_id": item["chunk_id"],
         "title": item["title"],

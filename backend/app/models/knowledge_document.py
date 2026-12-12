@@ -22,7 +22,8 @@ DOC_KINDS: Final = (
 
 
 class KnowledgeDocument(Base):
-    """知识文档（G5 证据素材源）。D05 未交付：仅 is_demo 合成演示文档。
+    """知识文档（G5 证据素材源）。管理员上传即正式（is_demo=false，D05 已关闭）；
+    代码种子演示文档恒 is_demo=true。
 
     content 为文档全文（Admin-console 导入写入；存量夹具文档迁移回填），
     支持后续换 embedding 时全量重分块。
