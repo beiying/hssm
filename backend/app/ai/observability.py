@@ -88,6 +88,10 @@ def init_observability() -> Any | None:
                 secret_key=secret_key,
                 base_url=base_url,
                 environment=env_name,
+                # FastAPI 0.143 自带 OTel 埋点（scope=fastapi）：全局 TracerProvider
+                # 注册后，每个 HTTP 请求（含前端 3 秒一次的任务轮询）都会被导成
+                # 一条独立 trace 刷屏——屏蔽该 scope，只保留 LLM 观测树
+                blocked_instrumentation_scopes=["fastapi"],
             )
             Agent.instrument_all(
                 InstrumentationSettings(include_content=capture_content)

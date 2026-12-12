@@ -177,6 +177,9 @@ def test_enabled_initializes_langfuse_and_pydantic_ai_instrumentation(monkeypatc
     assert client.init_kwargs["secret_key"] == "sk-lf-test-placeholder"
     assert client.init_kwargs["base_url"] == "http://langfuse.local:3000"
     assert client.init_kwargs["environment"] == "test"
+    # FastAPI 0.143 自带 OTel 埋点（scope=fastapi），全局 provider 注册后每个
+    # HTTP 请求都会被导成一条 trace——必须屏蔽，否则前端轮询把 Langfuse 刷屏
+    assert "fastapi" in (client.init_kwargs.get("blocked_instrumentation_scopes") or [])
     assert isinstance(Agent._instrument_default, InstrumentationSettings)
     assert Agent._instrument_default.include_content is True
 
