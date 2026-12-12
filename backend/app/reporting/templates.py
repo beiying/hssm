@@ -239,10 +239,10 @@ def _citations_section(citations: list) -> str:
 
     def _item(c: dict) -> str:
         kind = _kind_label(c.get("kind"))
-        meta = f"证据等级 {_e(c['evidence_level'])}" + (f" · {_e(kind)}" if kind else "")
+        meta = f"{_e(kind)}" if kind else ""
         return (
             f"<li>[{_e(_FROM_LABELS.get(c['from'], c['from']))}] {_e(c['title'])}"
-            f"（{_e(c['version'])}，{meta}）"
+            f"（{_e(c['version'])}{'，' + meta if meta else ''}）"
             f"<div class=\"quote\">{_e(c['quote'])}</div></li>"
         )
 

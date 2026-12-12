@@ -283,7 +283,6 @@ def _deepseek_context() -> dict:
         "page": 1,
         "section": "1.1",
         "content": "演示片段内容",
-        "evidence_level": "demo-a",
         "is_demo": True,
     }
     return {

@@ -74,8 +74,6 @@ const importForm = reactive({
   system: '' as string,
   doc_kind_group: 'literature' as DocKindGroup,
   doc_kind: 'rule_state' as RuleDocKind,
-  // 证据等级：上传即正式 → 必填空值（口径待医学团队，D05 未决项）
-  evidence_level: '',
   text: '',
 })
 
@@ -90,7 +88,7 @@ function openImport(): void {
   Object.assign(importForm, {
     title: '', source_name: '', source_type: 'manual', version: '1',
     system: '', doc_kind_group: 'literature', doc_kind: 'rule_state',
-    evidence_level: '', text: '',
+    text: '',
   })
   importOpen.value = true
 }
@@ -104,10 +102,6 @@ async function submitImport(): Promise<void> {
     ElMessage.warning('标题与来源名称必填')
     return
   }
-  if (!importForm.evidence_level.trim()) {
-    ElMessage.warning('证据等级必填（上传即正式，不再有演示占位）')
-    return
-  }
   importing.value = true
   try {
     let doc: AdminKnowledgeDoc
@@ -118,7 +112,6 @@ async function submitImport(): Promise<void> {
         source_type: importForm.source_type || 'manual',
         version: importForm.version || '1',
         system: importForm.system || null,
-        evidence_level: importForm.evidence_level,
         doc_kind: effectiveDocKind.value,
         text: importForm.text,
       })
@@ -134,7 +127,6 @@ async function submitImport(): Promise<void> {
       form.append('source_type', importForm.source_type || 'manual')
       form.append('version', importForm.version || '1')
       if (importForm.system) form.append('system', importForm.system)
-      form.append('evidence_level', importForm.evidence_level)
       form.append('doc_kind', effectiveDocKind.value)
       doc = await importKnowledgeFile(form)
     }
@@ -227,7 +219,6 @@ async function retire(row: AdminKnowledgeDoc): Promise<void> {
           {{ row.system ? SYSTEM_LABELS[row.system] ?? row.system : '—' }}
         </template>
       </el-table-column>
-      <el-table-column prop="evidence_level" label="证据等级" width="100" />
       <el-table-column prop="version" label="版本" width="120" show-overflow-tooltip />
       <el-table-column prop="chunk_count" label="分块" width="70" />
       <el-table-column label="状态" width="88">
@@ -310,13 +301,6 @@ async function retire(row: AdminKnowledgeDoc): Promise<void> {
             <template v-else>文献按系统标签向量检索；未打系统标签的文献只在跨系统检索中可见。</template>
           </div>
         </el-form-item>
-        <el-form-item label="证据等级" required>
-          <el-input
-            v-model="importForm.evidence_level"
-            maxlength="20"
-            placeholder="必填（口径待医学团队，D05 未决项；上传即正式，无演示占位）"
-          />
-        </el-form-item>
 
         <el-form-item v-if="importMode === 'text'" label="正文" required>
           <el-input
@@ -349,7 +333,7 @@ async function retire(row: AdminKnowledgeDoc): Promise<void> {
       <template v-if="detail">
         <div class="kv"><span>来源</span><b>{{ detail.source_name }}（{{ detail.source_type }}）</b></div>
         <div class="kv"><span>类型</span><b>{{ kindLabel(detail.doc_kind) }}</b></div>
-        <div class="kv"><span>系统 / 等级</span><b>{{ detail.system ?? '—' }} / {{ detail.evidence_level }}</b></div>
+        <div class="kv"><span>系统</span><b>{{ detail.system ?? '—' }}</b></div>
         <div class="kv"><span>状态</span><b>{{ detail.status }} · {{ detail.is_demo ? '演示' : '正式' }} · {{ detail.chunk_count }} 块</b></div>
         <div class="kv"><span>嵌入空间</span><b>{{ detail.embedding_provider }}</b></div>
 

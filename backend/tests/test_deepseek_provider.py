@@ -19,7 +19,7 @@ _TOP_LEVEL_KEYS = {"explanations", "customer_draft"}
 _EXPLANATION_KEYS = {"system", "dimension", "content", "evidence_status", "citations"}
 _CITATION_KEYS = {
     "source_id", "document_id", "chunk_id", "title", "source_type",
-    "version", "page", "section", "quote", "evidence_level",
+    "version", "page", "section", "quote",
     "kind",  # Knowledge-evidence-mode 卡 A 批 2：citation_snapshot 加依据类型
     "is_demo",
 }
@@ -38,7 +38,6 @@ def _retrieval(system: str, n: int = 2) -> list[dict]:
             "section": f"第{i + 1}节",
             "page": i + 1,
             "content": f"{system} 相关演示合成文本 {i}，不构成医学依据。",
-            "evidence_level": "demo-a",
             "is_demo": True,
             "score": 0.25,
         }

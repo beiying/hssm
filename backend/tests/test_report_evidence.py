@@ -28,7 +28,7 @@ from tests.test_report_sections import FORBIDDEN_WORDS, _full_chain
 from tests.test_state_api import _make_calculable, _setup_case
 
 KINDS = {"literature", "rule_state", "rule_risk", "rule_intervention"}
-CITE_KEYS = {"title", "source_type", "version", "quote", "evidence_level", "kind", "is_demo"}
+CITE_KEYS = {"title", "source_type", "version", "quote", "kind", "is_demo"}
 
 
 def _knowledge_case(client, token, name) -> int:
@@ -239,7 +239,7 @@ def test_template_is_demo_bound_to_constant(client, alice_token, monkeypatch):
 def _cite(kind: str, title: str) -> dict:
     return {
         "title": title, "source_type": "manual", "version": "v1", "quote": "原文片段",
-        "evidence_level": "demo-a", "kind": kind, "is_demo": True,
+        "kind": kind, "is_demo": True,
     }
 
 
@@ -328,7 +328,7 @@ def test_report_html_renders_section_citations_with_kind_labels():
         ("状态", "状态阈值表", "状态规则"), ("AI", "解释文献", "文献"),
         ("风险", "风险分级标准", "风险规则"), ("干预", "干预建议汇编", "干预规则"),
     ]:
-        assert f"[{prefix}] {title}（v1，证据等级 demo-a · {kind}）" in html
+        assert f"[{prefix}] {title}（v1，{kind}）" in html
     for word in FORBIDDEN_WORDS:
         assert word not in html, f"报告模板文案出现禁词：{word}"
 
@@ -346,4 +346,4 @@ def test_report_html_tolerates_legacy_snapshot_without_citations():
     ]
     html = templates.build_report_html(content, case_name="旧快照")
     assert "依据：" not in html
-    assert "[状态] 状态阈值表（v1，证据等级 demo-a）" in html  # 无 kind：不加类型后缀
+    assert "[状态] 状态阈值表（v1）" in html  # 无 kind：不加类型后缀

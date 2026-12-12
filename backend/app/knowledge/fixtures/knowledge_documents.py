@@ -2,8 +2,7 @@
 
 D05（知识源白名单/证据等级/冲突规则）未交付前，仅以本夹具驱动检索链路与
 G6 联调；全部内容为自写合成中文说明文本（非真实文献摘录），is_demo=true，
-禁止作为正式医学依据或进入正式报告。evidence_level 值域为演示占位
-（demo-a/demo-b），D05 交付后仅替换数据、结构不变。
+禁止作为正式医学依据或进入正式报告。
 """
 from typing import Any
 
@@ -14,14 +13,13 @@ KNOWLEDGE_VERSION = "demo-knowledge-1"
 FIXTURE_SOURCE_NOTE = "HSSM 演示合成文本（非真实文献，待 D05 正式知识源交付后替换）"
 DEMO_SOURCE_TYPE = "demo_synthetic"
 
-# 每篇：code / title / system（八大系统之一）/ evidence_level（演示占位）/
+# 每篇：code / title / system（八大系统之一）/
 # chunks：seq 从 0 连续编号；section 与 page 为合成元数据，供 G6 引用素材展示。
 DOCUMENTS: list[dict[str, Any]] = [
     {
         "code": "KD-VASC-TC",
         "title": "总胆固醇与血管健康",
         "system": "vascular",
-        "evidence_level": "demo-a",
         "chunks": [
             {"seq": 0, "page": 1, "section": "概述", "content": (
                 "总胆固醇是血液中各类脂蛋白所携带胆固醇的总和，是血脂检查中最常见的项目之一。"
@@ -47,7 +45,6 @@ DOCUMENTS: list[dict[str, Any]] = [
         "code": "KD-VASC-LDL",
         "title": "低密度与高密度脂蛋白胆固醇的作用差异",
         "system": "vascular",
-        "evidence_level": "demo-b",
         "chunks": [
             {"seq": 0, "page": 1, "section": "概述", "content": (
                 "脂蛋白是胆固醇与甘油三酯在血液中的运输形式。低密度脂蛋白胆固醇与高密度脂蛋白"
@@ -71,7 +68,6 @@ DOCUMENTS: list[dict[str, Any]] = [
         "code": "KD-VASC-BP",
         "title": "血压测量与血管弹性",
         "system": "vascular",
-        "evidence_level": "demo-a",
         "chunks": [
             {"seq": 0, "page": 1, "section": "概述", "content": (
                 "血压反映血液流动对血管壁产生的压力，由收缩压与舒张压两个数值共同描述，"
@@ -95,7 +91,6 @@ DOCUMENTS: list[dict[str, Any]] = [
         "code": "KD-MET-UA",
         "title": "尿酸代谢途径",
         "system": "metabolic",
-        "evidence_level": "demo-a",
         "chunks": [
             {"seq": 0, "page": 1, "section": "概述", "content": (
                 "尿酸是嘌呤代谢的终产物之一，主要经肾脏随尿液排出，少部分经肠道排出。"
@@ -120,7 +115,6 @@ DOCUMENTS: list[dict[str, Any]] = [
         "code": "KD-MET-GLU",
         "title": "血糖指标与糖化血红蛋白",
         "system": "metabolic",
-        "evidence_level": "demo-b",
         "chunks": [
             {"seq": 0, "page": 1, "section": "概述", "content": (
                 "空腹血糖反映采血时刻的血糖浓度，糖化血红蛋白反映近一段时间内的平均血糖水平，"
@@ -144,7 +138,6 @@ DOCUMENTS: list[dict[str, Any]] = [
         "code": "KD-LIVER-ENZ",
         "title": "肝功能酶学指标的意义",
         "system": "liver",
-        "evidence_level": "demo-a",
         "chunks": [
             {"seq": 0, "page": 1, "section": "概述", "content": (
                 "肝功能检查中的谷丙转氨酶、谷草转氨酶与γ-谷氨酰转肽酶等酶学指标，常被用来了解"
@@ -168,7 +161,6 @@ DOCUMENTS: list[dict[str, Any]] = [
         "code": "KD-LIVER-SYN",
         "title": "胆红素与白蛋白",
         "system": "liver",
-        "evidence_level": "demo-b",
         "chunks": [
             {"seq": 0, "page": 1, "section": "概述", "content": (
                 "胆红素与白蛋白同属肝功能报告的常见项目：胆红素反映胆色素代谢状态，"
@@ -192,7 +184,6 @@ DOCUMENTS: list[dict[str, Any]] = [
         "code": "KD-ENDO-THY",
         "title": "甲状腺功能与内分泌调节",
         "system": "endocrine",
-        "evidence_level": "demo-a",
         "chunks": [
             {"seq": 0, "page": 1, "section": "概述", "content": (
                 "甲状腺分泌的激素参与全身能量代谢的调节。甲状腺功能检查通常包含激素水平"
@@ -216,7 +207,6 @@ DOCUMENTS: list[dict[str, Any]] = [
         "code": "KD-GUT-FIB",
         "title": "肠道菌群与膳食纤维",
         "system": "gut",
-        "evidence_level": "demo-a",
         "chunks": [
             {"seq": 0, "page": 1, "section": "概述", "content": (
                 "肠道菌群是居住在消化道内的大量微生物群体，参与食物残渣的发酵、部分维生素的"
@@ -240,7 +230,6 @@ DOCUMENTS: list[dict[str, Any]] = [
         "code": "KD-IMM-WBC",
         "title": "免疫细胞与炎症指标",
         "system": "immune",
-        "evidence_level": "demo-b",
         "chunks": [
             {"seq": 0, "page": 1, "section": "概述", "content": (
                 "血常规中的白细胞及其分类、超敏C反应蛋白等指标，常被用来了解免疫系统的"
@@ -264,7 +253,6 @@ DOCUMENTS: list[dict[str, Any]] = [
         "code": "KD-NERVE-SLEEP",
         "title": "睡眠与神经系统",
         "system": "nerve",
-        "evidence_level": "demo-a",
         "chunks": [
             {"seq": 0, "page": 1, "section": "概述", "content": (
                 "睡眠是神经系统进行修复与整理的重要时段。睡眠时长与质量不仅影响白天的注意力"
@@ -288,7 +276,6 @@ DOCUMENTS: list[dict[str, Any]] = [
         "code": "KD-MUSK-BMD",
         "title": "骨密度与维生素D",
         "system": "musculoskeletal",
-        "evidence_level": "demo-a",
         "chunks": [
             {"seq": 0, "page": 1, "section": "概述", "content": (
                 "骨密度检查用于了解骨骼的矿物质填充程度，是骨骼肌肉系统健康评估的常见项目；"
@@ -330,7 +317,6 @@ def build_fixture_rows(
                 "source_name": FIXTURE_SOURCE_NOTE,
                 "version": KNOWLEDGE_VERSION,
                 "system": doc["system"],
-                "evidence_level": doc["evidence_level"],
                 "status": "active",
                 "is_demo": True,
             }

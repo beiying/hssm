@@ -536,7 +536,6 @@ def doctor_review(
                     page=cite.page,
                     section=cite.section,
                     quote=cite.quote,
-                    evidence_level=cite.evidence_level,
                     is_demo=cite.is_demo,
                 )
             )

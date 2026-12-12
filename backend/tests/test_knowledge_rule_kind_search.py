@@ -18,7 +18,7 @@ def _make_doc(db, *, title, doc_kind, status="active", system, chunks, version="
     emb = LocalHashEmbedding()
     doc = KnowledgeDocument(
         title=title, source_type="manual", source_name="检索测试", version=version,
-        system=system, evidence_level="demo-a", status=status, is_demo=True,
+        system=system, status=status, is_demo=True,
         embedding_provider=emb.name, doc_kind=doc_kind,
     )
     db.add(doc)

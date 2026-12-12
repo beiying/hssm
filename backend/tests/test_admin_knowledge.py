@@ -35,7 +35,6 @@ META = {
     "source_name": "管理台导入",
     "version": "1",
     "system": "metabolic",
-    "evidence_level": "demo-a",
 }
 
 

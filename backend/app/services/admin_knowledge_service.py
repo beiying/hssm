@@ -138,12 +138,11 @@ def import_document(
         source_name=meta["source_name"],
         version=meta.get("version") or "1",
         system=meta.get("system") or None,
-        evidence_level=meta["evidence_level"],
         # 文档类型（Knowledge-evidence-mode）：文献（默认）/ 规则型三子类；值域校验在 Schema 层
         doc_kind=meta.get("doc_kind") or "literature",
         status="active",
         # 管理员上传即正式（D13 / D05 登记，用户 2026-11-29 拍板）：正式化授权由
-        # 管理员上传承担（source_name + evidence_level 上传采集），凭证转正对文档退役
+        # 管理员上传承担（source_name 上传采集），凭证转正对文档退役
         is_demo=False,
         content=full_text,
         embedding_provider=provider.name,
@@ -206,7 +205,6 @@ def _doc_out(db: Session, doc: KnowledgeDocument, chunk_count: int | None = None
         "source_name": doc.source_name,
         "version": doc.version,
         "system": doc.system,
-        "evidence_level": doc.evidence_level,
         "doc_kind": doc.doc_kind,
         "status": doc.status,
         "is_demo": doc.is_demo,

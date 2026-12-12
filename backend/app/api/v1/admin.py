@@ -249,7 +249,6 @@ async def import_knowledge_file(
     file: UploadFile = File(...),
     title: str = Form(...),
     source_name: str = Form(...),
-    evidence_level: str = Form(...),
     source_type: str = Form("manual"),
     version: str = Form("1"),
     system: str | None = Form(None),
@@ -262,7 +261,6 @@ async def import_knowledge_file(
     meta = {
         "title": title,
         "source_name": source_name,
-        "evidence_level": evidence_level,
         "source_type": source_type,
         "version": version,
         "system": system,

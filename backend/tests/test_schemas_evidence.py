@@ -66,7 +66,6 @@ def _citation_kwargs() -> dict:
         page=1,
         section="2.1",
         quote="原文",
-        evidence_level="demo-a",
         is_demo=True,
     )
 
@@ -141,14 +140,14 @@ def test_task_brief_evidence_mode_defaults_rule_corpus():
 
 def test_import_in_doc_kind_defaults_literature():
     payload = KnowledgeImportIn(
-        title="文档", source_name="来源", evidence_level="demo-a", text="正文"
+        title="文档", source_name="来源", text="正文"
     )
     assert payload.doc_kind == "literature"
 
 
 def test_import_in_accepts_rule_subclass():
     payload = KnowledgeImportIn(
-        title="阈值表", source_name="来源", evidence_level="demo-a", text="正文",
+        title="阈值表", source_name="来源", text="正文",
         doc_kind="rule_state",
     )
     assert payload.doc_kind == "rule_state"
@@ -157,7 +156,7 @@ def test_import_in_accepts_rule_subclass():
 def test_import_in_rejects_unknown_doc_kind():
     with pytest.raises(ValidationError):
         KnowledgeImportIn(
-            title="文档", source_name="来源", evidence_level="demo-a", text="正文",
+            title="文档", source_name="来源", text="正文",
             doc_kind="guideline",
         )
 
@@ -166,12 +165,12 @@ def test_search_item_and_document_out_carry_doc_kind():
     item = KnowledgeSearchItem(
         chunk_id=1, document_id=1, title="文档", source_type="manual", version="1",
         system="metabolic", section="2.1", page=1, content="片段",
-        evidence_level="demo-a", is_demo=True, score=0.7,
+        is_demo=True, score=0.7,
     )
     assert item.doc_kind == "literature"
     doc = KnowledgeDocumentOut(
         id=1, title="文档", source_type="manual", source_name="来源", version="1",
-        system="metabolic", evidence_level="demo-a", status="active", is_demo=True,
+        system="metabolic", status="active", is_demo=True,
         embedding_provider="local_hash", chunk_count=1, created_at=_NOW,
     )
     assert doc.doc_kind == "literature"
@@ -186,7 +185,7 @@ def _snapshot_row(**fk):
     return SimpleNamespace(
         id=1, source_id=1, document_id=1, chunk_id=1, title="文档",
         source_type="manual", version="1", page=1, section="2.1", quote="原文",
-        evidence_level="demo-a", is_demo=True, **fk,
+        is_demo=True, **fk,
     )
 
 

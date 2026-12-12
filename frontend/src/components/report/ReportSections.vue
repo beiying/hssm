@@ -259,7 +259,7 @@ const filledCategories = computed(() =>
           <el-tag v-if="kindLabel(c)" size="small" type="info" effect="plain" class="r-kind">
             {{ kindLabel(c) }}
           </el-tag>
-          {{ c.title }}（{{ c.version }}，证据等级 {{ c.evidence_level }}）
+          {{ c.title }}（{{ c.version }}）
           <div class="r-quote">{{ c.quote }}</div>
         </li>
       </ol>

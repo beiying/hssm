@@ -197,7 +197,6 @@ def load_rule_documents(db: Session) -> dict[str, list[dict[str, Any]]]:
                 "section": chunk.section,
                 "page": chunk.page,
                 "content": chunk.content[:RULE_BLOCK_MAX_CHARS],
-                "evidence_level": doc.evidence_level,
                 "doc_kind": doc.doc_kind,
                 "is_demo": doc.is_demo,
             }

@@ -19,7 +19,7 @@ _BACKEND = Path(__file__).resolve().parent.parent
 
 CITATION_COLUMNS = {
     "id", "state_result_id", "source_id", "document_id", "chunk_id", "title",
-    "source_type", "version", "page", "section", "quote", "evidence_level",
+    "source_type", "version", "page", "section", "quote",
     "kind", "is_demo", "created_at",
 }
 

@@ -32,8 +32,6 @@ class KnowledgeCitation(Base):
     section: Mapped[str] = mapped_column(String(100))
     # 引用原文（或摘要）：取自检索命中 chunk 的内容快照
     quote: Mapped[str] = mapped_column(Text)
-    # 演示占位值域（demo-a/demo-b）；正式证据等级随 D05 替换
-    evidence_level: Mapped[str] = mapped_column(String(20))
     # 依据类型（Knowledge-evidence-mode 卡 A，迁移 0014）：literature / rule_state /
     # rule_risk / rule_intervention；存量引用全部回填 literature
     kind: Mapped[str] = mapped_column(

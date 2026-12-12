@@ -1,6 +1,6 @@
 """引用快照 Schema（Knowledge-evidence-mode 卡 A）：三结果 citations / 引用 kind 共用。
 
-引用只含证据素材字段（文档 / 版本 / 章节 / 原文 / 证据等级 / 依据类型），不含任何
+引用只含证据素材字段（文档 / 版本 / 章节 / 原文 / 依据类型），不含任何
 医学结论或建议字段；doc_kind 与引用依据类型同值域（DOC_KINDS）。
 """
 from typing import Literal
@@ -29,7 +29,6 @@ class CitationSnapshotOut(BaseModel):
     page: int
     section: str
     quote: str
-    evidence_level: str
     # 依据类型（迁移 0014）：文献 / 状态规则 / 风险规则 / 干预规则
     kind: CitationKind = "literature"
     is_demo: bool

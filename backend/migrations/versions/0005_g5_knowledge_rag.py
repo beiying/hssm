@@ -91,8 +91,18 @@ def upgrade() -> None:
         sa.UniqueConstraint("document_id", "seq", name="uq_knowledge_chunks_doc_seq"),
     )
 
-    # D05 未交付：演示合成文档与分块（向量确定性计算）随迁移版本化入库
+    # D05 未交付：演示合成文档与分块（向量确定性计算）随迁移版本化入库。
+    # 本修订时点 evidence_level 仍为 NOT NULL；0016 起夹具不再携带该字段，
+    # 此处按当时演示占位（demo-a / demo-b，与 12 篇原顺序一致）补回，供 0005→0015 可读。
     doc_rows, chunk_rows = fixtures.build_fixture_rows(LocalHashEmbedding())
+    historical_levels = (
+        "demo-a", "demo-b", "demo-a", "demo-a", "demo-b", "demo-a",
+        "demo-b", "demo-a", "demo-a", "demo-b", "demo-a", "demo-a",
+    )
+    if len(doc_rows) != len(historical_levels):
+        raise RuntimeError("知识夹具篇数与 0005 历史证据等级占位不一致")
+    for row, level in zip(doc_rows, historical_levels, strict=True):
+        row.setdefault("evidence_level", level)
     op.bulk_insert(_documents_table, doc_rows)
     op.bulk_insert(_chunks_table, chunk_rows)
 

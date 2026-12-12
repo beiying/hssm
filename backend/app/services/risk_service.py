@@ -218,7 +218,6 @@ def calculate_case_risk(
                     "page": h.page,
                     "section": h.section,
                     "quote": h.content,
-                    "evidence_level": h.evidence_level,
                     "is_demo": h.is_demo,
                 }
                 for h in hits

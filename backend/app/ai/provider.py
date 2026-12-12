@@ -46,7 +46,7 @@ def citation_snapshot(item: dict) -> dict:
     """检索素材 chunk → 引用快照（字段与 knowledge_citations 表一一对应）。
 
     引用元数据只能由服务端从检索结果构造（引用接地）——LLM 仅返回片段
-    编号，无法编造标题/原文/证据等级。kind 取素材的 doc_kind（缺省 literature）。
+    编号，无法编造标题/原文。kind 取素材的 doc_kind（缺省 literature）。
     """
     return {
         "source_id": item["document_id"],  # 来源稳定标识；D05 后映射正式来源编号
@@ -58,7 +58,6 @@ def citation_snapshot(item: dict) -> dict:
         "page": item["page"],
         "section": item["section"],
         "quote": item["content"],
-        "evidence_level": item["evidence_level"],
         # 依据类型（Knowledge-evidence-mode 卡 A）：文献 / 规则型三子类；检索项无 doc_kind
         # （旧夹具、rule 模式路径）时回填 literature
         "kind": item.get("doc_kind", DOC_KIND_LITERATURE),

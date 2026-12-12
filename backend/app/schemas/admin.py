@@ -90,7 +90,6 @@ class KnowledgeImportIn(BaseModel):
     system: str | None = Field(default=None, max_length=20)
     # 文档类型（Knowledge-evidence-mode 卡 A）：文献（默认）/ 规则型三子类；非法值 422
     doc_kind: DocKind = "literature"
-    evidence_level: str = Field(min_length=1, max_length=20)
     text: str = Field(min_length=1)
 
 

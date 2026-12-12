@@ -32,8 +32,6 @@ class StateCitation(Base):
     page: Mapped[int] = mapped_column(Integer)
     section: Mapped[str] = mapped_column(String(100))
     quote: Mapped[str] = mapped_column(Text)
-    # 演示占位值域（demo-a/demo-b）；正式证据等级随 D05 替换
-    evidence_level: Mapped[str] = mapped_column(String(20))
     # 依据类型：literature / rule_state / rule_risk / rule_intervention
     kind: Mapped[str] = mapped_column(
         String(20), nullable=False, default=DOC_KIND_LITERATURE

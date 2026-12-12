@@ -30,7 +30,6 @@ class RiskCitation(Base):
     page: Mapped[int] = mapped_column(Integer)
     section: Mapped[str] = mapped_column(String(100))
     quote: Mapped[str] = mapped_column(Text)
-    evidence_level: Mapped[str] = mapped_column(String(20))
     # 依据类型（Knowledge-evidence-mode 卡 A，迁移 0014）：与 doc_kind 同值域
     kind: Mapped[str] = mapped_column(
         String(20), nullable=False, default=DOC_KIND_LITERATURE

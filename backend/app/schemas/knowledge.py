@@ -1,7 +1,7 @@
 """知识检索相关 Pydantic 模型（G5）。
 
 检索结果只包含证据素材字段（document/version/section/page/content/
-evidence_level/is_demo/分数），不含任何医学结论或建议字段。
+is_demo/分数），不含任何医学结论或建议字段。
 """
 from datetime import datetime
 from typing import Literal
@@ -40,7 +40,6 @@ class KnowledgeSearchItem(BaseModel):
     section: str
     page: int
     content: str
-    evidence_level: str
     # 文档类型（Knowledge-evidence-mode 卡 A）：文献 / 规则型三子类
     doc_kind: DocKind = "literature"
     is_demo: bool
@@ -64,7 +63,6 @@ class KnowledgeDocumentOut(BaseModel):
     source_name: str
     version: str
     system: str | None
-    evidence_level: str
     status: str
     is_demo: bool
     # 向量所属嵌入空间（local_hash / openai_compatible:<模型名>）；与当前 Provider

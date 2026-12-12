@@ -151,7 +151,7 @@ def test_start_full_flow_inline(client, alice_token):
         cite = exp["citations"][0]
         for field in (
             "source_id", "document_id", "chunk_id", "title", "source_type",
-            "version", "page", "section", "quote", "evidence_level", "is_demo",
+            "version", "page", "section", "quote", "is_demo",
         ):
             assert cite[field] is not None, field
         assert cite["is_demo"] is True

@@ -393,7 +393,6 @@ export interface CitationSnapshot {
   page: number
   section: string
   quote: string
-  evidence_level: string
   /** 依据类型：文献 / 状态规则 / 风险规则 / 干预规则（迁移 0014 回填，接口恒返回） */
   kind: CitationKind
   is_demo: boolean
@@ -946,7 +945,6 @@ export interface ReportCitationItem {
   source_type: string
   version: string
   quote: string
-  evidence_level: string
   is_demo: boolean
   /** 依据类型；已发布旧快照无此键 */
   kind?: CitationKind
@@ -1230,7 +1228,6 @@ export interface AdminKnowledgeDoc {
   source_name: string
   version: string
   system: string | null
-  evidence_level: string
   /** 文档类型：文献（默认）/ 规则型三子类 */
   doc_kind: CitationKind
   status: string
@@ -1269,7 +1266,6 @@ export interface AdminKnowledgeImportPayload {
   source_name: string
   version: string
   system: string | null
-  evidence_level: string
   doc_kind: CitationKind
   text: string
 }

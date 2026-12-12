@@ -11,7 +11,7 @@ from app.knowledge.vector_type import VectorColumn
 class KnowledgeChunk(Base):
     """知识分块（G5 检索最小单元）。
 
-    携带 section/page 等来源元数据，与所属文档的 title/version/evidence_level
+    携带 section/page 等来源元数据，与所属文档的 title/version
     一起构成 G6 结论级引用（conclusion-level citation）的素材字段。
     """
 

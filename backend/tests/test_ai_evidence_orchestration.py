@@ -46,7 +46,7 @@ def _snap(kind, chunk, system=None, is_demo=False):
     return {"chunk_id": chunk, "kind": kind, "title": f"t{chunk}", "section": "1",
             "quote": f"q{chunk}", "is_demo": is_demo, "system": system,
             "document_id": chunk, "source_id": chunk, "source_type": "manual",
-            "version": "1", "page": 1, "evidence_level": "demo-a"}
+            "version": "1", "page": 1}
 
 
 # 统一编号空间样例：1 跨系统状态块 / 2 代谢状态块 / 3 风险块 / 4 干预块 /
@@ -102,10 +102,10 @@ def test_append_intervention_refs_numbers_after_existing_and_dedupes(monkeypatch
         return [
             KnowledgeSearchItem(chunk_id=12, document_id=2, title="重复", source_type="manual",
                                 version="1", system="liver", section="1", page=1, content="已编号",
-                                evidence_level="demo-a", is_demo=True, score=0.5),
+                                is_demo=True, score=0.5),
             KnowledgeSearchItem(chunk_id=13, document_id=3, title="新文献", source_type="manual",
                                 version="v3", system="metabolic", section="2", page=1,
-                                content="干预文献", evidence_level="demo-a", is_demo=True, score=0.6),
+                                content="干预文献", is_demo=True, score=0.6),
         ]
 
     monkeypatch.setattr(orch, "search_intervention_literature", _fake_search)

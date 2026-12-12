@@ -72,7 +72,6 @@ def _citation(c) -> dict:
         "source_type": c.source_type,
         "version": c.version,
         "quote": c.quote,
-        "evidence_level": c.evidence_level,
         "kind": c.kind,
         "is_demo": c.is_demo,
     }
@@ -519,7 +518,6 @@ def _copy_ai_published_layer(
                     page=cite.page,
                     section=cite.section,
                     quote=cite.quote,
-                    evidence_level=cite.evidence_level,
                     is_demo=cite.is_demo,
                 )
             )

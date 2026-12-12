@@ -22,7 +22,6 @@ def test_all_documents_demo_and_synthetic():
         assert row["status"] == "active"
         assert row["version"] == fixtures.KNOWLEDGE_VERSION
         assert row["system"] in SYSTEMS
-        assert row["evidence_level"] in ("demo-a", "demo-b")
         assert row["title"].strip()
 
 

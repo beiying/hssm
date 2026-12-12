@@ -14,7 +14,7 @@ _TOP_LEVEL_KEYS = {"explanations", "customer_draft"}
 _EXPLANATION_KEYS = {"system", "dimension", "content", "evidence_status", "citations"}
 _CITATION_KEYS = {
     "source_id", "document_id", "chunk_id", "title", "source_type",
-    "version", "page", "section", "quote", "evidence_level",
+    "version", "page", "section", "quote",
     "kind",  # Knowledge-evidence-mode 卡 A：依据类型（文献 / 规则型三子类）
     "is_demo",
 }
@@ -33,7 +33,6 @@ def _retrieval(system: str, n: int = 2) -> list[dict]:
             "section": f"第{i + 1}节",
             "page": i + 1,
             "content": f"{system} 相关演示合成文本 {i}，不构成医学依据。",
-            "evidence_level": "demo-a",
             "is_demo": True,
             "score": 0.25,
         }
@@ -131,7 +130,6 @@ def test_assessed_system_gets_three_supported_dimensions_with_citations():
         assert first["quote"]
         assert first["document_id"] > 0 and first["chunk_id"] > 0
         assert first["is_demo"] is True
-        assert first["evidence_level"]
 
 
 def test_nerve_always_insufficient_with_fixed_copy_and_zero_citations():

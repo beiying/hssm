@@ -287,8 +287,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
                   <el-tag size="small" type="info" effect="plain" class="kind-tag">{{ kindLabel(c.kind) }}</el-tag>
                 </div>
                 <span class="cite-meta">
-                  {{ c.source_type }} · {{ c.version }} · {{ c.section }} · P{{ c.page }} ·
-                  证据 {{ c.evidence_level }}
+                  {{ c.source_type }} · {{ c.version }} · {{ c.section }} · P{{ c.page }}
                 </span>
               </div>
               <blockquote class="cite-quote">{{ c.quote }}</blockquote>
@@ -348,8 +347,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
               <div class="cite-head">
                 <span class="cite-title">《{{ c.title }}》</span>
                 <span class="cite-meta">
-                  {{ c.source_type }} · {{ c.version }} · {{ c.section }} · P{{ c.page }} ·
-                  证据 {{ c.evidence_level }}
+                  {{ c.source_type }} · {{ c.version }} · {{ c.section }} · P{{ c.page }}
                 </span>
               </div>
               <blockquote class="cite-quote">{{ c.quote }}</blockquote>
