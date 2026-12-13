@@ -37,7 +37,6 @@ class KnowledgeDocument(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     title: Mapped[str] = mapped_column(String(200))
     content: Mapped[str | None] = mapped_column(Text, nullable=True)
-    source_type: Mapped[str] = mapped_column(String(30), index=True)
     source_name: Mapped[str] = mapped_column(String(200))
     version: Mapped[str] = mapped_column(String(30), index=True)
     # 关联八大系统之一（可空：允许未来收录跨系统的综合文档）

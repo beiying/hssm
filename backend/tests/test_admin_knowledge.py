@@ -31,8 +31,6 @@ TEXT = (
 
 META = {
     "title": "代谢管理演示文本",
-    "source_type": "manual",
-    "source_name": "管理台导入",
     "version": "1",
     "system": "metabolic",
 }
@@ -146,6 +144,48 @@ def test_import_scanned_pdf_rejected(client, admin_token):
     )
     assert resp.status_code == 422
     assert "文本层" in resp.json()["message"] or "扫描件" in resp.json()["message"]
+
+
+def test_import_source_name_optional_empty_stored(client, admin_token):
+    """来源名称非必填（用户 2026-12-12 拍板）：省略导入成功，落库为空串。"""
+    doc = _import_text(client, admin_token)
+    assert doc["source_name"] == ""
+    with SessionLocal() as db:
+        assert db.get(KnowledgeDocument, doc["id"]).source_name == ""
+    _delete_doc(doc["id"])
+
+
+def test_import_source_name_valid_options(client, admin_token):
+    """闭集选项：文本导入「中华医学会」/ 文件导入「期刊」均原样落库。"""
+    doc = _import_text(client, admin_token, source_name="中华医学会")
+    assert doc["source_name"] == "中华医学会"
+    _delete_doc(doc["id"])
+    resp = client.post(
+        "/api/v1/admin/knowledge/documents/import-file",
+        files={"file": ("note.txt", TEXT.encode("utf-8"), "text/plain")},
+        data={**META, "source_name": "期刊"},
+        headers=auth_header(admin_token),
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["source_name"] == "期刊"
+    _delete_doc(resp.json()["id"])
+
+
+def test_import_source_name_invalid_422(client, admin_token):
+    """闭集外取值两条导入路径均 422（值域校验在 Schema 层，沿 doc_kind 先例）。"""
+    resp = client.post(
+        "/api/v1/admin/knowledge/documents",
+        json={**META, "source_name": "随便填写", "text": TEXT},
+        headers=auth_header(admin_token),
+    )
+    assert resp.status_code == 422
+    resp = client.post(
+        "/api/v1/admin/knowledge/documents/import-file",
+        files={"file": ("note.txt", TEXT.encode("utf-8"), "text/plain")},
+        data={**META, "source_name": "随便填写"},
+        headers=auth_header(admin_token),
+    )
+    assert resp.status_code == 422
 
 
 def test_import_validation(client, admin_token):

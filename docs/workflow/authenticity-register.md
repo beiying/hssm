@@ -86,7 +86,7 @@
 |---|---|---|
 | 任务状态机 + 门禁（无 State 结果 409 / 进行中 409 / retry 仅 failed / cancel 仅进行中） | ✅ | pytest 14 项 + queue 模式 curl 实测（含 monkeypatch Provider 故障→failed→retry 成功） |
 | LLM 输出 schema 无结论字段（白名单锁定） | ✅ | 单测三层逐字段断言（顶层=explanations/customer_draft；解释/引用字段集合相等）；禁词断言（阈值 5.18/概率/确诊/一定/必然不入文案） |
-| 结论级引用快照（一结论→多 Citation 全字段） | ✅ | 11 字段（source_id/document_id/chunk_id/title/source_type/version/page/section/quote 原文/evidence_level/is_demo）；**对知识表刻意不设外键**（DB 层核实外键数=1），chunk 替换/删除不影响已生成引用 |
+| 结论级引用快照（一结论→多 Citation 全字段） | ✅ | 10 字段（source_id/document_id/chunk_id/title/version/page/section/quote 原文/kind/is_demo；`evidence_level` 0016 退役、`source_type` 0017 退役）；**对知识表刻意不设外键**（DB 层核实外键数=1），chunk 替换/删除不影响已生成引用 |
 | 版本两层（generated 不可覆盖 / doctor_edited 新层快照） | ✅ | edit 后 DB 直查原始层模板文案逐字不变、18 条引用快照两层数量一致；edited_by/at/reason 落库；「最终发布」层归 G10 |
 | 证据不足空态（无检索命中→insufficient 不伪造） | ✅ | 神经系统固定演示路径（3×insufficient×0 引用）端到端实测；文案含「请医生结合临床判断」 |
 | P08 三栏页（状态上下文/任务+解释+医生操作/证据侧栏） | ✅ | build + headless 截图 4 张（含程序化点击证据侧栏与编辑对话框）+ 用户真实浏览器复核通过（2026-10-21） |

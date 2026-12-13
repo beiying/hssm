@@ -34,7 +34,7 @@ _DRAFT_TEMPLATE = (
 
 # 输出字段白名单（app/ai/provider.LLMProvider 约定；测试锁定）
 _CITATION_FIELDS = (
-    "source_id", "document_id", "chunk_id", "title", "source_type",
+    "source_id", "document_id", "chunk_id", "title",
     "version", "page", "section", "quote", "is_demo",
 )
 

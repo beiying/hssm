@@ -17,7 +17,6 @@ def test_all_documents_demo_and_synthetic():
     docs, _ = fixtures.build_fixture_rows(LocalHashEmbedding())
     for row in docs:
         assert row["is_demo"] is True
-        assert row["source_type"] == "demo_synthetic"
         assert "合成" in row["source_name"]
         assert row["status"] == "active"
         assert row["version"] == fixtures.KNOWLEDGE_VERSION

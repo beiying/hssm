@@ -191,7 +191,6 @@ def load_rule_documents(db: Session) -> dict[str, list[dict[str, Any]]]:
                 "chunk_id": chunk.id,
                 "document_id": doc.id,
                 "title": doc.title,
-                "source_type": doc.source_type,
                 "version": doc.version,
                 "system": doc.system,
                 "section": chunk.section,

@@ -27,6 +27,7 @@ from app.schemas.admin import (
     PromptSummaryOut,
     PromptVersionIn,
     PromptVersionOut,
+    SourceName,
 )
 from app.schemas.citation import DocKind
 from app.services import (
@@ -248,8 +249,7 @@ def import_knowledge_text(
 async def import_knowledge_file(
     file: UploadFile = File(...),
     title: str = Form(...),
-    source_name: str = Form(...),
-    source_type: str = Form("manual"),
+    source_name: SourceName | None = Form(None),
     version: str = Form("1"),
     system: str | None = Form(None),
     doc_kind: DocKind = Form("literature"),
@@ -261,7 +261,6 @@ async def import_knowledge_file(
     meta = {
         "title": title,
         "source_name": source_name,
-        "source_type": source_type,
         "version": version,
         "system": system,
         "doc_kind": doc_kind,

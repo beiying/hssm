@@ -531,7 +531,6 @@ def doctor_review(
                     document_id=cite.document_id,
                     chunk_id=cite.chunk_id,
                     title=cite.title,
-                    source_type=cite.source_type,
                     version=cite.version,
                     page=cite.page,
                     section=cite.section,

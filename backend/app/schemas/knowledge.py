@@ -34,7 +34,6 @@ class KnowledgeSearchItem(BaseModel):
     chunk_id: int
     document_id: int
     title: str
-    source_type: str
     version: str
     system: str | None
     section: str
@@ -59,7 +58,6 @@ class KnowledgeDocumentOut(BaseModel):
 
     id: int
     title: str
-    source_type: str
     source_name: str
     version: str
     system: str | None

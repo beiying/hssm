@@ -1,6 +1,6 @@
 """Admin-console schemas：Prompt 模板 + 规则管理（知识导入随 ③ 节扩展）。"""
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -82,10 +82,13 @@ class InterventionRuleIn(BaseModel):
 # ---------------------------------------------------------------- 知识导入与转正
 
 
+# 来源名称闭集（用户 2026-12-12 拍板：非必填 + 下拉选择）；非法值 422
+SourceName = Literal["期刊", "论文", "中华医学会", "卫健委"]
+
+
 class KnowledgeImportIn(BaseModel):
     title: str = Field(min_length=1, max_length=200)
-    source_type: str = Field(default="manual", max_length=30)
-    source_name: str = Field(min_length=1, max_length=200)
+    source_name: SourceName | None = None
     version: str = Field(default="1", max_length=30)
     system: str | None = Field(default=None, max_length=20)
     # 文档类型（Knowledge-evidence-mode 卡 A）：文献（默认）/ 规则型三子类；非法值 422

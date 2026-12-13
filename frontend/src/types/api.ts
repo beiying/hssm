@@ -388,7 +388,6 @@ export interface CitationSnapshot {
   document_id: number
   chunk_id: number
   title: string
-  source_type: string
   version: string
   page: number
   section: string
@@ -942,7 +941,6 @@ export interface ReportIndicatorsSection {
 
 export interface ReportCitationItem {
   title: string
-  source_type: string
   version: string
   quote: string
   is_demo: boolean
@@ -1224,7 +1222,6 @@ export interface AdminPromptDryRunResult {
 export interface AdminKnowledgeDoc {
   id: number
   title: string
-  source_type: string
   source_name: string
   version: string
   system: string | null
@@ -1262,8 +1259,8 @@ export interface AdminKnowledgeDetail extends AdminKnowledgeDoc {
 
 export interface AdminKnowledgeImportPayload {
   title: string
-  source_type: string
-  source_name: string
+  /** 来源名称闭集（非必填）：期刊 / 论文 / 中华医学会 / 卫健委 */
+  source_name: string | null
   version: string
   system: string | null
   doc_kind: CitationKind

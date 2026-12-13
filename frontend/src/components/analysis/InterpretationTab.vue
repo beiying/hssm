@@ -128,7 +128,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
                   <span v-if="cite.is_demo" class="demo-mark">演示</span>
                 </div>
                 <span class="cite-meta">
-                  {{ cite.source_type }} · 版本 {{ cite.version }} · 第 {{ cite.page }} 页 · {{ cite.section }}
+                  版本 {{ cite.version }} · 第 {{ cite.page }} 页 · {{ cite.section }}
                 </span>
                 <blockquote class="cite-quote">{{ cite.quote }}</blockquote>
               </div>

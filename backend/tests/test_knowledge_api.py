@@ -13,7 +13,6 @@ _ITEM_KEYS = {
     "chunk_id",
     "document_id",
     "title",
-    "source_type",
     "version",
     "system",
     "section",

@@ -60,16 +60,16 @@ def test_load_risk_whitelist_matches_active_definitions():
 def test_build_ref_snapshots_deterministic_numbering():
     retrieval = {
         "liver": [{"document_id": 1, "chunk_id": 11, "title": "肝脏演示",
-                   "source_type": "demo", "version": "v1", "page": 1,
+                   "version": "v1", "page": 1,
                    "section": "1", "content": "内容",
                    "is_demo": True}],
         "metabolic": [
             {"document_id": 2, "chunk_id": 21, "title": "代谢演示一",
-             "source_type": "demo", "version": "v1", "page": 2,
+             "version": "v1", "page": 2,
              "section": "2", "content": "内容一",
              "is_demo": True},
             {"document_id": 3, "chunk_id": 31, "title": "代谢演示二",
-             "source_type": "demo", "version": "v1", "page": 3,
+             "version": "v1", "page": 3,
              "section": "3", "content": "内容二",
              "is_demo": True},
         ],
@@ -79,7 +79,7 @@ def test_build_ref_snapshots_deterministic_numbering():
     assert sorted(refs) == [1, 2, 3]
     # 快照字段白名单（Knowledge-evidence-mode 卡 A：加 kind 依据类型，存量文献回填 literature）
     assert set(next(iter(refs.values()))) == {
-        "source_id", "document_id", "chunk_id", "title", "source_type",
+        "source_id", "document_id", "chunk_id", "title",
         "version", "page", "section", "quote", "kind", "is_demo",
     }
     assert refs[1]["kind"] == "literature"
@@ -110,7 +110,7 @@ def test_knowledge_retrieval_hits_demo_library():
 def test_citation_snapshot_kind_defaults_literature_and_reads_doc_kind():
     from app.ai.provider import citation_snapshot
 
-    base = {"document_id": 1, "chunk_id": 1, "title": "t", "source_type": "manual",
+    base = {"document_id": 1, "chunk_id": 1, "title": "t",
             "version": "1", "page": 1, "section": "1", "content": "原文",
             "is_demo": True}
     assert citation_snapshot(base)["kind"] == "literature"  # 旧检索项无 doc_kind → 回填
@@ -152,7 +152,7 @@ def test_load_rule_documents_groups_by_subclass_in_order_and_truncates():
     assert first["doc_kind"] == "rule_state" and first["system"] == "metabolic"
     assert first["content"] == "状态块一"
     assert len(truncated["content"]) == 400
-    for key in ("chunk_id", "title", "source_type", "version", "section", "page",
+    for key in ("chunk_id", "title", "version", "section", "page",
                 "is_demo"):
         assert key in first, key
 
@@ -163,7 +163,7 @@ def test_build_knowledge_refs_numbers_rules_first_then_literature():
 
     def _item(doc, chunk, system=None, kind="literature"):
         return {"document_id": doc, "chunk_id": chunk, "title": f"d{doc}",
-                "source_type": "manual", "version": "1", "page": 1, "section": "1",
+                "version": "1", "page": 1, "section": "1",
                 "content": f"c{chunk}", "is_demo": True,
                 "system": system, "doc_kind": kind}
 
@@ -194,7 +194,7 @@ def test_build_knowledge_refs_dedupes_repeated_chunk_id():
     """同一 chunk 重复出现（如干预文献与系统文献重叠）只编号一次。"""
     from app.ai.corpus import build_knowledge_refs
 
-    item = {"document_id": 9, "chunk_id": 91, "title": "d", "source_type": "manual",
+    item = {"document_id": 9, "chunk_id": 91, "title": "d",
             "version": "1", "page": 1, "section": "1", "content": "c",
             "is_demo": True, "system": "liver"}
     refs, _, _, _ = build_knowledge_refs(

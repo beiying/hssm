@@ -213,7 +213,6 @@ def calculate_case_risk(
                     "document_id": h.document_id,
                     "chunk_id": h.chunk_id,
                     "title": h.title,
-                    "source_type": h.source_type,
                     "version": h.version,
                     "page": h.page,
                     "section": h.section,

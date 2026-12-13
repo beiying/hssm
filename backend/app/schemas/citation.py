@@ -24,7 +24,6 @@ class CitationSnapshotOut(BaseModel):
     document_id: int
     chunk_id: int
     title: str
-    source_type: str
     version: str
     page: int
     section: str

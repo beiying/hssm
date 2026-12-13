@@ -53,7 +53,6 @@ def citation_snapshot(item: dict) -> dict:
         "document_id": item["document_id"],
         "chunk_id": item["chunk_id"],
         "title": item["title"],
-        "source_type": item["source_type"],
         "version": item["version"],
         "page": item["page"],
         "section": item["section"],

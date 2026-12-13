@@ -25,7 +25,6 @@ class RiskCitation(Base):
     document_id: Mapped[int] = mapped_column(Integer)
     chunk_id: Mapped[int] = mapped_column(Integer)
     title: Mapped[str] = mapped_column(String(200))
-    source_type: Mapped[str] = mapped_column(String(30))
     version: Mapped[str] = mapped_column(String(30))
     page: Mapped[int] = mapped_column(Integer)
     section: Mapped[str] = mapped_column(String(100))

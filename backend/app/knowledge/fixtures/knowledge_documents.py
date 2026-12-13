@@ -11,7 +11,6 @@ from app.knowledge.provider import EmbeddingProvider
 
 KNOWLEDGE_VERSION = "demo-knowledge-1"
 FIXTURE_SOURCE_NOTE = "HSSM 演示合成文本（非真实文献，待 D05 正式知识源交付后替换）"
-DEMO_SOURCE_TYPE = "demo_synthetic"
 
 # 每篇：code / title / system（八大系统之一）/
 # chunks：seq 从 0 连续编号；section 与 page 为合成元数据，供 G6 引用素材展示。
@@ -313,7 +312,6 @@ def build_fixture_rows(
             {
                 "id": index,
                 "title": doc["title"],
-                "source_type": DEMO_SOURCE_TYPE,
                 "source_name": FIXTURE_SOURCE_NOTE,
                 "version": KNOWLEDGE_VERSION,
                 "system": doc["system"],
@@ -337,7 +335,6 @@ def build_fixture_rows(
 
 
 __all__ = [
-    "DEMO_SOURCE_TYPE",
     "DOCUMENTS",
     "FIXTURE_SOURCE_NOTE",
     "KNOWLEDGE_VERSION",

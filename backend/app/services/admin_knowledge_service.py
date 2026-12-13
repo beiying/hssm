@@ -134,8 +134,7 @@ def import_document(
     provider = get_embedding_provider()
     doc = KnowledgeDocument(
         title=meta["title"],
-        source_type=meta.get("source_type") or "manual",
-        source_name=meta["source_name"],
+        source_name=meta.get("source_name") or "",  # 非必填闭集（2026-12-12），省略落空串
         version=meta.get("version") or "1",
         system=meta.get("system") or None,
         # 文档类型（Knowledge-evidence-mode）：文献（默认）/ 规则型三子类；值域校验在 Schema 层
@@ -201,7 +200,6 @@ def _doc_out(db: Session, doc: KnowledgeDocument, chunk_count: int | None = None
     return {
         "id": doc.id,
         "title": doc.title,
-        "source_type": doc.source_type,
         "source_name": doc.source_name,
         "version": doc.version,
         "system": doc.system,

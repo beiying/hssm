@@ -17,7 +17,7 @@ def _make_doc(db, *, title, doc_kind, status="active", system, chunks, version="
     """直插文档 + local_hash 向量块（绕开导入管道，确定性）。"""
     emb = LocalHashEmbedding()
     doc = KnowledgeDocument(
-        title=title, source_type="manual", source_name="检索测试", version=version,
+        title=title, source_name="检索测试", version=version,
         system=system, status=status, is_demo=True,
         embedding_provider=emb.name, doc_kind=doc_kind,
     )

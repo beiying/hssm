@@ -13,7 +13,7 @@ from app.ai.provider import DIMENSIONS, get_llm_provider
 _TOP_LEVEL_KEYS = {"explanations", "customer_draft"}
 _EXPLANATION_KEYS = {"system", "dimension", "content", "evidence_status", "citations"}
 _CITATION_KEYS = {
-    "source_id", "document_id", "chunk_id", "title", "source_type",
+    "source_id", "document_id", "chunk_id", "title",
     "version", "page", "section", "quote",
     "kind",  # Knowledge-evidence-mode 卡 A：依据类型（文献 / 规则型三子类）
     "is_demo",
@@ -27,7 +27,6 @@ def _retrieval(system: str, n: int = 2) -> list[dict]:
             "chunk_id": i + 1,
             "document_id": i + 1,
             "title": f"演示文档{system}-{i}",
-            "source_type": "guideline",
             "version": "demo-knowledge-1",
             "system": system,
             "section": f"第{i + 1}节",

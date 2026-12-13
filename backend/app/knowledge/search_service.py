@@ -71,7 +71,6 @@ def search_chunks(
             chunk_id=chunk.id,
             document_id=doc.id,
             title=doc.title,
-            source_type=doc.source_type,
             version=doc.version,
             system=doc.system,
             section=chunk.section,
@@ -104,7 +103,6 @@ def list_documents(db: Session) -> list[KnowledgeDocumentOut]:
         KnowledgeDocumentOut(
             id=doc.id,
             title=doc.title,
-            source_type=doc.source_type,
             source_name=doc.source_name,
             version=doc.version,
             system=doc.system,

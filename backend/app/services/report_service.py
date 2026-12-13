@@ -69,7 +69,6 @@ def _citation(c) -> dict:
     """引用快照公共素材字段（AI / 风险 / 状态 / 干预四段同形，含依据类型 kind）。"""
     return {
         "title": c.title,
-        "source_type": c.source_type,
         "version": c.version,
         "quote": c.quote,
         "kind": c.kind,
@@ -513,7 +512,6 @@ def _copy_ai_published_layer(
                     document_id=cite.document_id,
                     chunk_id=cite.chunk_id,
                     title=cite.title,
-                    source_type=cite.source_type,
                     version=cite.version,
                     page=cite.page,
                     section=cite.section,

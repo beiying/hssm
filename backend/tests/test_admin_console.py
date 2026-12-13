@@ -278,7 +278,6 @@ def _deepseek_context() -> dict:
         "document_id": 1,
         "chunk_id": 11,
         "title": "演示文档",
-        "source_type": "guideline",
         "version": "demo-1",
         "page": 1,
         "section": "1.1",

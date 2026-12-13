@@ -140,12 +140,12 @@ uv run python -m app.cli check-db    # 数据库连通检查
 - `state_rules`：State 规则（条件 JSONB + priority/exclusive_group/action/version；20 条 is_demo 夹具，待 D04 转正，G4）
 - `state_rule_executions`：一次计算的完整留痕（input_snapshot/trace/result_summary JSONB；不可变，重算新增）
 - `system_state_results`：案例×系统最新结果（algorithm 侧与 doctor_final_* 分存互不覆盖；重算仅刷新算法侧，G4）
-- `knowledge_documents`：知识文档（source_type/source_name/version/system/evidence_level/is_demo；12 篇 is_demo 合成夹具随迁移版本化，待 D05 转正，G5）
+- `knowledge_documents`：知识文档（source_name/version/system/doc_kind/is_demo；`evidence_level`/`source_type` 已退役；12 篇 is_demo 合成夹具随迁移版本化，G5）
 - `knowledge_chunks`：知识分块（seq/section/page + embedding `vector(1024)`；文档外键 + (document_id, seq) 唯一；G6 结论级引用的素材来源，G5）
 - `ai_analysis_tasks`：AI 分析任务（pending/running/succeeded/failed/cancelled/expired——expired 枚举预留；model_version/triggered_by/rule_set_version/knowledge_version 快照；G6）
 - `ai_analysis_versions`：结果版本层（generated 原始层不可覆盖 / doctor_edited 医生编辑层 parent 指针成链；doctor_status 采纳/存疑/待处理；编辑留痕人/时间/原因；「最终发布」层归 G10；G6）
 - `ai_explanations`：三维解释条目（system × dimension 一条=一个结论单元，(version, system, dimension) 唯一；G6）
-- `knowledge_citations`：结论级引用快照（source_id/document_id/chunk_id/title/source_type/version/page/section/quote/evidence_level/is_demo；**对知识表刻意不设外键**——chunk 后续替换/删除不影响已生成引用；G6）
+- `knowledge_citations`：结论级引用快照（source_id/document_id/chunk_id/title/version/page/section/quote/kind/is_demo；**对知识表刻意不设外键**——chunk 后续替换/删除不影响已生成引用；G6）
 - `risk_definitions`：白名单风险类别（code 唯一；3 类 is_demo 夹具 DLP/HUA/GLU；trend_policy 为 D06 趋势口径预留恒空；待 D06 转正，G7）
 - `risk_rules`：风险规则（condition JSONB + action∈elevated/no_elevation/need_further_examination/need_doctor_review + priority/exclusive_group/version；12 条 is_demo 夹具阈值纯编造，待 D06 转正，G7）
 - `risk_rule_executions`：一次风险计算的完整留痕（input_snapshot/trace 按白名单逐类别/result_summary JSONB；不可变，重算新增，G7）

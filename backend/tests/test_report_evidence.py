@@ -28,7 +28,7 @@ from tests.test_report_sections import FORBIDDEN_WORDS, _full_chain
 from tests.test_state_api import _make_calculable, _setup_case
 
 KINDS = {"literature", "rule_state", "rule_risk", "rule_intervention"}
-CITE_KEYS = {"title", "source_type", "version", "quote", "kind", "is_demo"}
+CITE_KEYS = {"title", "version", "quote", "kind", "is_demo"}
 
 
 def _knowledge_case(client, token, name) -> int:
@@ -238,7 +238,7 @@ def test_template_is_demo_bound_to_constant(client, alice_token, monkeypatch):
 
 def _cite(kind: str, title: str) -> dict:
     return {
-        "title": title, "source_type": "manual", "version": "v1", "quote": "原文片段",
+        "title": title, "version": "v1", "quote": "原文片段",
         "kind": kind, "is_demo": True,
     }
 

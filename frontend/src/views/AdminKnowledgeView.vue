@@ -66,10 +66,12 @@ const importOpen = ref(false)
 const importMode = ref<'text' | 'file'>('text')
 const importing = ref(false)
 const importFile = ref<File | null>(null)
+/** 来源名称闭集（与后端 schemas.admin.SourceName 对齐；非法值后端 422） */
+const SOURCE_NAME_OPTIONS = ['期刊', '论文', '中华医学会', '卫健委'] as const
+
 const importForm = reactive({
   title: '',
   source_name: '',
-  source_type: 'manual',
   version: '1',
   system: '' as string,
   doc_kind_group: 'literature' as DocKindGroup,
@@ -86,7 +88,7 @@ function openImport(): void {
   importMode.value = 'text'
   importFile.value = null
   Object.assign(importForm, {
-    title: '', source_name: '', source_type: 'manual', version: '1',
+    title: '', source_name: '', version: '1',
     system: '', doc_kind_group: 'literature', doc_kind: 'rule_state',
     text: '',
   })
@@ -98,8 +100,8 @@ function handleFileChange(file: UploadFile): void {
 }
 
 async function submitImport(): Promise<void> {
-  if (!importForm.title.trim() || !importForm.source_name.trim()) {
-    ElMessage.warning('标题与来源名称必填')
+  if (!importForm.title.trim()) {
+    ElMessage.warning('标题必填')
     return
   }
   importing.value = true
@@ -108,8 +110,7 @@ async function submitImport(): Promise<void> {
     if (importMode.value === 'text') {
       doc = await importKnowledgeText({
         title: importForm.title,
-        source_name: importForm.source_name,
-        source_type: importForm.source_type || 'manual',
+        source_name: importForm.source_name || null,
         version: importForm.version || '1',
         system: importForm.system || null,
         doc_kind: effectiveDocKind.value,
@@ -123,8 +124,7 @@ async function submitImport(): Promise<void> {
       const form = new FormData()
       form.append('file', importFile.value)
       form.append('title', importForm.title)
-      form.append('source_name', importForm.source_name)
-      form.append('source_type', importForm.source_type || 'manual')
+      if (importForm.source_name) form.append('source_name', importForm.source_name)
       form.append('version', importForm.version || '1')
       if (importForm.system) form.append('system', importForm.system)
       form.append('doc_kind', effectiveDocKind.value)
@@ -255,13 +255,12 @@ async function retire(row: AdminKnowledgeDoc): Promise<void> {
 
       <el-form label-width="92px">
         <el-form-item label="标题" required>
-          <el-input v-model="importForm.title" maxlength="200" />
+          <el-input v-model="importForm.title" maxlength="200" placeholder="如《中国血脂管理指南 2023》" />
         </el-form-item>
-        <el-form-item label="来源名称" required>
-          <el-input v-model="importForm.source_name" maxlength="200" placeholder="如《中国血脂管理指南 2023》" />
-        </el-form-item>
-        <el-form-item label="来源类型">
-          <el-input v-model="importForm.source_type" maxlength="30" placeholder="manual / guideline / textbook" />
+        <el-form-item label="来源名称">
+          <el-select v-model="importForm.source_name" clearable placeholder="可空，请选择出处" style="width: 220px">
+            <el-option v-for="opt in SOURCE_NAME_OPTIONS" :key="opt" :label="opt" :value="opt" />
+          </el-select>
         </el-form-item>
         <el-form-item label="版本">
           <el-input v-model="importForm.version" maxlength="30" />
@@ -331,7 +330,7 @@ async function retire(row: AdminKnowledgeDoc): Promise<void> {
     <!-- 详情抽屉 -->
     <el-drawer v-model="detailOpen" :title="detail?.title ?? '文档详情'" size="620px">
       <template v-if="detail">
-        <div class="kv"><span>来源</span><b>{{ detail.source_name }}（{{ detail.source_type }}）</b></div>
+        <div class="kv"><span>来源</span><b>{{ detail.source_name || '—' }}</b></div>
         <div class="kv"><span>类型</span><b>{{ kindLabel(detail.doc_kind) }}</b></div>
         <div class="kv"><span>系统</span><b>{{ detail.system ?? '—' }}</b></div>
         <div class="kv"><span>状态</span><b>{{ detail.status }} · {{ detail.is_demo ? '演示' : '正式' }} · {{ detail.chunk_count }} 块</b></div>
