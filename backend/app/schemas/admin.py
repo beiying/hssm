@@ -96,6 +96,12 @@ class KnowledgeImportIn(BaseModel):
     text: str = Field(min_length=1)
 
 
+class KnowledgePreviewIn(BaseModel):
+    """分块预览入参（导入页右栏；与导入同口径校验，零写入）。"""
+
+    text: str = Field(min_length=1)
+
+
 class ApprovalIn(BaseModel):
     """转正入参：凭证号必填（D 系列）；单向不可逆。"""
 

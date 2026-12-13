@@ -5,6 +5,7 @@ import type {
   AdminKnowledgeDetail,
   AdminKnowledgeDoc,
   AdminKnowledgeImportPayload,
+  KnowledgeChunkPreview,
   AdminPromptDryRunResult,
   AdminPromptSummary,
   AdminPromptVersion,
@@ -151,10 +152,34 @@ export async function getKnowledgeDoc(id: number): Promise<AdminKnowledgeDetail>
   return data
 }
 
+/** 单篇可至 30 万字 + 同步嵌入，默认 15s 不够（与 re-embed 同口径放宽） */
+const IMPORT_TIMEOUT_MS = 600_000
+
 export async function importKnowledgeText(
   payload: AdminKnowledgeImportPayload,
 ): Promise<AdminKnowledgeDoc> {
-  const { data } = await http.post<AdminKnowledgeDoc>('/admin/knowledge/documents', payload)
+  const { data } = await http.post<AdminKnowledgeDoc>('/admin/knowledge/documents', payload, {
+    timeout: IMPORT_TIMEOUT_MS,
+  })
+  return data
+}
+
+/** 分块预览（粘贴文本）：与导入同口径校验，零写入 */
+export async function previewKnowledgeChunks(text: string): Promise<KnowledgeChunkPreview> {
+  const { data } = await http.post<KnowledgeChunkPreview>('/admin/knowledge/preview-chunks', {
+    text,
+  })
+  return data
+}
+
+/** 分块预览（文件 txt / md / PDF 文本层） */
+export async function previewKnowledgeChunksFile(
+  form: FormData,
+): Promise<KnowledgeChunkPreview> {
+  const { data } = await http.post<KnowledgeChunkPreview>(
+    '/admin/knowledge/preview-chunks-file',
+    form,
+  )
   return data
 }
 
@@ -164,6 +189,7 @@ export async function importKnowledgeFile(
   const { data } = await http.post<AdminKnowledgeDoc>(
     '/admin/knowledge/documents/import-file',
     form,
+    { timeout: IMPORT_TIMEOUT_MS },
   )
   return data
 }
@@ -172,6 +198,19 @@ export async function retireKnowledgeDoc(id: number): Promise<AdminKnowledgeDoc>
   const { data } = await http.post<AdminKnowledgeDoc>(
     `/admin/knowledge/documents/${id}/retire`,
   )
+  return data
+}
+
+/** 物理删除：无引用才允许；有引用后端 409 */
+export async function deleteKnowledgeDoc(
+  id: number,
+): Promise<{ id: number; title: string; deleted: boolean; chunk_count: number }> {
+  const { data } = await http.delete<{
+    id: number
+    title: string
+    deleted: boolean
+    chunk_count: number
+  }>(`/admin/knowledge/documents/${id}`)
   return data
 }
 

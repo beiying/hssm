@@ -220,10 +220,10 @@ def test_factory_rejects_dimension_not_matching_vector_column(
 
 
 def test_factory_batch_size_from_settings(real_embedding_env, monkeypatch):
-    """厂商单次条数上限不同（如百炼 20 条），批大小须可配置；默认沿设计 32。"""
-    monkeypatch.setenv("EMBEDDING_BATCH_SIZE", "20")
+    """厂商单次条数上限不同（百炼 text-embedding-v4 ≤10），批大小须可配置；默认沿设计 32。"""
+    monkeypatch.setenv("EMBEDDING_BATCH_SIZE", "10")
     get_settings.cache_clear()
-    assert get_embedding_provider().batch_size == 20
+    assert get_embedding_provider().batch_size == 10
     monkeypatch.setenv("EMBEDDING_BATCH_SIZE", "0")
     get_settings.cache_clear()
     with pytest.raises(ValueError, match="EMBEDDING_BATCH_SIZE"):

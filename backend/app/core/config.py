@@ -45,7 +45,8 @@ class Settings(BaseSettings):
     # 向量维度必须等于 knowledge_chunks.embedding 列维度（1024）；
     # 非 1024 维模型须另立迁移重建向量列，工厂会拒绝不等配置
     embedding_dimension: int = 1024
-    # 单次请求的文本条数（设计默认 32）；厂商上限不同须按文档调整，如阿里百炼 20 条
+    # 单次请求的文本条数（设计默认 32）；厂商上限不同须按文档调整
+    # （阿里百炼 text-embedding-v4 单次 ≤10，超限 HTTP 400）
     embedding_batch_size: int = 32
     # 知识检索最低余弦相似度（低于该值的命中不返回）：默认 0.1 按 local_hash 标定
     # （相关 ≥0.19 / 无关 ≤0.05）；真实 embedding 分布不同，须用真实文档重新标定

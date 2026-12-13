@@ -2,8 +2,9 @@
 
 支持粘贴文本 / txt / md / PDF 文本层（pypdfium2 直抽；无文本层扫描件如实
 422 拒绝，不做 OCR 推测）；导入即 status=active、is_demo=false（管理员
-上传即正式，D05 已关闭）；停用为软下线（检索排除，
-不硬删——引用追溯红线）。分块：按段落聚合，目标 ~400 字/块、上限 600。
+上传即正式，D05 已关闭）；停用为软下线（检索排除）。
+物理删除（用户 2026-12-13 拍板方案①）：仅当无任何分析引用快照时允许，
+有引用则 409，避免打断追溯。分块：按段落聚合，目标 ~400 字/块、上限 600。
 """
 import re
 
@@ -15,15 +16,19 @@ from sqlalchemy.orm import Session
 from app.ai.corpus import RULE_DOC_KINDS
 from app.audit import logger as audit
 from app.knowledge.provider import EmbeddingProvider, get_embedding_provider
+from app.models.intervention_result import InterventionResult
 from app.models.knowledge_chunk import KnowledgeChunk
+from app.models.knowledge_citation import KnowledgeCitation
 from app.models.knowledge_document import KnowledgeDocument
+from app.models.risk_citation import RiskCitation
+from app.models.state_citation import StateCitation
 from app.models.user import User
 
 CHUNK_MIN = 300  # 达到下限后遇到下一段即断块（目标区间 300~600 字/块）
 CHUNK_TARGET = 400
 CHUNK_MAX = 600
 MIN_TEXT_CHARS = 50
-MAX_TEXT_CHARS = 100_000
+MAX_TEXT_CHARS = 300_000  # 用户 2026-12-13：业务需更大单篇，10 万 → 30 万
 
 
 def _validation_error(message: str) -> HTTPException:
@@ -37,6 +42,13 @@ def _not_found(message: str) -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_404_NOT_FOUND,
         detail={"code": "not_found", "message": message},
+    )
+
+
+def _conflict(message: str) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={"code": "conflict", "message": message},
     )
 
 
@@ -101,6 +113,43 @@ def _extract(
 
 
 # ---------------------------------------------------------------- 导入
+
+
+def preview_chunks(
+    text: str | None = None,
+    file_bytes: bytes | None = None,
+    filename: str = "",
+) -> dict:
+    """分块预览（导入页右栏数据源）：与导入完全同口径的抽取 / 校验 / 分块，
+    零写入、零嵌入、不审计——导入前所见即所得。"""
+    full_text, pdf_pages = _extract(file_bytes, filename, text)
+    stripped = full_text.strip()
+    if len(stripped) < MIN_TEXT_CHARS:
+        raise _validation_error(
+            f"抽取文本过短（{len(stripped)} 字符 < {MIN_TEXT_CHARS}）："
+            "扫描件 PDF 无文本层，请提供文本层 PDF 或直接粘贴文本（不做 OCR 推测）"
+        )
+    if len(stripped) > MAX_TEXT_CHARS:
+        raise _validation_error(f"文本超过上限（{MAX_TEXT_CHARS} 字符），请分篇导入")
+    if pdf_pages is not None:
+        blocks: list[tuple[int, str]] = []
+        for page_no, page_text in pdf_pages:
+            blocks.extend((page_no, c) for c in chunk_text(page_text))
+    else:
+        blocks = [(1, c) for c in chunk_text(full_text)]
+    return {
+        "chars": len(stripped),
+        "chunk_count": len(blocks),
+        "chunks": [
+            {
+                "seq": seq,
+                "page": page_no,
+                "section": content.split("\n", 1)[0][:100],
+                "content": content,
+            }
+            for seq, (page_no, content) in enumerate(blocks, start=1)
+        ],
+    }
 
 
 def import_document(
@@ -267,6 +316,86 @@ def retire(db: Session, user: User, doc_id: int) -> dict:
         meta={"title": doc.title},
     )
     return _doc_out(db, doc)
+
+
+def citation_refcount(db: Session, doc_id: int) -> dict[str, int]:
+    """各通道引用快照条数（知识 / 状态 / 风险表 + 干预 JSON）。"""
+    knowledge = (
+        db.scalar(
+            sa.select(sa.func.count())
+            .select_from(KnowledgeCitation)
+            .where(KnowledgeCitation.document_id == doc_id)
+        )
+        or 0
+    )
+    state = (
+        db.scalar(
+            sa.select(sa.func.count())
+            .select_from(StateCitation)
+            .where(StateCitation.document_id == doc_id)
+        )
+        or 0
+    )
+    risk = (
+        db.scalar(
+            sa.select(sa.func.count())
+            .select_from(RiskCitation)
+            .where(RiskCitation.document_id == doc_id)
+        )
+        or 0
+    )
+    intervention = 0
+    for row in db.scalars(
+        sa.select(InterventionResult).where(InterventionResult.citations.is_not(None))
+    ).all():
+        for cite in row.citations or []:
+            if isinstance(cite, dict) and cite.get("document_id") == doc_id:
+                intervention += 1
+    return {
+        "knowledge": int(knowledge),
+        "state": int(state),
+        "risk": int(risk),
+        "intervention": int(intervention),
+    }
+
+
+def delete_document(db: Session, user: User, doc_id: int) -> dict:
+    """物理删除文档与分块；任一通道有引用快照 → 409（追溯优先）。"""
+    doc = db.get(KnowledgeDocument, doc_id)
+    if doc is None:
+        raise _not_found(f"知识文档 {doc_id} 不存在")
+
+    refs = citation_refcount(db, doc_id)
+    total = sum(refs.values())
+    if total > 0:
+        raise _conflict(
+            "文档已被分析引用（"
+            f"知识 {refs['knowledge']} / 状态 {refs['state']} / "
+            f"风险 {refs['risk']} / 干预 {refs['intervention']}），"
+            "为保留追溯不可删除；可先「停用」使其退出检索"
+        )
+
+    title = doc.title
+    chunk_count = (
+        db.scalar(
+            sa.select(sa.func.count())
+            .select_from(KnowledgeChunk)
+            .where(KnowledgeChunk.document_id == doc_id)
+        )
+        or 0
+    )
+    db.execute(sa.delete(KnowledgeChunk).where(KnowledgeChunk.document_id == doc_id))
+    db.delete(doc)
+    db.commit()
+    audit.record(
+        db,
+        event_type=audit.EVENT_KNOWLEDGE_DELETED,
+        user_id=user.id,
+        entity_type="knowledge_document",
+        entity_id=doc_id,
+        meta={"title": title, "chunk_count": int(chunk_count)},
+    )
+    return {"id": doc_id, "title": title, "deleted": True, "chunk_count": int(chunk_count)}
 
 
 # ---------------------------------------------------------------- 全量重嵌入（Knowledge-embedding 卡 B）

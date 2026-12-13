@@ -114,6 +114,11 @@ const router = createRouter({
           meta: { title: '知识库管理', context: '系统管理 / 知识库管理', requiresAdmin: true },
         },
         {
+          path: 'admin/knowledge/import',
+          component: () => import('@/views/AdminKnowledgeImportView.vue'),
+          meta: { title: '导入知识文档', context: '系统管理 / 知识库管理 / 导入', requiresAdmin: true },
+        },
+        {
           path: 'admin/prompts',
           component: () => import('@/views/AdminPromptsView.vue'),
           meta: { title: 'Prompt 管理', context: '系统管理 / Prompt 管理', requiresAdmin: true },

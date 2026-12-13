@@ -23,6 +23,7 @@ from app.models.user import User
 from app.schemas.admin import (
     ApprovalIn,
     KnowledgeImportIn,
+    KnowledgePreviewIn,
     PromptDryRunIn,
     PromptSummaryOut,
     PromptVersionIn,
@@ -245,6 +246,27 @@ def import_knowledge_text(
     )
 
 
+@router.post("/knowledge/preview-chunks")
+def preview_knowledge_chunks(
+    payload: KnowledgePreviewIn,
+    user: User = Depends(require_admin),
+) -> dict:
+    """粘贴文本分块预览（导入页右栏）：与导入同口径校验与分块，零写入零嵌入。"""
+    return admin_knowledge_service.preview_chunks(text=payload.text)
+
+
+@router.post("/knowledge/preview-chunks-file")
+async def preview_knowledge_chunks_file(
+    file: UploadFile = File(...),
+    user: User = Depends(require_admin),
+) -> dict:
+    """文件分块预览（txt / md / PDF 文本层；扫描件与导入同口径 422）。"""
+    file_bytes = await file.read()
+    return admin_knowledge_service.preview_chunks(
+        file_bytes=file_bytes, filename=file.filename or ""
+    )
+
+
 @router.post("/knowledge/documents/import-file")
 async def import_knowledge_file(
     file: UploadFile = File(...),
@@ -304,8 +326,18 @@ def retire_knowledge(
     user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> dict:
-    """软下线：检索即排除，不硬删（引用追溯红线）。"""
+    """软下线：检索即排除；文档与块保留（引用追溯）。"""
     return admin_knowledge_service.retire(db, user, doc_id)
+
+
+@router.delete("/knowledge/documents/{doc_id}")
+def delete_knowledge(
+    doc_id: int,
+    user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> dict:
+    """物理删除（用户 2026-12-13 方案①）：无引用快照才允许；有引用 → 409。"""
+    return admin_knowledge_service.delete_document(db, user, doc_id)
 
 
 @router.post("/knowledge/re-embed")

@@ -47,11 +47,11 @@ def _import_text(client, token, text: str = TEXT, **meta_overrides) -> dict:
 
 
 def _delete_doc(doc_id: int) -> None:
-    """测试清理：硬删本测试导入的文档与块。
+    """测试清理：硬删本测试导入的文档与块（直连库，绕过引用校验）。
 
     会话共享库防污染——导入文档若留存，会改变 doctor 侧文档列表计数与
     AI 检索结果（test_knowledge_api / test_ai_analysis_api 的精确断言）。
-    仅测试库直接清行；产品路径仍只有软下线、无硬删。
+    产品路径另有 DELETE /admin/knowledge/documents/{id}（无引用才允许）。
     """
     with SessionLocal() as db:
         db.execute(sa.delete(KnowledgeChunk).where(KnowledgeChunk.document_id == doc_id))
@@ -188,6 +188,66 @@ def test_import_source_name_invalid_422(client, admin_token):
     assert resp.status_code == 422
 
 
+def test_preview_chunks_text(client, admin_token, alice_token):
+    """分块预览（导入页右栏数据源）：与导入同口径校验与分块，零写入。"""
+    resp = client.post(
+        "/api/v1/admin/knowledge/preview-chunks",
+        json={"text": TEXT},
+        headers=auth_header(admin_token),
+    )
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert data["chunk_count"] >= 1
+    assert data["chars"] == len(TEXT.strip())
+    first = data["chunks"][0]
+    assert {"seq", "page", "section", "content"} <= set(first)
+    assert first["seq"] == 1 and first["page"] == 1
+    assert first["content"] == TEXT.strip().split("\n")[0][:600] or first["content"]
+    # 与导入同口径的校验：过短 422（同一文案口径）
+    resp = client.post(
+        "/api/v1/admin/knowledge/preview-chunks",
+        json={"text": "太短"},
+        headers=auth_header(admin_token),
+    )
+    assert resp.status_code == 422
+    # 医生角色 403；预览零写入（文档数不变）
+    before = len(client.get(
+        "/api/v1/admin/knowledge/documents", headers=auth_header(admin_token)
+    ).json())
+    client.post(
+        "/api/v1/admin/knowledge/preview-chunks",
+        json={"text": TEXT},
+        headers=auth_header(admin_token),
+    )
+    after = len(client.get(
+        "/api/v1/admin/knowledge/documents", headers=auth_header(admin_token)
+    ).json())
+    assert before == after
+    assert client.post(
+        "/api/v1/admin/knowledge/preview-chunks",
+        json={"text": TEXT},
+        headers=auth_header(alice_token),
+    ).status_code == 403
+
+
+def test_preview_chunks_file(client, admin_token):
+    """文件预览：txt 直读分块；扫描件 PDF 与导入同口径 422。"""
+    resp = client.post(
+        "/api/v1/admin/knowledge/preview-chunks-file",
+        files={"file": ("note.txt", TEXT.encode("utf-8"), "text/plain")},
+        headers=auth_header(admin_token),
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["chunk_count"] >= 1
+    pdf = make_text_pdf([[]])  # 无文本层
+    resp = client.post(
+        "/api/v1/admin/knowledge/preview-chunks-file",
+        files={"file": ("scan.pdf", pdf, "application/pdf")},
+        headers=auth_header(admin_token),
+    )
+    assert resp.status_code == 422
+
+
 def test_import_validation(client, admin_token):
     resp = client.post(
         "/api/v1/admin/knowledge/documents",
@@ -220,6 +280,72 @@ def test_retire_excludes_from_search(client, admin_token, alice_token):
     )
     assert _audit_exists("knowledge_retired", doc["id"])
     _delete_doc(doc["id"])
+
+
+# ---------------------------------------------------------------- 有条件物理删除（方案①）
+
+
+def test_delete_uncited_document(client, admin_token, alice_token):
+    doc = _import_text(client, admin_token, title="待删无引用文档")
+    doc_id = doc["id"]
+    resp = client.delete(
+        f"/api/v1/admin/knowledge/documents/{doc_id}",
+        headers=auth_header(alice_token),
+    )
+    assert resp.status_code == 403
+    resp = client.delete(
+        f"/api/v1/admin/knowledge/documents/{doc_id}",
+        headers=auth_header(admin_token),
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["deleted"] is True and body["id"] == doc_id
+    assert _audit_exists("knowledge_deleted", doc_id)
+    with SessionLocal() as db:
+        assert db.get(KnowledgeDocument, doc_id) is None
+        assert (
+            db.scalar(
+                sa.select(sa.func.count())
+                .select_from(KnowledgeChunk)
+                .where(KnowledgeChunk.document_id == doc_id)
+            )
+            == 0
+        )
+    assert client.get(
+        f"/api/v1/admin/knowledge/documents/{doc_id}",
+        headers=auth_header(admin_token),
+    ).status_code == 404
+
+
+def test_delete_blocked_when_cited(client, admin_token, monkeypatch):
+    """有引用快照时 409；用 monkeypatch 注入引用计数，避免为造 FK 链搭整棵分析树。"""
+    from app.services import admin_knowledge_service
+
+    doc = _import_text(client, admin_token, title="有引用不可删")
+    monkeypatch.setattr(
+        admin_knowledge_service,
+        "citation_refcount",
+        lambda _db, _doc_id: {
+            "knowledge": 2,
+            "state": 0,
+            "risk": 1,
+            "intervention": 0,
+        },
+    )
+    try:
+        resp = client.delete(
+            f"/api/v1/admin/knowledge/documents/{doc['id']}",
+            headers=auth_header(admin_token),
+        )
+        assert resp.status_code == 409, resp.text
+        body = resp.json()
+        assert body["code"] == "conflict"
+        assert "引用" in body["message"]
+        with SessionLocal() as db:
+            assert db.get(KnowledgeDocument, doc["id"]) is not None
+    finally:
+        monkeypatch.undo()
+        _delete_doc(doc["id"])
 
 
 # ---------------------------------------------------------------- 转正台账

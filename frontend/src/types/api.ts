@@ -1267,6 +1267,20 @@ export interface AdminKnowledgeImportPayload {
   text: string
 }
 
+/** 分块预览（导入页右栏）：与导入同口径校验与分块，零写入 */
+export interface KnowledgeChunkPreviewItem {
+  seq: number
+  page: number
+  section: string
+  content: string
+}
+
+export interface KnowledgeChunkPreview {
+  chars: number
+  chunk_count: number
+  chunks: KnowledgeChunkPreviewItem[]
+}
+
 export interface AdminApprovalResult {
   entity_type: string
   entity_code: string

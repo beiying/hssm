@@ -97,7 +97,7 @@ def list_documents(db: Session) -> list[KnowledgeDocumentOut]:
     rows = db.execute(
         sa.select(KnowledgeDocument, sa.func.coalesce(counts.c.chunk_count, 0))
         .outerjoin(counts, counts.c.document_id == KnowledgeDocument.id)
-        .order_by(KnowledgeDocument.id)
+        .order_by(KnowledgeDocument.id.desc())  # 最新导入在前（管理列表）
     ).all()
     return [
         KnowledgeDocumentOut(

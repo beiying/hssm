@@ -54,6 +54,7 @@ EVENT_RULE_DRY_RUN = "rule_dry_run"
 # Admin-console 知识导入与转正台账（③）
 EVENT_KNOWLEDGE_IMPORTED = "knowledge_imported"
 EVENT_KNOWLEDGE_RETIRED = "knowledge_retired"
+EVENT_KNOWLEDGE_DELETED = "knowledge_deleted"
 EVENT_KNOWLEDGE_APPROVED = "knowledge_approved"
 # Knowledge-embedding 卡 B：全量重嵌入（挂全库事件，meta 含 Provider 名与计数）
 EVENT_KNOWLEDGE_REEMBEDDED = "knowledge_reembedded"

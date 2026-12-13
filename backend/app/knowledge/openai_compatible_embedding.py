@@ -1,7 +1,7 @@
 """OpenAI 兼容 embeddings Provider（Knowledge-embedding 卡 B）：真实语义 embedding。
 
 - POST {base_url}/embeddings，请求体 {model, input[], dimensions}；分批请求（默认 32 条，
-  可按厂商上限配置 EMBEDDING_BATCH_SIZE，如阿里百炼 20 条）；
+  可按厂商上限配置 EMBEDDING_BATCH_SIZE；阿里百炼 text-embedding-v4 单次 ≤10 条）；
 - 429 / 5xx / 网络传输错误 → 指数退避重试 2 次，仍败抛错（**不静默回落 hash**）；
 - 校验返回维度 == dimension、条数 == 批大小、按 index 归位，不符即抛错；
 - name = "openai_compatible:<model>"：混嵌防护键——文档行 embedding_provider

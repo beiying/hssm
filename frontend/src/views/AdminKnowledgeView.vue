@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { nextTick, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import type { UploadFile } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import {
+  deleteKnowledgeDoc,
   getKnowledgeDoc,
-  importKnowledgeFile,
-  importKnowledgeText,
   listKnowledgeDocs,
   retireKnowledgeDoc,
 } from '@/api/admin'
@@ -14,12 +13,11 @@ import type {
   AdminKnowledgeDetail,
   AdminKnowledgeDoc,
   CitationKind,
-  RuleDocKind,
 } from '@/types/api'
-import { CITATION_KIND_LABELS, STATE_OVERVIEW_ORDER } from '@/types/api'
+import { CITATION_KIND_LABELS } from '@/types/api'
 
-/** 知识库管理：导入（粘贴 / txt / md / PDF 文本层）→ 分块嵌入 → 检索生效；
- * 管理员上传即正式（D13 / D05 登记，文档转正退役）；软下线不硬删。 */
+/** 知识库管理：文档列表 / 详情 / 软下线 / 有条件物理删除。
+ * 导入已迁至独立页 /admin/knowledge/import；删除仅无引用快照时允许（方案①）。 */
 
 const SYSTEM_LABELS: Record<string, string> = {
   liver: '肝脏',
@@ -32,20 +30,22 @@ const SYSTEM_LABELS: Record<string, string> = {
   musculoskeletal: '骨骼肌肉',
 }
 
-// 文档类型两级选择：文献 / 规则型 → 子类（状态 / 风险 / 干预规则）
-type DocKindGroup = 'literature' | 'rule'
-const RULE_KIND_OPTIONS: { value: RuleDocKind; label: string; hint: string }[] = [
-  { value: 'rule_state', label: CITATION_KIND_LABELS.rule_state, hint: '系统状态阈值表' },
-  { value: 'rule_risk', label: CITATION_KIND_LABELS.rule_risk, hint: '疾病风险分级标准' },
-  { value: 'rule_intervention', label: CITATION_KIND_LABELS.rule_intervention, hint: '干预建议规则' },
-]
-
 function kindLabel(kind: CitationKind | undefined): string {
   return kind ? (CITATION_KIND_LABELS[kind] ?? kind) : '—'
 }
 
 const docs = ref<AdminKnowledgeDoc[]>([])
 const loading = ref(false)
+
+const route = useRoute()
+const router = useRouter()
+
+/** 导入完成跳回时带 ?highlight=<id>：高亮新行并滚动到可见位置（一次性） */
+const highlightId = ref(Number(route.query.highlight) || 0)
+
+function rowClassName({ row }: { row: AdminKnowledgeDoc }): string {
+  return row.id === highlightId.value ? 'row-highlight' : ''
+}
 
 async function load(): Promise<void> {
   loading.value = true
@@ -56,89 +56,17 @@ async function load(): Promise<void> {
   } finally {
     loading.value = false
   }
+  if (highlightId.value) {
+    await nextTick()
+    document.querySelector('.row-highlight')?.scrollIntoView({ block: 'center' })
+  }
+}
+
+function goImport(): void {
+  void router.push('/admin/knowledge/import')
 }
 
 onMounted(load)
-
-// ---------------- 导入 ----------------
-
-const importOpen = ref(false)
-const importMode = ref<'text' | 'file'>('text')
-const importing = ref(false)
-const importFile = ref<File | null>(null)
-/** 来源名称闭集（与后端 schemas.admin.SourceName 对齐；非法值后端 422） */
-const SOURCE_NAME_OPTIONS = ['期刊', '论文', '中华医学会', '卫健委'] as const
-
-const importForm = reactive({
-  title: '',
-  source_name: '',
-  version: '1',
-  system: '' as string,
-  doc_kind_group: 'literature' as DocKindGroup,
-  doc_kind: 'rule_state' as RuleDocKind,
-  text: '',
-})
-
-/** 提交给后端的 doc_kind：选「文献」为 literature，选「规则型」取所选子类 */
-const effectiveDocKind = computed<CitationKind>(() =>
-  importForm.doc_kind_group === 'rule' ? importForm.doc_kind : 'literature',
-)
-
-function openImport(): void {
-  importMode.value = 'text'
-  importFile.value = null
-  Object.assign(importForm, {
-    title: '', source_name: '', version: '1',
-    system: '', doc_kind_group: 'literature', doc_kind: 'rule_state',
-    text: '',
-  })
-  importOpen.value = true
-}
-
-function handleFileChange(file: UploadFile): void {
-  importFile.value = file.raw ?? null
-}
-
-async function submitImport(): Promise<void> {
-  if (!importForm.title.trim()) {
-    ElMessage.warning('标题必填')
-    return
-  }
-  importing.value = true
-  try {
-    let doc: AdminKnowledgeDoc
-    if (importMode.value === 'text') {
-      doc = await importKnowledgeText({
-        title: importForm.title,
-        source_name: importForm.source_name || null,
-        version: importForm.version || '1',
-        system: importForm.system || null,
-        doc_kind: effectiveDocKind.value,
-        text: importForm.text,
-      })
-    } else {
-      if (!importFile.value) {
-        ElMessage.warning('请选择文件（txt / md / PDF）')
-        return
-      }
-      const form = new FormData()
-      form.append('file', importFile.value)
-      form.append('title', importForm.title)
-      if (importForm.source_name) form.append('source_name', importForm.source_name)
-      form.append('version', importForm.version || '1')
-      if (importForm.system) form.append('system', importForm.system)
-      form.append('doc_kind', effectiveDocKind.value)
-      doc = await importKnowledgeFile(form)
-    }
-    ElMessage.success(`导入成功：${doc.title}（${doc.chunk_count} 块，${doc.embedding_provider} 嵌入可检索；${kindLabel(doc.doc_kind)} · 正式）`)
-    importOpen.value = false
-    await load()
-  } catch {
-    // 拦截器已提示（扫描件 422 等）
-  } finally {
-    importing.value = false
-  }
-}
 
 // ---------------- 详情 ----------------
 
@@ -174,16 +102,39 @@ async function retire(row: AdminKnowledgeDoc): Promise<void> {
     // 拦截器已提示
   }
 }
+
+async function removeDoc(row: AdminKnowledgeDoc): Promise<void> {
+  try {
+    await ElMessageBox.confirm(
+      `删除《${row.title}》？将永久移除文档与分块，不可恢复。若该文档已被 AI 分析引用，将拒绝删除（请改用停用）。`,
+      '删除知识文档',
+      { type: 'warning', confirmButtonText: '删除', confirmButtonClass: 'el-button--danger' },
+    )
+  } catch {
+    return
+  }
+  try {
+    await deleteKnowledgeDoc(row.id)
+    ElMessage.success('已删除')
+    if (detailOpen.value && detail.value?.id === row.id) {
+      detailOpen.value = false
+      detail.value = null
+    }
+    await load()
+  } catch {
+    // 拦截器已提示（含 409 有引用）
+  }
+}
 </script>
 
 <template>
   <div class="admin-knowledge">
     <PageHeader
       title="知识库管理"
-      subtitle="导入即分块 + 嵌入可检索，上传即正式（D13 / D05 登记）；停用为软下线，引用追溯不硬删"
+      subtitle="导入即分块 + 嵌入可检索；停用=软下线；删除=无引用时物理移除（有引用则拒绝）"
     >
       <template #actions>
-        <el-button type="primary" @click="openImport">导入文档</el-button>
+        <el-button type="primary" @click="goImport">导入文档</el-button>
       </template>
     </PageHeader>
 
@@ -192,11 +143,11 @@ async function retire(row: AdminKnowledgeDoc): Promise<void> {
       type="info"
       :closable="false"
       show-icon
-      title="支持：粘贴文本 / txt / md / PDF 文本层 · 文档类型：文献 / 规则型（状态 / 风险 / 干预规则）"
-      description="管理员上传即正式（is_demo=false），文档转正已退役；存量演示文档请软下线。规则型文档每次 AI 分析全量投喂到对应阶段（阈值表 / 分级标准 / 干预规则），文献需打系统标签才会被按系统检索。扫描件 PDF（无文本层）如实拒绝——不做 OCR 推测。导入即按当前 Embedding Provider 嵌入；向量空间不一致的文档标「需重嵌入」，在「管理总览」执行全量重嵌入。"
+      title="管理员上传即正式；停用退出检索但仍保留；删除仅在未被分析引用时可执行"
+      description="导入规则与分块预览见「导入文档」页；向量空间不一致的文档标「需重嵌入」，在「管理总览」执行全量重嵌入。"
     />
 
-    <el-table v-loading="loading" :data="docs" size="small">
+    <el-table v-loading="loading" :data="docs" size="small" :row-class-name="rowClassName">
       <el-table-column prop="title" label="标题" min-width="160">
         <template #default="{ row }">
           <!-- flex 单元格：标题省略、徽标固定尾部不被裁（show-overflow-tooltip 会把徽标一起裁掉） -->
@@ -206,7 +157,6 @@ async function retire(row: AdminKnowledgeDoc): Promise<void> {
           </div>
         </template>
       </el-table-column>
-      <el-table-column prop="source_name" label="来源" min-width="130" show-overflow-tooltip />
       <el-table-column label="类型" width="90">
         <template #default="{ row }">
           <el-tag size="small" :type="row.doc_kind === 'literature' ? 'info' : 'warning'" effect="plain">
@@ -238,94 +188,14 @@ async function retire(row: AdminKnowledgeDoc): Promise<void> {
       <el-table-column label="导入日期" width="110">
         <template #default="{ row }">{{ row.created_at.slice(0, 10) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="120" fixed="right">
+      <el-table-column label="操作" width="168" fixed="right">
         <template #default="{ row }">
           <el-button size="small" link @click="openDetail(row)">详情</el-button>
           <el-button v-if="row.status === 'active'" size="small" link @click="retire(row)">停用</el-button>
+          <el-button size="small" link type="danger" @click="removeDoc(row)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
-
-    <!-- 导入对话框 -->
-    <el-dialog v-model="importOpen" title="导入知识文档" width="680px">
-      <el-radio-group v-model="importMode" class="mode-switch">
-        <el-radio-button value="text">粘贴文本</el-radio-button>
-        <el-radio-button value="file">文件上传</el-radio-button>
-      </el-radio-group>
-
-      <el-form label-width="92px">
-        <el-form-item label="标题" required>
-          <el-input v-model="importForm.title" maxlength="200" placeholder="如《中国血脂管理指南 2023》" />
-        </el-form-item>
-        <el-form-item label="来源名称">
-          <el-select v-model="importForm.source_name" clearable placeholder="可空，请选择出处" style="width: 220px">
-            <el-option v-for="opt in SOURCE_NAME_OPTIONS" :key="opt" :label="opt" :value="opt" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="版本">
-          <el-input v-model="importForm.version" maxlength="30" />
-        </el-form-item>
-        <el-form-item label="关联系统">
-          <el-select v-model="importForm.system" placeholder="可空（跨系统综合文档）" clearable style="width: 220px">
-            <el-option v-for="s in STATE_OVERVIEW_ORDER" :key="s" :label="SYSTEM_LABELS[s]" :value="s" />
-          </el-select>
-        </el-form-item>
-        <!-- 文档类型两级选择：文献 / 规则型 → 子类（Knowledge-evidence-mode） -->
-        <el-form-item label="文档类型" required>
-          <div class="doc-kind">
-            <el-radio-group v-model="importForm.doc_kind_group">
-              <el-radio-button value="literature">文献</el-radio-button>
-              <el-radio-button value="rule">规则型</el-radio-button>
-            </el-radio-group>
-            <el-select
-              v-if="importForm.doc_kind_group === 'rule'"
-              v-model="importForm.doc_kind"
-              class="doc-kind-sub"
-            >
-              <el-option
-                v-for="opt in RULE_KIND_OPTIONS"
-                :key="opt.value"
-                :label="opt.label"
-                :value="opt.value"
-              >
-                <span>{{ opt.label }}</span>
-                <span class="doc-kind-hint">{{ opt.hint }}</span>
-              </el-option>
-            </el-select>
-          </div>
-          <div class="doc-kind-note">
-            <template v-if="importForm.doc_kind_group === 'rule'">
-              规则型每次 AI 分析全量投喂到对应阶段，不走向量检索；适合阈值表 / 分级标准 / 干预规则。
-            </template>
-            <template v-else>文献按系统标签向量检索；未打系统标签的文献只在跨系统检索中可见。</template>
-          </div>
-        </el-form-item>
-
-        <el-form-item v-if="importMode === 'text'" label="正文" required>
-          <el-input
-            v-model="importForm.text"
-            type="textarea" :rows="10"
-            placeholder="粘贴文档全文（≥50 字符；按段落聚合分块 300~600 字/块）"
-          />
-        </el-form-item>
-        <el-form-item v-else label="文件" required>
-          <el-upload
-            drag
-            :auto-upload="false"
-            :limit="1"
-            :on-change="handleFileChange"
-            accept=".txt,.md,.pdf"
-          >
-            <div class="upload-hint">拖拽或点击选择 txt / md / PDF（文本层）</div>
-          </el-upload>
-        </el-form-item>
-      </el-form>
-
-      <template #footer>
-        <el-button @click="importOpen = false">取消</el-button>
-        <el-button type="primary" :loading="importing" @click="submitImport">导入</el-button>
-      </template>
-    </el-dialog>
 
     <!-- 详情抽屉 -->
     <el-drawer v-model="detailOpen" :title="detail?.title ?? '文档详情'" size="620px">
@@ -378,39 +248,8 @@ async function retire(row: AdminKnowledgeDoc): Promise<void> {
   flex: 0 0 auto;
 }
 
-.mode-switch {
-  margin-bottom: 16px;
-}
-
-/* 文档类型两级选择：单选按钮组 + 规则型子类下拉并排 */
-.doc-kind {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.doc-kind-sub {
-  width: 240px;
-}
-
-.doc-kind-hint {
-  float: right;
-  font-size: 12px;
-  color: var(--hssm-text-secondary);
-}
-
-.doc-kind-note {
-  margin-top: 4px;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--hssm-text-secondary);
-}
-
-.upload-hint {
-  padding: 18px 0;
-  font-size: 12px;
-  color: var(--hssm-text-secondary);
+:deep(.row-highlight) {
+  --el-table-tr-bg-color: var(--el-color-primary-light-9);
 }
 
 .kv {
