@@ -62,6 +62,7 @@ class KnowledgeDocumentOut(BaseModel):
     version: str
     system: str | None
     status: str
+    embed_error: str | None = None
     is_demo: bool
     # 向量所属嵌入空间（local_hash / openai_compatible:<模型名>）；与当前 Provider
     # 不一致 = 需重嵌入（Knowledge-embedding 卡 B）

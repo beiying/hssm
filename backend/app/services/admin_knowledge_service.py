@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.ai.corpus import RULE_DOC_KINDS
 from app.audit import logger as audit
+from app.core.config import get_settings
 from app.knowledge.provider import EmbeddingProvider, get_embedding_provider
 from app.models.intervention_result import InterventionResult
 from app.models.knowledge_chunk import KnowledgeChunk
@@ -28,7 +29,7 @@ CHUNK_MIN = 300  # 达到下限后遇到下一段即断块（目标区间 300~60
 CHUNK_TARGET = 400
 CHUNK_MAX = 600
 MIN_TEXT_CHARS = 50
-MAX_TEXT_CHARS = 300_000  # 用户 2026-12-13：业务需更大单篇，10 万 → 30 万
+MAX_TEXT_CHARS = 1_000_000  # 异步嵌入（0018）后时长不再是约束，30 万 → 100 万
 
 
 def _validation_error(message: str) -> HTTPException:
@@ -188,7 +189,9 @@ def import_document(
         system=meta.get("system") or None,
         # 文档类型（Knowledge-evidence-mode）：文献（默认）/ 规则型三子类；值域校验在 Schema 层
         doc_kind=meta.get("doc_kind") or "literature",
-        status="active",
+        # 异步嵌入（0018）：先以 embedding 态落库（检索只认 active，天然不可召回），
+        # worker 回填向量后转 active；失败转 embed_failed（可重试）
+        status="embedding",
         # 管理员上传即正式（D13 / D05 登记，用户 2026-11-29 拍板）：正式化授权由
         # 管理员上传承担（source_name 上传采集），凭证转正对文档退役
         is_demo=False,
@@ -198,42 +201,102 @@ def import_document(
     db.add(doc)
     db.flush()
 
-    try:
-        # 批处理由 Provider 内部负责（真实接口 32 条/请求）；失败整篇回滚、
-        # 不回落其他 Provider——半成品文档与块不得落库
-        embeddings = provider.embed_texts([content for _, content in blocks])
-        for seq, ((page_no, content), vector) in enumerate(
-            zip(blocks, embeddings, strict=True), start=1
-        ):
-            db.add(
-                KnowledgeChunk(
-                    document_id=doc.id,
-                    seq=seq,
-                    content=content,
-                    section=content.split("\n", 1)[0][:100],
-                    page=page_no,
-                    embedding=vector,
-                )
+    # 块随文档同步落库（embedding=NULL，页码/章节在此保留）；抽取失败整篇回滚
+    for seq, (page_no, content) in enumerate(blocks, start=1):
+        db.add(
+            KnowledgeChunk(
+                document_id=doc.id,
+                seq=seq,
+                content=content,
+                section=content.split("\n", 1)[0][:100],
+                page=page_no,
+                embedding=None,
             )
-        db.commit()
-    except Exception:
-        db.rollback()
-        raise
+        )
+    db.commit()
     db.refresh(doc)
+    dispatch_embed(db, doc)
+    return _doc_out(db, doc, chunk_count=len(blocks))
+
+
+# ---------------------------------------------------------------- 异步嵌入（0018）
+
+
+def _enqueue_embed(doc_id: int) -> None:
+    """queue 模式派发（测试可替换的接缝）；worker 见 app/workers/knowledge.py。"""
+    from app.workers.knowledge import run_knowledge_embed
+
+    run_knowledge_embed.send(doc_id)
+
+
+def dispatch_embed(db: Session, doc: KnowledgeDocument) -> None:
+    """inline=请求内同步嵌入（测试/无 worker）；queue=Dramatiq 异步。"""
+    if get_settings().knowledge_worker_mode == "inline":
+        embed_document(db, doc)
+        return
+    _enqueue_embed(doc.id)
+
+
+def embed_document(db: Session, doc: KnowledgeDocument) -> None:
+    """回填向量并转 active；失败转 embed_failed（留因可重试），不吞异常场景：
+    调用方（worker/inline）依赖状态落库判断结果。幂等：非 embedding 态直接返回。"""
+    if doc.status != "embedding":
+        return
+    chunk_rows = db.scalars(
+        sa.select(KnowledgeChunk)
+        .where(KnowledgeChunk.document_id == doc.id)
+        .order_by(KnowledgeChunk.seq)
+    ).all()
+    try:
+        provider = get_embedding_provider()
+        doc.embedding_provider = provider.name
+        vectors = provider.embed_texts([c.content for c in chunk_rows])
+        if len(vectors) != len(chunk_rows):
+            raise RuntimeError(
+                f"embedding 返回数量不符（期望 {len(chunk_rows)}，实得 {len(vectors)}）"
+            )
+        for chunk, vector in zip(chunk_rows, vectors, strict=True):
+            chunk.embedding = vector
+        doc.status = "active"
+        doc.embed_error = None
+        db.commit()
+    except Exception as exc:  # noqa: BLE001  失败如实落态留因，供管理台重试
+        db.rollback()
+        doc = db.get(KnowledgeDocument, doc.id)
+        doc.status = "embed_failed"
+        doc.embed_error = str(exc)[:500]
+        db.commit()
+        audit.record(
+            db,
+            event_type="knowledge_embed_failed",
+            entity_type="knowledge_document",
+            entity_id=doc.id,
+            meta={"error": doc.embed_error},
+        )
+        return
     audit.record(
         db,
         event_type=audit.EVENT_KNOWLEDGE_IMPORTED,
-        user_id=user.id,
         entity_type="knowledge_document",
         entity_id=doc.id,
         meta={
             "title": doc.title,
-            "chunk_count": len(blocks),
-            "chars": len(stripped),
+            "chunk_count": len(chunk_rows),
             "embedding_provider": doc.embedding_provider,
         },
     )
-    return _doc_out(db, doc, chunk_count=len(blocks))
+
+
+def retry_embed(db: Session, user: User, doc: KnowledgeDocument) -> dict:
+    """仅 embed_failed 可重试：重置 embedding 态并重新派发。"""
+    if doc.status != "embed_failed":
+        raise _validation_error("仅嵌入失败的文档可以重试")
+    doc.status = "embedding"
+    doc.embed_error = None
+    db.commit()
+    db.refresh(doc)
+    dispatch_embed(db, doc)
+    return _doc_out(db, doc)
 
 
 # ---------------------------------------------------------------- 查询与下线
@@ -256,6 +319,7 @@ def _doc_out(db: Session, doc: KnowledgeDocument, chunk_count: int | None = None
         "status": doc.status,
         "is_demo": doc.is_demo,
         "embedding_provider": doc.embedding_provider,
+        "embed_error": doc.embed_error,
         "chunk_count": chunk_count,
         "created_at": doc.created_at,
     }
@@ -432,7 +496,11 @@ def reembed_all(
     failed: list[dict] = []
     doc_ids = db.scalars(
         sa.select(KnowledgeDocument.id)
-        .where(KnowledgeDocument.embedding_provider != provider.name)
+        .where(
+            KnowledgeDocument.embedding_provider != provider.name,
+            # 异步嵌入（0018）：嵌入中的文档不参与全量重嵌入（防并发写）
+            KnowledgeDocument.status != "embedding",
+        )
         .order_by(KnowledgeDocument.id)
     ).all()
     if doc_ids:

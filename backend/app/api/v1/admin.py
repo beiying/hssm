@@ -19,6 +19,7 @@ from app.models.approval_record import (
     ENTITY_STATE_RULE,
 )
 from app.models.prompt_template import STATUS_ACTIVE
+from app.models.knowledge_document import KnowledgeDocument
 from app.models.user import User
 from app.schemas.admin import (
     ApprovalIn,
@@ -244,6 +245,22 @@ def import_knowledge_text(
     return admin_knowledge_service.import_document(
         db, user, meta, text=payload.text
     )
+
+
+@router.post("/knowledge/documents/{doc_id}/retry-embed")
+def retry_knowledge_embed(
+    doc_id: int,
+    user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> dict:
+    """重试嵌入失败的文档（异步嵌入 0018；仅 embed_failed 态）。"""
+    doc = db.get(KnowledgeDocument, doc_id)
+    if doc is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "not_found", "message": "文档不存在"},
+        )
+    return admin_knowledge_service.retry_embed(db, user, doc)
 
 
 @router.post("/knowledge/preview-chunks")

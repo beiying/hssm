@@ -29,7 +29,9 @@ class KnowledgeChunk(Base):
     section: Mapped[str] = mapped_column(String(100))
     page: Mapped[int] = mapped_column(Integer)
     # pgvector 向量列（维度随 Provider 固定；psycopg 经 VectorColumn 文本互转）
-    embedding: Mapped[list[float]] = mapped_column(VectorColumn(EMBEDDING_DIM))
+    # 异步嵌入（迁移 0018）：导入同步落库时为 NULL，worker 嵌入后回填；
+    # 文档 status=embedding 期间检索不召回（search 只认 active）
+    embedding: Mapped[list[float] | None] = mapped_column(VectorColumn(EMBEDDING_DIM))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

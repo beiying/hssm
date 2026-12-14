@@ -46,6 +46,8 @@ class KnowledgeDocument(Base):
     embedding_provider: Mapped[str] = mapped_column(
         String(60), nullable=False, default="local_hash"
     )
+    # 嵌入失败原因（异步嵌入，迁移 0018）；status 取值 active/retired/embedding/embed_failed
+    embed_error: Mapped[str | None] = mapped_column(String(500))
     # 文档类型（迁移 0014）：存量全部回填 literature
     doc_kind: Mapped[str] = mapped_column(
         String(20), nullable=False, default=DOC_KIND_LITERATURE

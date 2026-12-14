@@ -8,6 +8,7 @@ import {
   getKnowledgeDoc,
   listKnowledgeDocs,
   retireKnowledgeDoc,
+  retryKnowledgeEmbed,
 } from '@/api/admin'
 import type {
   AdminKnowledgeDetail,
@@ -42,6 +43,7 @@ const router = useRouter()
 
 /** 导入完成跳回时带 ?highlight=<id>：高亮新行并滚动到可见位置（一次性） */
 const highlightId = ref(Number(route.query.highlight) || 0)
+const highlightScrolled = ref(false) // 滚动仅首次；轮询重载不再打断用户滚动位置
 
 function rowClassName({ row }: { row: AdminKnowledgeDoc }): string {
   return row.id === highlightId.value ? 'row-highlight' : ''
@@ -56,9 +58,33 @@ async function load(): Promise<void> {
   } finally {
     loading.value = false
   }
-  if (highlightId.value) {
+  schedulePoll()
+  if (highlightId.value && !highlightScrolled.value) {
     await nextTick()
     document.querySelector('.row-highlight')?.scrollIntoView({ block: 'center' })
+    highlightScrolled.value = true
+  }
+}
+
+async function retryEmbed(row: AdminKnowledgeDoc): Promise<void> {
+  try {
+    await retryKnowledgeEmbed(row.id)
+    ElMessage.success('已重新发起嵌入')
+    await load()
+  } catch {
+    // 拦截器已提示
+  }
+}
+
+let pollTimer: number | undefined
+
+/** 存在「嵌入中」文档时 3 秒轮询刷新；无则停止 */
+function schedulePoll(): void {
+  window.clearTimeout(pollTimer)
+  if (docs.value.some((d) => d.status === 'embedding')) {
+    pollTimer = window.setTimeout(async () => {
+      await load()
+    }, 3000)
   }
 }
 
@@ -173,8 +199,12 @@ async function removeDoc(row: AdminKnowledgeDoc): Promise<void> {
       <el-table-column prop="chunk_count" label="分块" width="70" />
       <el-table-column label="状态" width="88">
         <template #default="{ row }">
-          <el-tag size="small" :type="row.status === 'active' ? 'success' : 'warning'">
-            {{ row.status }}
+          <el-tooltip v-if="row.status === 'embed_failed' && row.embed_error" :content="row.embed_error">
+            <el-tag size="small" type="danger">嵌入失败</el-tag>
+          </el-tooltip>
+          <el-tag v-else-if="row.status === 'embedding'" size="small" type="warning">嵌入中</el-tag>
+          <el-tag v-else size="small" :type="row.status === 'active' ? 'success' : 'info'">
+            {{ row.status === 'active' ? '可检索' : row.status }}
           </el-tag>
         </template>
       </el-table-column>
@@ -192,6 +222,7 @@ async function removeDoc(row: AdminKnowledgeDoc): Promise<void> {
         <template #default="{ row }">
           <el-button size="small" link @click="openDetail(row)">详情</el-button>
           <el-button v-if="row.status === 'active'" size="small" link @click="retire(row)">停用</el-button>
+          <el-button v-if="row.status === 'embed_failed'" size="small" link type="primary" @click="retryEmbed(row)">重试嵌入</el-button>
           <el-button size="small" link type="danger" @click="removeDoc(row)">删除</el-button>
         </template>
       </el-table-column>

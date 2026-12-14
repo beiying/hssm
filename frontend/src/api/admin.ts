@@ -183,6 +183,14 @@ export async function previewKnowledgeChunksFile(
   return data
 }
 
+/** 重试嵌入失败的文档（异步嵌入 0018；仅 embed_failed 态） */
+export async function retryKnowledgeEmbed(docId: number): Promise<AdminKnowledgeDoc> {
+  const { data } = await http.post<AdminKnowledgeDoc>(
+    `/admin/knowledge/documents/${docId}/retry-embed`,
+  )
+  return data
+}
+
 export async function importKnowledgeFile(
   form: FormData,
 ): Promise<AdminKnowledgeDoc> {

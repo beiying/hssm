@@ -51,6 +51,9 @@ class Settings(BaseSettings):
     # 知识检索最低余弦相似度（低于该值的命中不返回）：默认 0.1 按 local_hash 标定
     # （相关 ≥0.19 / 无关 ≤0.05）；真实 embedding 分布不同，须用真实文档重新标定
     knowledge_min_score: float = 0.1
+    # 知识导入嵌入执行模式（异步嵌入）：queue=Dramatiq 异步（状态 embedding→active）；
+    # inline=导入请求内同步嵌入（测试 / 无 worker 环境）
+    knowledge_worker_mode: str = "queue"
     # AI 分析任务执行模式（G6）：queue=Dramatiq+Redis 异步；inline=进程内同步（测试）
     ai_worker_mode: str = "queue"
     # LLM 提供方（G6）：local_demo=本地确定性演示实现（离线零外发）；

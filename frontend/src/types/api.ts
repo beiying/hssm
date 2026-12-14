@@ -1128,6 +1128,7 @@ export interface AdminRuleRow {
   name: string
   version: string
   status: string
+  embed_error: string | null
   is_demo: boolean
   source: string
   created_by: number | null

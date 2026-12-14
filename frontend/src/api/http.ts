@@ -52,7 +52,7 @@ http.interceptors.response.use(
         ElMessage.error(data?.message ?? '请求失败')
       }
     } else if (error.code === 'ECONNABORTED') {
-      ElMessage.error('请求超时：大文档嵌入较慢，请稍后在列表核对是否已导入成功，或缩小单篇后再试')
+      ElMessage.error('请求超时：请稍后刷新列表核对结果；反复超时可缩小单篇后重试')
     } else {
       ElMessage.error('网络错误或服务不可用')
     }
