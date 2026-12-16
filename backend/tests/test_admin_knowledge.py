@@ -11,7 +11,6 @@ from app.db.base import SessionLocal
 from app.models.approval_record import ApprovalRecord
 from app.models.knowledge_chunk import KnowledgeChunk
 from app.models.knowledge_document import KnowledgeDocument
-from app.models.prompt_template import PromptTemplate
 from app.models.state_rule import StateRule
 from tests.conftest import auth_header
 from tests.test_admin_console import _audit_exists
@@ -433,16 +432,7 @@ def test_approve_rule_acts_on_active_version(client, admin_token):
 
 
 def test_prompt_approve_retired_410(client, admin_token, alice_token):
-    """Prompt 同「上传即正式」政策（2026-12-01 拍板）：转正端点退役 410、医生 403；
-    服务层 Prompt 分支代码保留不调用；种子 active 行标注不变（版本历史如实）。"""
-    with SessionLocal() as db:
-        active = db.scalar(
-            sa.select(PromptTemplate).where(
-                PromptTemplate.key == "ai_explanation_user",
-                PromptTemplate.status == "active",
-            )
-        )
-        active_id, active_demo = active.id, active.is_demo
+    """Prompt 转正端点保持 410、医生 403。G6 两 key 已从库中删除，端点仍拒绝。"""
     records_before = len(_approval_records("prompt_template", "ai_explanation_user"))
     body = {"evidence_ref": "PROMPT-REVIEW-001"}
 
@@ -459,5 +449,3 @@ def test_prompt_approve_retired_410(client, admin_token, alice_token):
     assert resp.json()["code"] == "gone"
     assert "一律正式" in resp.json()["message"]
     assert len(_approval_records("prompt_template", "ai_explanation_user")) == records_before
-    with SessionLocal() as db:
-        assert db.get(PromptTemplate, active_id).is_demo == active_demo

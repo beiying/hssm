@@ -19,7 +19,8 @@ STATUS_DRAFT = "draft"
 STATUS_ACTIVE = "active"
 STATUS_RETIRED = "retired"
 
-# 模板 key：system=纯文本系统提示词；user=用户消息模板（须含占位符）
+# G6 解释模板（2026-12-16 完全退役）：常量保留给已执行的 0011 种子导入；
+# 不在 KEYS 内，管理台不可见、运行时不再加载。历史任务上的版本快照不删。
 KEY_SYSTEM = "ai_explanation_system"
 KEY_USER = "ai_explanation_user"
 # 三引擎 AI 分析三段模板（AI-triple-engine）：system/user 成对，沿同一机制
@@ -38,10 +39,9 @@ FULL_ANALYSIS_KEYS = (
     FULL_KNOWLEDGE_USER_KEY,
 )
 # system 类 key（纯提示词，不要求占位符）；user 类 key 必须含 PLACEHOLDER
-SYSTEM_KEYS = (KEY_SYSTEM, FULL_STATE_SYSTEM_KEY, FULL_DECISION_SYSTEM_KEY,
-               FULL_KNOWLEDGE_SYSTEM_KEY)
+SYSTEM_KEYS = (FULL_STATE_SYSTEM_KEY, FULL_DECISION_SYSTEM_KEY, FULL_KNOWLEDGE_SYSTEM_KEY)
 PLACEHOLDER = "{{context_json}}"
-KEYS = (KEY_SYSTEM, KEY_USER, *FULL_ANALYSIS_KEYS)
+KEYS = FULL_ANALYSIS_KEYS
 
 
 class PromptTemplate(Base):

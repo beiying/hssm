@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from app.core.config import get_settings
 from app.db.base import SessionLocal
 from app.models.knowledge_document import KnowledgeDocument
-from app.models.prompt_template import KEY_USER, PromptTemplate
+from app.models.prompt_template import FULL_STATE_USER_KEY, PromptTemplate
 from tests.conftest import auth_header
 from tests.test_admin_knowledge import META, TEXT, _delete_doc, _import_text
 
@@ -82,16 +82,17 @@ def test_import_illegal_doc_kind_rejected_422(client, admin_token):
 
 
 def test_create_prompt_version_is_formal_not_inherited(client, admin_token):
-    """ai_explanation_user 的 active 为 v1 种子（演示态）：新建版本不继承，一律正式。"""
+    """full_analysis_state_user 的 active 为 v1 种子（演示态）：新建版本不继承，一律正式。"""
     with SessionLocal() as db:
         active = db.scalar(
             sa.select(PromptTemplate).where(
-                PromptTemplate.key == KEY_USER, PromptTemplate.status == "active"
+                PromptTemplate.key == FULL_STATE_USER_KEY,
+                PromptTemplate.status == "active",
             )
         )
         assert active is not None and active.is_demo is True  # 前提：active 仍是演示态
     resp = client.post(
-        f"/api/v1/admin/prompts/{KEY_USER}/versions",
+        f"/api/v1/admin/prompts/{FULL_STATE_USER_KEY}/versions",
         # user 模板内容须含 {{context_json}} 占位符（既有校验）
         json={"content": "新建版本正式态（测试）{{context_json}}"},
         headers=auth_header(admin_token),

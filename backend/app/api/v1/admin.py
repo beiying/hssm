@@ -124,6 +124,17 @@ def activate_prompt_version(
     return prompt_service.activate(db, user, key, version)
 
 
+@router.delete("/prompts/{key}/{version}")
+def delete_prompt_version(
+    key: str,
+    version: int,
+    user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> dict:
+    """物理删除非 active 版本；active → 409。"""
+    return prompt_service.delete_version(db, user, key, version)
+
+
 @router.post("/prompts/{key}/{version}/dry-run")
 def dry_run_prompt(
     key: str,

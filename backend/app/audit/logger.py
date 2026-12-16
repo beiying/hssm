@@ -45,6 +45,7 @@ EVENT_REPORT_H5_LINK_REGENERATED = "report_h5_link_regenerated"
 # Admin-console 管理台（Prompt 模板；规则/知识/转正事件随 ②③ 节补充）
 EVENT_PROMPT_VERSION_CREATED = "prompt_version_created"
 EVENT_PROMPT_ACTIVATED = "prompt_activated"
+EVENT_PROMPT_VERSION_DELETED = "prompt_version_deleted"
 EVENT_PROMPT_DRY_RUN = "prompt_dry_run"
 # Admin-console 规则管理（state/risk/intervention 三类共用）
 EVENT_RULE_CREATED = "rule_created"

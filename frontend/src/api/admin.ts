@@ -60,6 +60,20 @@ export async function activatePromptVersion(
   return data
 }
 
+export async function deletePromptVersion(
+  key: string,
+  version: number,
+): Promise<{ id: number; key: string; version: number; deleted: boolean; status: string }> {
+  const { data } = await http.delete<{
+    id: number
+    key: string
+    version: number
+    deleted: boolean
+    status: string
+  }>(`/admin/prompts/${key}/${version}`)
+  return data
+}
+
 export async function dryRunPrompt(
   key: string,
   version: number,

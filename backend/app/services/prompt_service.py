@@ -17,8 +17,6 @@ from app.audit import logger as audit
 from app.models.analysis_case import AnalysisCase
 from app.models.prompt_template import (
     KEYS,
-    KEY_SYSTEM,
-    KEY_USER,
     PLACEHOLDER,
     STATUS_ACTIVE,
     STATUS_DRAFT,
@@ -49,6 +47,13 @@ def _validation_error(message: str) -> HTTPException:
     )
 
 
+def _conflict(message: str) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={"code": "conflict", "message": message},
+    )
+
+
 # ---------------------------------------------------------------- 查询
 
 
@@ -56,7 +61,10 @@ def list_active(db: Session) -> list[PromptTemplate]:
     return list(
         db.scalars(
             select(PromptTemplate)
-            .where(PromptTemplate.status == STATUS_ACTIVE)
+            .where(
+                PromptTemplate.status == STATUS_ACTIVE,
+                PromptTemplate.key.in_(KEYS),
+            )
             .order_by(PromptTemplate.key)
         ).all()
     )
@@ -166,33 +174,60 @@ def activate(db: Session, user: User, key: str, version: int) -> PromptTemplate:
     return row
 
 
+def delete_version(db: Session, user: User, key: str, version: int) -> dict:
+    """物理删除非 active 版本（draft / retired）；active 拒绝（须先激活其他版本）。
+
+    分析任务仅快照版本号，无 FK；删历史版本不影响已跑任务追溯。新建版本仍按
+    现存 max(version)+1；若删的是当前最大号，该号可被下一次新建复用。
+    """
+    if key not in KEYS:
+        raise _not_found(f"未知模板 key：{key}")
+    row = _get_version(db, key, version)
+    if row.status == STATUS_ACTIVE:
+        raise _conflict("当前激活版本不可删除；请先激活其他版本后再删")
+    row_id = row.id
+    content_chars = len(row.content)
+    was_status = row.status
+    db.delete(row)
+    db.commit()
+    audit.record(
+        db,
+        event_type=audit.EVENT_PROMPT_VERSION_DELETED,
+        user_id=user.id,
+        entity_type="prompt_template",
+        entity_id=row_id,
+        meta={
+            "key": key,
+            "version": version,
+            "status": was_status,
+            "content_chars": content_chars,
+        },
+    )
+    return {
+        "id": row_id,
+        "key": key,
+        "version": version,
+        "deleted": True,
+        "status": was_status,
+    }
+
+
 # ---------------------------------------------------------------- 运行时加载
 
 
 def load_active_prompts(
     db: Session,
 ) -> tuple[dict[str, str | None], dict[str, int | None]]:
-    """AI 任务执行前调用：返回注入 Provider 的模板与版本号。
+    """G6 解释任务的模板槽位。
 
-    无 active 行时对应槽位为 None——Provider 回退代码内置模板，管道不中断。
+    ai_explanation_system / ai_explanation_user 已退役（2026-12-16），不再读库。
+    两个槽位恒为 None，Provider 使用代码内置提示词。仅历史 explanation 任务重试会走到这里。
     """
-    prompts: dict[str, str | None] = {"system_prompt": None, "user_template": None}
-    versions: dict[str, int | None] = {"system": None, "user": None}
-    # G6 解释任务只用旧两 key（KEYS 已扩含 full_analysis 六 key，须显式收窄）
-    rows = db.scalars(
-        select(PromptTemplate).where(
-            PromptTemplate.status == STATUS_ACTIVE,
-            PromptTemplate.key.in_((KEY_SYSTEM, KEY_USER)),
-        )
-    ).all()
-    for row in rows:
-        if row.key == KEY_SYSTEM:
-            prompts["system_prompt"] = row.content
-            versions["system"] = row.version
-        else:
-            prompts["user_template"] = row.content
-            versions["user"] = row.version
-    return prompts, versions
+    del db  # 签名保留：调用方仍传入 Session
+    return (
+        {"system_prompt": None, "user_template": None},
+        {"system": None, "user": None},
+    )
 
 
 def load_active_full_analysis_prompts(
@@ -264,7 +299,7 @@ def dry_run(
         ) from exc
 
     prompts, _ = load_active_prompts(db)
-    if key == KEY_SYSTEM:
+    if key in SYSTEM_KEYS:
         prompts["system_prompt"] = row.content
     else:
         prompts["user_template"] = row.content

@@ -1,6 +1,43 @@
 # HSSM 当前开发状态（每轮必须更新）
 
-- 最近更新时间：2026-12-14（**知识导入异步嵌入（用户拍板方案①）——迁移 0018（embedding 可空 + embed_error）；导入同步落库 embedding 态（检索只认 active 天然门控）→ Dramatiq worker 回填转 active，失败转 embed_failed 留因、重试端点 + 列表「重试嵌入」；上限 30 万 → 100 万字；列表「嵌入中/嵌入失败/可检索」徽标 + 3 秒轮询；TDD 新 3 条（queue 两阶段与召回门控 / 失败留因与重试三态 / 35 万字上限）+ 既有 14/14；真实队列冒烟：提交即返 embedding → worker 5 秒内 active；`vue-tsc`/`build` 0；dev 已升 0018——已审核提交**；2026-12-13（**随做随记：①导入页上传区「位置不正确」排查——当前版本 1280/1440 实测几何与交互全部正常（点击弹选择器 / 拖放进队列 / 切换无遮挡 3/3），判定为环境坏窗期所见（vite 监听僵死 + API 被停），已恢复环境；②retired 知识文档清理（用户指示）——dev 库硬删 12 篇零引用 retired 文档（卡 A 验证残留 3 + 导入页冒烟 6 + 批量冒烟 3，删前逐篇复核零引用），3 篇被历史分析引用（id 17/18/19）经用户 12-14 拍板连同引用它们的 AI 分析一并删除——task 12/14 级联（版本 2 / 解释 48 / 知识引用 135 / 轨迹 84）+ 文档 3 篇，dev 库 retired 清零（43 篇全 active）——待用户审核**；**知识文档导入改独立页 + 双栏实时分块预览（用户拍板方案①，取代对话框）——新路由 /admin/knowledge/import、后端新增与导入同口径的 preview-chunks 两端点（零写入零嵌入）、文档类型平铺四选一、字段按心智重排、来源名称+版本并排、同名文档即时提示、50 字下限内联提示、导入成功跳回列表高亮新行；TDD：后端 RED（404）→ GREEN 14/14，Playwright 15/15（真实导入 1 篇冒烟并停用清理），`vue-tsc`/`build` 0，手册同步 + PDF 重渲——待用户审核**；**随做随记：知识库列表移除「来源」列（用户拍板；字段保留仅列表不展示）——纯前端 1 行删除，Playwright 9/9（列头 / 详情抽屉 / 导入表单 / 无页面错误）；顺带修复本地环境：运行中的 API 是 0017 之前的旧代码、dev 库已删 source_type 列致知识接口 500，已用当前代码重启——待用户审核**；2026-12-12（**随做随记：来源类型 `source_type` 彻底退役（用户拍板）——迁移 0017 删四表列；与「来源名称」可选闭集同批提交；定向 147/147 + `vue-tsc`/`build` 0 + dev schema 已升 0017——已审核提交 8329854**；**随做随记：知识导入「来源名称」改非必填 + 下拉闭集（用户拍板：期刊 / 论文 / 中华医学会 / 卫健委）——Schema 层 Literal 校验非法值 422、省略落空串、前端可清空下拉；顺带修正占位符语义——待用户审核**；**治理登记：D05 关闭——已审核提交 60facdd**；**证据等级字段整体退役——已审核提交 31f38bc**；2026-12-09 Langfuse HTTP 刷屏修复 86a5693 / 401 自动退出 f8eab6c / Langfuse 接入 96dd4d9；更早条目见下文分节）
+- 最近更新时间：2026-12-16（**随做随记：G6 提示词 `ai_explanation_system` / `ai_explanation_user` 完全退役——迁移 0019 删行；管理台不再列出且不可再建；`load_active_prompts` 恒空，历史 explanation 重试只用代码内置提示词；任务快照不删——待用户审核**；**随做随记：Prompt 版本历史支持删除——`DELETE /admin/prompts/{key}/{version}` 物理删非 active（draft/retired），active 409；审计 `prompt_version_deleted`；抽屉「删除」确认；`test_admin_console` 19/19 + `vue-tsc`/`build` 0——待用户审核**；2026-12-15（**随做随记：Prompt 管理「版本历史」可看全文（用户拍板方案 A）——抽屉点行切换全文 + 默认选中 active + 复制；纯前端；`vue-tsc`/`build` 0；浏览器点验登录被跳过——待用户审核**；2026-12-14（**公网发版完成（ECS 内测；f7643ea → c2a49a2；迁移 0015→0018；Langfuse 旁路开启；验收写路径通过）——待用户审核**；**知识导入异步嵌入（用户拍板方案①）——迁移 0018（embedding 可空 + embed_error）；导入同步落库 embedding 态（检索只认 active 天然门控）→ Dramatiq worker 回填转 active，失败转 embed_failed 留因、重试端点 + 列表「重试嵌入」；上限 30 万 → 100 万字；列表「嵌入中/嵌入失败/可检索」徽标 + 3 秒轮询；TDD 新 3 条（queue 两阶段与召回门控 / 失败留因与重试三态 / 35 万字上限）+ 既有 14/14；真实队列冒烟：提交即返 embedding → worker 5 秒内 active；`vue-tsc`/`build` 0；dev 已升 0018——已审核提交**；2026-12-13（**随做随记：①导入页上传区「位置不正确」排查——当前版本 1280/1440 实测几何与交互全部正常（点击弹选择器 / 拖放进队列 / 切换无遮挡 3/3），判定为环境坏窗期所见（vite 监听僵死 + API 被停），已恢复环境；②retired 知识文档清理（用户指示）——dev 库硬删 12 篇零引用 retired 文档（卡 A 验证残留 3 + 导入页冒烟 6 + 批量冒烟 3，删前逐篇复核零引用），3 篇被历史分析引用（id 17/18/19）经用户 12-14 拍板连同引用它们的 AI 分析一并删除——task 12/14 级联（版本 2 / 解释 48 / 知识引用 135 / 轨迹 84）+ 文档 3 篇，dev 库 retired 清零（43 篇全 active）——待用户审核**；**知识文档导入改独立页 + 双栏实时分块预览（用户拍板方案①，取代对话框）——新路由 /admin/knowledge/import、后端新增与导入同口径的 preview-chunks 两端点（零写入零嵌入）、文档类型平铺四选一、字段按心智重排、来源名称+版本并排、同名文档即时提示、50 字下限内联提示、导入成功跳回列表高亮新行；TDD：后端 RED（404）→ GREEN 14/14，Playwright 15/15（真实导入 1 篇冒烟并停用清理），`vue-tsc`/`build` 0，手册同步 + PDF 重渲——待用户审核**；**随做随记：知识库列表移除「来源」列（用户拍板；字段保留仅列表不展示）——纯前端 1 行删除，Playwright 9/9（列头 / 详情抽屉 / 导入表单 / 无页面错误）；顺带修复本地环境：运行中的 API 是 0017 之前的旧代码、dev 库已删 source_type 列致知识接口 500，已用当前代码重启——待用户审核**；2026-12-12（**随做随记：来源类型 `source_type` 彻底退役（用户拍板）——迁移 0017 删四表列；与「来源名称」可选闭集同批提交；定向 147/147 + `vue-tsc`/`build` 0 + dev schema 已升 0017——已审核提交 8329854**；**随做随记：知识导入「来源名称」改非必填 + 下拉闭集（用户拍板：期刊 / 论文 / 中华医学会 / 卫健委）——Schema 层 Literal 校验非法值 422、省略落空串、前端可清空下拉；顺带修正占位符语义——待用户审核**；**治理登记：D05 关闭——已审核提交 60facdd**；**证据等级字段整体退役——已审核提交 31f38bc**；2026-12-09 Langfuse HTTP 刷屏修复 86a5693 / 401 自动退出 f8eab6c / Langfuse 接入 96dd4d9；更早条目见下文分节）
+
+## 2026-12-16 随做随记：G6 解释提示词完全退役（待用户审核）
+
+- **决定**：`ai_explanation_system` 与 `ai_explanation_user` 完全退役。现行三引擎分析不读这两条；旧启动入口已是 410。
+- **实现**：迁移 `0019_retire_explanation_prompts` 删除这两条 key 的全部版本（downgrade 只回插 0011 口径的 v1）。`KEYS` 不再包含它们，列表过滤后管理台不可见、新建/激活/删除/试运行 404。`load_active_prompts` 恒返回空槽，历史 `explanation` 任务重试改走代码内置提示词。`ai_analysis_tasks.prompt_versions` 快照无外键，不改。
+- **验证**：`test_admin_console` + `test_admin_evidence_policy` + Prompt 转正 410 **27/27**；`vue-tsc` 0。dev 库升到 0019 后管理台不再列出这两条。
+- **列表中文名**：Prompt 管理卡片第一行改为中文（八大系统状态 / 风险与干预决策 / 专业解读，并标明系统提示词或用户消息）；第二行仍是 key。`vue-tsc` 0。未在浏览器点开页面。
+- **列表次序**：Prompt 管理按一次分析的调用次序排列（状态系统/用户 → 风险与干预系统/用户 → 专业解读系统/用户），不再按 key 字母序。纯前端排序。
+- **本地分析走真实模型**：`.env` 已是 `AI_PROVIDER=deepseek`、worker 模式 `queue`。12-14 的旧 dramatiq 仍按当时进程执行，已停掉并用当前配置重启。之后启动的 AI 分析由 DeepSeek 执行，并读取 6 条激活提示词。测试套件仍由 conftest 钉 `local_demo`。
+
+## 2026-12-16 随做随记：Prompt 版本历史支持删除（待用户审核）
+
+- **需求**：版本历史支持删除操作。
+- **规则**：物理删除 `draft` / `retired`；**当前 active 不可删**（409，须先激活其他版本）；分析任务只快照版本号无 FK，删历史不影响已跑任务；审计 `prompt_version_deleted`。
+- **实现**：`prompt_service.delete_version` + `DELETE /admin/prompts/{key}/{version}`；前端历史抽屉非 active 行「删除」+ `ElMessageBox` 确认；`api/admin.ts` 新 `deletePromptVersion`。
+- **验证**：`tests/test_admin_console.py` **19/19**（含删草稿/删 retired/active 409/404/医生 403）；`vue-tsc`/`build` 0。界面未在本轮浏览器点验。
+- **点删除提示「资源不存在」**：运行中的 API 是 12-14 旧进程，OpenAPI 无 `DELETE /prompts/{key}/{version}`，404 被统一成「资源不存在」。已用当前代码重启，OpenAPI 已含 delete。
+- **点 Prompt 管理提示「请求失败」**：上一轮重启的 uvicorn 随后退出，8000 无监听，前端代理拿不到 JSON 即显示「请求失败」。已再次拉起，`GET /admin/prompts` 与经 Vite 代理均为 200。刷新页面即可。
+- **版本历史内新建版本**：抽屉顶「新建版本」与卡片按钮都进入同一抽屉编辑区（预填当前查看版本，可改后保存草稿）；独立对话框已去掉。`vue-tsc` 0。界面未在本轮浏览器点验。
+- **下一建议**：管理员在 `/admin/prompts` → 版本历史点验删除；满意后与「可看全文」一并提交。
+
+## 2026-12-15 随做随记：Prompt 版本历史可看全文（方案 A；纯前端；待用户审核）
+
+- **需求**：用户确认方案 A——任意版本看全文即可，不做 diff。
+- **实现**：`AdminPromptsView.vue` 版本历史抽屉加宽至 720px；点表行切换选中；下方展示完整 `content`（等宽、可滚动、字数）；默认选中 active（无则首行）；「复制」按钮；激活按钮 `@click.stop` 避免误切选中。后端零改动（versions 接口本就返回全文）。
+- **验证**：`npx vue-tsc -b` 与 `npm run build` 退出码 0；API 只读核对 `full_analysis_state_system` 4 个版本均带完整 content（v4 active 1114 字）。浏览器登录点验被用户跳过——**界面未在本轮实测**。
+- **下一建议**：管理员打开 `/admin/prompts` →「版本历史 / 激活」点验默认全文与切行；满意后提交。
+
+## 2026-12-14 公网发版完成（ECS 内测环境；f7643ea → c2a49a2；迁移 0015→0018；验收写路径通过；待用户审核）
+
+- **范围**：用户指示「发布上线」。发布 HEAD `c2a49a2`（相对线上 `f7643ea`：知识异步嵌入 / 导入独立页 / 来源字段治理 / 证据等级退役 / D05 关闭登记 / Langfuse 旁路 + HTTP 刷屏修复 / 401 自动退出 / Knowledge-wall-fallback 等；**迁移 0016→0018**；后端依赖含 `langfuse`）。
+- **预检**：磁盘先 4.6G → `docker builder prune -af` 后 6.9G；线上树 = f7643ea、镜像 `7e96cccb2654`、迁移 `0015`、四容器 healthy、uid 1000；`.env.prod` 缺 `LANGFUSE_*`，`EMBEDDING_BATCH_SIZE` 仍为 32。
+- **做法（手册第 6 节）**：`git archive c2a49a2`（37MB，sha256 两端一致）→ 回滚 tag `hssm-backend:rollback-20261214-f7643ea` → 新目录解包 + 带入 `.env.prod` → 补 `LANGFUSE_*`（`ENABLED=true`，`BASE_URL` 最终为公网可达 `http://124.223.60.249:3000`——容器内 `127.0.0.1` 不通已改）并将 `EMBEDDING_BATCH_SIZE=10` → 库快照 `~/hssm-pre-c2a49a2.dump` → 整体切换（旧树 `~/hssm.old-20261214-f7643ea`）→ 构建成功镜像 `286eb91ca1b9` → `alembic upgrade` **0015→0016→0017→0018** → `up -d` 四容器 healthy。
+- **验收**：health 200；无 token 401；SPA 深链含 `/admin/knowledge/import` 200；`demo_doctor` 登录 200；OCR 列表含 `selected_for_analysis`；前端包含 `knowledge/import`、无 `evidence_level`；schema 有 `embed_error`、`knowledge_chunks.embedding` 可空、无 `evidence_level`/`source_type`；**真实写路径**：上传 `deploy-acceptance-20261214.xlsx` → 案例 12 → 201 → worker `rapidocr/excel-direct` 待校验（任务 #43，3 行）→ DELETE 200 → GET 404 → 同名遗留 0；redis/db `docker port` 空。
+- **未重验如实**：管理员知识导入/嵌入全链路（doctor 403，admin 口令未在本机登记）；完整三引擎 DeepSeek 分析 + Langfuse UI Trace；公开 H5/PDF（会轮换旧链接）。
+- **留底**：回滚 tag `rollback-20261214-f7643ea`；旧树 `hssm.old-20261214-f7643ea`；库快照 `hssm-pre-c2a49a2.dump`；构建日志 `hssm-build-20261214.log`；安装包已删。磁盘 3.8G 空闲（91%）。
+- **下一建议**：用户浏览器点验管理台知识导入页与嵌入徽标；需要时再跑一条线上三引擎分析核对 Langfuse Trace；本发版登记审核后提交。
 
 ## 2026-12-13 随做随记：上传区位置排查（环境坏窗期判定）+ retired 文档清理（12 删 / 3 保留待拍板；待用户审核）
 

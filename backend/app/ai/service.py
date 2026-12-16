@@ -236,8 +236,8 @@ def cancel_task(db: Session, task: AiAnalysisTask) -> AiAnalysisTask:
 def run_task(db: Session, task: AiAnalysisTask) -> None:
     """执行一次分析。失败是合法终态：落 failed + error，不向上抛。
 
-    按 analysis_type 分派：explanation=G6 旧解释链路（入口已退役，历史重试用）；
-    full_analysis=三引擎编排（orchestrator，校验墙统一）。
+    按 analysis_type 分派：explanation=G6 旧解释链路（入口已退役；库内模板已退役，
+    历史重试只用代码内置提示词）；full_analysis=三引擎编排（orchestrator，校验墙统一）。
     """
     if task.status != STATUS_PENDING:
         return  # 已被取消/重复投递：不执行

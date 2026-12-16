@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import {
   activatePromptVersion,
   createPromptVersion,
+  deletePromptVersion,
   dryRunPrompt,
   listPromptVersions,
   listPrompts,
@@ -17,15 +18,39 @@ import type {
   AnalysisCase,
 } from '@/types/api'
 
-/** Prompt 管理：整段入库可编辑（用户拍板）——版本/激活/试运行；新建版本即正式
- *  （Prompt 纳入「管理员上传即正式」，2026-12-01 拍板，转正端点已退役）。 */
+/** Prompt 管理：整段入库可编辑（用户拍板）——版本/激活/删除/试运行；新建版本即正式
+ *  （Prompt 纳入「管理员上传即正式」，2026-12-01 拍板，转正端点已退役）。
+ *  删除：仅 draft/retired；active 须先切换激活。 */
 
 // 占位符字面量（模板里直接写 {{...}} 会被 Vue 编译器当作插值，须经常量转出）
 const PLACEHOLDER_TEXT = '{{context_json}}'
 
 const PROMPT_KEY_LABELS: Record<string, string> = {
-  ai_explanation_system: '系统提示词（解释边界与输出格式）',
-  ai_explanation_user: '用户消息模板（{{context_json}} 注入上下文）',
+  full_analysis_state_system: '八大系统状态（系统提示词）',
+  full_analysis_state_user: '八大系统状态（用户消息）',
+  full_analysis_decision_system: '风险与干预决策（系统提示词）',
+  full_analysis_decision_user: '风险与干预决策（用户消息）',
+  full_analysis_knowledge_system: '专业解读（系统提示词）',
+  full_analysis_knowledge_user: '专业解读（用户消息）',
+}
+
+function promptLabel(key: string): string {
+  return PROMPT_KEY_LABELS[key] ?? key
+}
+
+/** 与一次分析的调用次序一致：状态 → 风险与干预 → 专业解读；每段先系统提示词再用户消息 */
+const PROMPT_CALL_ORDER = [
+  'full_analysis_state_system',
+  'full_analysis_state_user',
+  'full_analysis_decision_system',
+  'full_analysis_decision_user',
+  'full_analysis_knowledge_system',
+  'full_analysis_knowledge_user',
+]
+
+function promptCallIndex(key: string): number {
+  const index = PROMPT_CALL_ORDER.indexOf(key)
+  return index === -1 ? PROMPT_CALL_ORDER.length : index
 }
 
 const loading = ref(false)
@@ -34,7 +59,9 @@ const prompts = ref<AdminPromptSummary[]>([])
 async function load(): Promise<void> {
   loading.value = true
   try {
-    prompts.value = await listPrompts()
+    prompts.value = (await listPrompts()).slice().sort(
+      (a, b) => promptCallIndex(a.key) - promptCallIndex(b.key),
+    )
   } catch {
     // 拦截器已提示
   } finally {
@@ -44,17 +71,44 @@ async function load(): Promise<void> {
 
 onMounted(load)
 
-// ---------------- 新版本 ----------------
+// ---------------- 版本历史 ----------------
 
-const editorOpen = ref(false)
-const editorKey = ref('')
+const historyOpen = ref(false)
+const historyKey = ref('')
+const historyRows = ref<AdminPromptVersion[]>([])
+/** 抽屉内选中查看全文的版本（默认 active，否则最新一行） */
+const historySelected = ref<AdminPromptVersion | null>(null)
+/** 在抽屉内写新版本（不另开对话框） */
+const composing = ref(false)
 const editorContent = ref('')
 const submitting = ref(false)
 
-function openEditor(key: string): void {
-  editorKey.value = key
+function pickDefaultHistory(rows: AdminPromptVersion[]): AdminPromptVersion | null {
+  return rows.find((r) => r.status === 'active') ?? rows[0] ?? null
+}
+
+async function openHistory(key: string, compose = false): Promise<void> {
+  historyKey.value = key
+  historySelected.value = null
+  composing.value = false
+  try {
+    historyRows.value = await listPromptVersions(key)
+    historySelected.value = pickDefaultHistory(historyRows.value)
+    historyOpen.value = true
+    if (compose) startCompose()
+  } catch {
+    // 拦截器已提示
+  }
+}
+
+function startCompose(): void {
+  editorContent.value = historySelected.value?.content ?? ''
+  composing.value = true
+}
+
+function cancelCompose(): void {
+  composing.value = false
   editorContent.value = ''
-  editorOpen.value = true
 }
 
 async function submitVersion(): Promise<void> {
@@ -64,9 +118,13 @@ async function submitVersion(): Promise<void> {
   }
   submitting.value = true
   try {
-    const row = await createPromptVersion(editorKey.value, editorContent.value)
+    const row = await createPromptVersion(historyKey.value, editorContent.value)
     ElMessage.success(`已创建 v${row.version}（草稿）——需「激活」后才对分析任务生效`)
-    editorOpen.value = false
+    composing.value = false
+    editorContent.value = ''
+    historyRows.value = await listPromptVersions(historyKey.value)
+    historySelected.value =
+      historyRows.value.find((r) => r.version === row.version) ?? pickDefaultHistory(historyRows.value)
   } catch {
     // 拦截器已提示（如 user 模板缺占位符 422）
   } finally {
@@ -74,20 +132,12 @@ async function submitVersion(): Promise<void> {
   }
 }
 
-// ---------------- 版本历史 ----------------
+function selectHistory(row: AdminPromptVersion): void {
+  historySelected.value = row
+}
 
-const historyOpen = ref(false)
-const historyKey = ref('')
-const historyRows = ref<AdminPromptVersion[]>([])
-
-async function openHistory(key: string): Promise<void> {
-  historyKey.value = key
-  try {
-    historyRows.value = await listPromptVersions(key)
-    historyOpen.value = true
-  } catch {
-    // 拦截器已提示
-  }
+function historyRowClassName({ row }: { row: AdminPromptVersion }): string {
+  return historySelected.value?.id === row.id ? 'history-row-selected' : ''
 }
 
 async function activateVersion(row: AdminPromptVersion): Promise<void> {
@@ -95,9 +145,51 @@ async function activateVersion(row: AdminPromptVersion): Promise<void> {
     await activatePromptVersion(row.key, row.version)
     ElMessage.success(`v${row.version} 已激活（旧版本自动停用）`)
     historyRows.value = await listPromptVersions(row.key)
+    historySelected.value =
+      historyRows.value.find((r) => r.version === row.version) ?? pickDefaultHistory(historyRows.value)
     await load()
   } catch {
     // 拦截器已提示
+  }
+}
+
+async function removeVersion(row: AdminPromptVersion): Promise<void> {
+  if (row.status === 'active') {
+    ElMessage.warning('当前激活版本不可删除，请先激活其他版本')
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      `删除 ${row.key} 的 v${row.version}？将永久移除该版本内容，不可恢复。当前激活版本不受影响。`,
+      '删除 Prompt 版本',
+      { type: 'warning', confirmButtonText: '删除', confirmButtonClass: 'el-button--danger' },
+    )
+  } catch {
+    return
+  }
+  try {
+    await deletePromptVersion(row.key, row.version)
+    ElMessage.success(`已删除 v${row.version}`)
+    historyRows.value = await listPromptVersions(row.key)
+    historySelected.value =
+      historySelected.value?.id === row.id
+        ? pickDefaultHistory(historyRows.value)
+        : historyRows.value.find((r) => r.id === historySelected.value?.id) ??
+          pickDefaultHistory(historyRows.value)
+    await load()
+  } catch {
+    // 拦截器已提示（如 active 409）
+  }
+}
+
+async function copyHistoryContent(): Promise<void> {
+  const text = historySelected.value?.content
+  if (!text) return
+  try {
+    await navigator.clipboard.writeText(text)
+    ElMessage.success('已复制全文')
+  } catch {
+    ElMessage.warning('复制失败，请手动选中文本')
   }
 }
 
@@ -177,7 +269,7 @@ async function refreshDryRunVersions(): Promise<void> {
       <el-card v-for="p in prompts" :key="p.key" shadow="never" class="prompt-card">
         <div class="head">
           <div>
-            <div class="name">{{ PROMPT_KEY_LABELS[p.key] ?? p.key }}</div>
+            <div class="name">{{ promptLabel(p.key) }}</div>
             <div class="key mono">{{ p.key }}</div>
           </div>
           <div class="badges">
@@ -188,7 +280,7 @@ async function refreshDryRunVersions(): Promise<void> {
           </div>
         </div>
         <div class="ops">
-          <el-button size="small" type="primary" @click="openEditor(p.key)">新建版本</el-button>
+          <el-button size="small" type="primary" @click="openHistory(p.key, true)">新建版本</el-button>
           <el-button size="small" @click="openHistory(p.key)">版本历史 / 激活</el-button>
           <el-button size="small" @click="openDryRun(p.key)">试运行</el-button>
         </div>
@@ -201,26 +293,21 @@ async function refreshDryRunVersions(): Promise<void> {
       「管理员上传即正式」，转正已退役）；历史版本的演示标注如实保留。
     </p>
 
-    <!-- 新版本 -->
-    <el-dialog v-model="editorOpen" :title="`新建版本：${PROMPT_KEY_LABELS[editorKey] ?? editorKey}`" width="720px">
-      <el-input
-        v-model="editorContent"
-        type="textarea"
-        :rows="16"
-        placeholder="粘贴完整模板内容（系统提示词为纯文本；用户消息模板须含 {{context_json}} 占位符）"
-        class="mono"
-        maxlength="20000"
-        show-word-limit
-      />
-      <template #footer>
-        <el-button @click="editorOpen = false">取消</el-button>
-        <el-button type="primary" :loading="submitting" @click="submitVersion">保存为草稿</el-button>
-      </template>
-    </el-dialog>
-
-    <!-- 版本历史 -->
-    <el-drawer v-model="historyOpen" :title="`版本历史：${historyKey}`" size="640px">
-      <el-table :data="historyRows" size="small">
+    <!-- 版本历史：列表点选看全文；「新建版本」在抽屉内直接编辑 -->
+    <el-drawer v-model="historyOpen" :title="`版本历史：${historyKey}`" size="720px">
+      <div class="history-toolbar">
+        <el-button size="small" type="primary" :disabled="composing" @click="startCompose">
+          新建版本
+        </el-button>
+        <span class="muted">在本页填写，保存为草稿；激活后才对分析生效</span>
+      </div>
+      <el-table
+        :data="historyRows"
+        size="small"
+        highlight-current-row
+        :row-class-name="historyRowClassName"
+        @row-click="selectHistory"
+      >
         <el-table-column prop="version" label="版本" width="70" />
         <el-table-column label="状态" width="90">
           <template #default="{ row }">
@@ -236,26 +323,74 @@ async function refreshDryRunVersions(): Promise<void> {
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="内容" min-width="220">
+        <el-table-column label="摘要" min-width="160">
           <template #default="{ row }">
-            <div class="mono excerpt">{{ row.content.slice(0, 120) }}{{ row.content.length > 120 ? '…' : '' }}</div>
+            <div class="mono excerpt">{{ row.content.slice(0, 80) }}{{ row.content.length > 80 ? '…' : '' }}</div>
           </template>
         </el-table-column>
         <el-table-column label="创建时间" width="100">
           <template #default="{ row }">{{ row.created_at.slice(0, 10) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="80">
+        <el-table-column label="操作" width="120">
           <template #default="{ row }">
-            <el-button v-if="row.status !== 'active'" size="small" type="primary" link @click="activateVersion(row)">
+            <el-button
+              v-if="row.status !== 'active'"
+              size="small"
+              type="primary"
+              link
+              @click.stop="activateVersion(row)"
+            >
               激活
+            </el-button>
+            <el-button
+              v-if="row.status !== 'active'"
+              size="small"
+              type="danger"
+              link
+              @click.stop="removeVersion(row)"
+            >
+              删除
             </el-button>
           </template>
         </el-table-column>
       </el-table>
+
+      <div v-if="composing" class="history-full">
+        <div class="history-full-head">
+          <span>
+            新版本
+            <span class="muted">（已填入当前查看的版本，可直接改）</span>
+          </span>
+          <el-button size="small" link @click="cancelCompose">取消</el-button>
+        </div>
+        <el-input
+          v-model="editorContent"
+          type="textarea"
+          :rows="16"
+          placeholder="输入完整模板（系统提示词为纯文本；用户消息模板须含 {{context_json}} 占位符）"
+          class="mono"
+          maxlength="20000"
+          show-word-limit
+        />
+        <div class="compose-actions">
+          <el-button type="primary" :loading="submitting" @click="submitVersion">保存为草稿</el-button>
+        </div>
+      </div>
+      <div v-else-if="historySelected" class="history-full">
+        <div class="history-full-head">
+          <span>
+            v{{ historySelected.version }} 全文
+            <span class="muted">（{{ historySelected.content.length }} 字 · 点表行切换）</span>
+          </span>
+          <el-button size="small" link type="primary" @click="copyHistoryContent">复制</el-button>
+        </div>
+        <div class="mono content-full">{{ historySelected.content }}</div>
+      </div>
+      <p v-else class="hint">暂无版本</p>
     </el-drawer>
 
     <!-- 试运行 -->
-    <el-dialog v-model="dryRunOpen" :title="`试运行：${PROMPT_KEY_LABELS[dryRunKey] ?? dryRunKey}`" width="760px" @open="refreshDryRunVersions">
+    <el-dialog v-model="dryRunOpen" :title="`试运行：${dryRunKey}`" width="760px" @open="refreshDryRunVersions">
       <div class="dry-run-bar">
         <el-select v-model="dryRunVersion" placeholder="选择版本" style="width: 140px">
           <el-option v-for="v in dryRunVersionOptions" :key="v.id" :label="`v${v.version}（${v.status}）`" :value="v.version" />
@@ -333,6 +468,62 @@ async function refreshDryRunVersions(): Promise<void> {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+:deep(.history-row-selected) {
+  --el-table-tr-bg-color: var(--el-color-primary-light-9);
+}
+
+.history-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.history-toolbar .muted {
+  font-size: 12px;
+  color: var(--hssm-text-muted);
+}
+
+.history-full {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.compose-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.history-full-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--hssm-text-primary);
+}
+
+.history-full-head .muted {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--hssm-text-muted);
+}
+
+.content-full {
+  padding: 12px;
+  background: var(--hssm-surface-alt);
+  border-radius: 8px;
+  max-height: min(52vh, 480px);
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.5;
+  color: var(--hssm-text-secondary);
 }
 
 .dry-run-bar {

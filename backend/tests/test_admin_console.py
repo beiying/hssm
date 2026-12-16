@@ -12,6 +12,10 @@ from app.db.base import SessionLocal
 from app.models.ai_analysis_task import AiAnalysisTask
 from app.models.audit_log import AuditLog
 from app.models.prompt_template import (
+    FULL_ANALYSIS_KEYS,
+    FULL_KNOWLEDGE_USER_KEY,
+    FULL_STATE_SYSTEM_KEY,
+    FULL_STATE_USER_KEY,
     KEY_SYSTEM,
     KEY_USER,
     STATUS_ACTIVE,
@@ -19,6 +23,12 @@ from app.models.prompt_template import (
     STATUS_RETIRED,
     PromptTemplate,
 )
+
+# 删除用例专用 key（不改动后续 prompt_versions 断言所依赖的 active 版本）
+_DELETE_KEY = FULL_KNOWLEDGE_USER_KEY
+# 版本增删改用例用 state user（v1 active）；测完恢复，避免把 active 抬到 v2
+_MANAGE_KEY = FULL_STATE_USER_KEY
+_DELETE_CONTENT = "delete-test {{context_json}}"
 from tests.conftest import auth_header
 from tests.test_ai_analysis_api import _prepared_case
 
@@ -63,8 +73,6 @@ def test_admin_ai_config_visible_to_admin(client, admin_token):
 
 
 def test_prompt_templates_seeded_from_code(client):
-    from app.ai.deepseek_provider import _SYSTEM_PROMPT
-
     with SessionLocal() as db:
         # 只断言迁移种子行（version=1 且无操作人），不依赖表内其他测试产生的行
         rows = db.scalars(
@@ -73,10 +81,9 @@ def test_prompt_templates_seeded_from_code(client):
             )
         ).all()
     by_key = {r.key: r for r in rows}
-    # 0011 两 key + 0012 三段六 key（AI-triple-engine）
-    from app.models.prompt_template import FULL_ANALYSIS_KEYS
-
-    assert set(by_key) == {KEY_SYSTEM, KEY_USER, *FULL_ANALYSIS_KEYS}
+    # 0019 起 G6 两 key 已删除；现存 v1 种子只剩三引擎六 key
+    assert set(by_key) == set(FULL_ANALYSIS_KEYS)
+    assert KEY_SYSTEM not in by_key and KEY_USER not in by_key
     # Knowledge-evidence-mode（迁移 0014）：三个 full_analysis *_system key 的 v1 已转 retired，
     # active 为 v2（is_demo=false，用户 12-01 拍板 Prompt 纳入「上传即正式」）；其余 v1 仍 active
     from app.ai.prompts import FULL_SYSTEM_PROMPTS
@@ -85,8 +92,6 @@ def test_prompt_templates_seeded_from_code(client):
     for key, row in by_key.items():
         assert row.is_demo is True  # v1 种子行一律演示态（历史如实）
         assert row.status == (STATUS_RETIRED if key in retired_keys else STATUS_ACTIVE), key
-    assert by_key[KEY_SYSTEM].content == _SYSTEM_PROMPT
-    assert by_key[KEY_USER].content == "{{context_json}}"
     # v2 正式版 active 且内容 = 代码默认（迁移 import 常量，同步保证）
     with SessionLocal() as db:
         for key, code_text in FULL_SYSTEM_PROMPTS.items():
@@ -126,17 +131,17 @@ def test_list_prompts(client, admin_token):
     resp = client.get("/api/v1/admin/prompts", headers=auth_header(admin_token))
     assert resp.status_code == 200, resp.text
     items = {p["key"]: p for p in resp.json()}
-    from app.models.prompt_template import FULL_ANALYSIS_KEYS
 
-    assert set(items) == {KEY_SYSTEM, KEY_USER, *FULL_ANALYSIS_KEYS}
-    assert items[KEY_SYSTEM]["active_version"] == 1
-    assert items[KEY_SYSTEM]["is_demo"] is True
+    assert set(items) == set(FULL_ANALYSIS_KEYS)
+    assert KEY_SYSTEM not in items and KEY_USER not in items
+    assert items[FULL_STATE_SYSTEM_KEY]["active_version"] == 2
+    assert items[FULL_STATE_SYSTEM_KEY]["is_demo"] is False
 
 
 def test_create_version_validates_input(client, admin_token):
     # user 模板缺占位符 → 422
     resp = client.post(
-        f"/api/v1/admin/prompts/{KEY_USER}/versions",
+        f"/api/v1/admin/prompts/{_MANAGE_KEY}/versions",
         json={"content": "缺少占位符的模板"},
         headers=auth_header(admin_token),
     )
@@ -144,25 +149,26 @@ def test_create_version_validates_input(client, admin_token):
     assert "占位符" in resp.json()["message"]
     # 空内容 → 422
     resp = client.post(
-        f"/api/v1/admin/prompts/{KEY_SYSTEM}/versions",
+        f"/api/v1/admin/prompts/{_MANAGE_KEY}/versions",
         json={"content": "  "},
         headers=auth_header(admin_token),
     )
     assert resp.status_code == 422
-    # 未知 key → 404
-    resp = client.post(
-        "/api/v1/admin/prompts/unknown_key/versions",
-        json={"content": "x{{context_json}}"},
-        headers=auth_header(admin_token),
-    )
-    assert resp.status_code == 404
+    # 未知 key 与已退役的 G6 key → 404
+    for key in ("unknown_key", KEY_SYSTEM, KEY_USER):
+        resp = client.post(
+            f"/api/v1/admin/prompts/{key}/versions",
+            json={"content": "x{{context_json}}"},
+            headers=auth_header(admin_token),
+        )
+        assert resp.status_code == 404, key
 
 
 def test_create_and_activate_prompt_version(client, admin_token):
-    # 新建 v2（draft）→ 激活 → 同 key 单 active、v1 retired、审计双落
+    # 新建 v2（draft）→ 激活 → 同 key 单 active、v1 retired、审计双落；结束恢复 v1
     resp = client.post(
-        f"/api/v1/admin/prompts/{KEY_SYSTEM}/versions",
-        json={"content": "新的系统提示词（测试）"},
+        f"/api/v1/admin/prompts/{_MANAGE_KEY}/versions",
+        json={"content": "新的用户模板（测试）{{context_json}}"},
         headers=auth_header(admin_token),
     )
     assert resp.status_code == 200, resp.text
@@ -171,48 +177,170 @@ def test_create_and_activate_prompt_version(client, admin_token):
     assert created["status"] == STATUS_DRAFT
 
     resp = client.get(
-        f"/api/v1/admin/prompts/{KEY_SYSTEM}/versions",
+        f"/api/v1/admin/prompts/{_MANAGE_KEY}/versions",
         headers=auth_header(admin_token),
     )
     assert resp.status_code == 200
     assert len(resp.json()) == 2
 
     resp = client.post(
-        f"/api/v1/admin/prompts/{KEY_SYSTEM}/2/activate",
+        f"/api/v1/admin/prompts/{_MANAGE_KEY}/2/activate",
         headers=auth_header(admin_token),
     )
     assert resp.status_code == 200, resp.text
-    with SessionLocal() as db:
-        rows = db.scalars(
-            sa.select(PromptTemplate).where(PromptTemplate.key == KEY_SYSTEM)
-        ).all()
-    statuses = {r.version: r.status for r in rows}
-    assert statuses == {1: STATUS_RETIRED, 2: STATUS_ACTIVE}
-    assert _audit_exists("prompt_version_created", created["id"])
-    v2_row = next(r for r in rows if r.version == 2)
-    assert _audit_exists("prompt_activated", v2_row.id)
+    try:
+        with SessionLocal() as db:
+            rows = db.scalars(
+                sa.select(PromptTemplate).where(PromptTemplate.key == _MANAGE_KEY)
+            ).all()
+        statuses = {r.version: r.status for r in rows}
+        assert statuses == {1: STATUS_RETIRED, 2: STATUS_ACTIVE}
+        assert _audit_exists("prompt_version_created", created["id"])
+        v2_row = next(r for r in rows if r.version == 2)
+        assert _audit_exists("prompt_activated", v2_row.id)
+    finally:
+        client.post(
+            f"/api/v1/admin/prompts/{_MANAGE_KEY}/1/activate",
+            headers=auth_header(admin_token),
+        )
+        client.delete(
+            f"/api/v1/admin/prompts/{_MANAGE_KEY}/2",
+            headers=auth_header(admin_token),
+        )
 
 
 def test_activate_missing_version_404(client, admin_token):
     resp = client.post(
-        f"/api/v1/admin/prompts/{KEY_SYSTEM}/99/activate",
+        f"/api/v1/admin/prompts/{_MANAGE_KEY}/99/activate",
         headers=auth_header(admin_token),
     )
     assert resp.status_code == 404
 
 
+def test_delete_prompt_version_draft_and_retired(client, admin_token):
+    """非 active（draft / retired）可物理删除；审计留痕；专用 key 不污染其他用例。"""
+    # —— draft ——
+    created = client.post(
+        f"/api/v1/admin/prompts/{_DELETE_KEY}/versions",
+        json={"content": _DELETE_CONTENT},
+        headers=auth_header(admin_token),
+    ).json()
+    draft_ver = created["version"]
+    resp = client.delete(
+        f"/api/v1/admin/prompts/{_DELETE_KEY}/{draft_ver}",
+        headers=auth_header(admin_token),
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["deleted"] is True
+    assert body["version"] == draft_ver
+    assert body["status"] == STATUS_DRAFT
+    assert _audit_exists("prompt_version_deleted", created["id"])
+    versions = client.get(
+        f"/api/v1/admin/prompts/{_DELETE_KEY}/versions",
+        headers=auth_header(admin_token),
+    ).json()
+    assert all(v["version"] != draft_ver for v in versions)
+
+    # —— retired：直插一条 retired（不改 active，避免干扰后续 prompt_versions 断言）——
+    with SessionLocal() as db:
+        max_ver = (
+            db.scalar(
+                sa.select(sa.func.max(PromptTemplate.version)).where(
+                    PromptTemplate.key == _DELETE_KEY
+                )
+            )
+            or 0
+        )
+        orphan = PromptTemplate(
+            key=_DELETE_KEY,
+            content=_DELETE_CONTENT + " retired-orphan",
+            version=max_ver + 1,
+            status=STATUS_RETIRED,
+            is_demo=False,
+        )
+        db.add(orphan)
+        db.commit()
+        db.refresh(orphan)
+        orphan_ver = orphan.version
+        orphan_id = orphan.id
+    resp = client.delete(
+        f"/api/v1/admin/prompts/{_DELETE_KEY}/{orphan_ver}",
+        headers=auth_header(admin_token),
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["status"] == STATUS_RETIRED
+    assert _audit_exists("prompt_version_deleted", orphan_id)
+    with SessionLocal() as db:
+        gone = db.get(PromptTemplate, orphan_id)
+        active = db.scalar(
+            sa.select(PromptTemplate).where(
+                PromptTemplate.key == _DELETE_KEY,
+                PromptTemplate.status == STATUS_ACTIVE,
+            )
+        )
+    assert gone is None
+    assert active is not None
+
+
+def test_delete_prompt_version_active_blocked(client, admin_token):
+    active = client.get(
+        "/api/v1/admin/prompts", headers=auth_header(admin_token)
+    ).json()
+    row = next(p for p in active if p["key"] == FULL_STATE_SYSTEM_KEY)
+    resp = client.delete(
+        f"/api/v1/admin/prompts/{FULL_STATE_SYSTEM_KEY}/{row['active_version']}",
+        headers=auth_header(admin_token),
+    )
+    assert resp.status_code == 409
+    assert "激活" in resp.json()["message"]
+
+
+def test_delete_prompt_version_missing_404(client, admin_token):
+    resp = client.delete(
+        f"/api/v1/admin/prompts/{_DELETE_KEY}/99",
+        headers=auth_header(admin_token),
+    )
+    assert resp.status_code == 404
+
+
+def test_delete_prompt_version_forbidden_for_doctor(client, alice_token):
+    resp = client.delete(
+        f"/api/v1/admin/prompts/{_DELETE_KEY}/1",
+        headers=auth_header(alice_token),
+    )
+    assert resp.status_code == 403
+
+
 # ---------------------------------------------------------------- DB 模板优先 / 回退
 
 
-def test_load_active_prompts_prefers_db(client):
+def test_load_active_prompts_ignores_retired_explanation_keys(client):
+    """G6 两 key 即使被写回 active 行，解释链路也不再加载。"""
     from app.services.prompt_service import load_active_prompts
 
     with SessionLocal() as db:
-        prompts, versions = load_active_prompts(db)
-    assert prompts["system_prompt"] == "新的系统提示词（测试）"  # 上一用例激活的 v2
-    assert versions["system"] == 2
-    assert versions["user"] == 1
-    assert prompts["user_template"] == "{{context_json}}"
+        db.add(
+            PromptTemplate(
+                key=KEY_SYSTEM,
+                content="不应被加载",
+                version=1,
+                status=STATUS_ACTIVE,
+                is_demo=True,
+            )
+        )
+        db.commit()
+        try:
+            prompts, versions = load_active_prompts(db)
+            assert prompts == {"system_prompt": None, "user_template": None}
+            assert versions == {"system": None, "user": None}
+        finally:
+            db.execute(
+                sa.delete(PromptTemplate).where(
+                    PromptTemplate.key.in_((KEY_SYSTEM, KEY_USER))
+                )
+            )
+            db.commit()
 
 
 def test_load_active_prompts_fallback_when_no_active(client):
@@ -404,7 +532,7 @@ def test_prompt_dry_run_does_not_persist_task(client, admin_token, alice_token):
             ).all()
         )
     resp = client.post(
-        f"/api/v1/admin/prompts/{KEY_SYSTEM}/1/dry-run",
+        f"/api/v1/admin/prompts/{_MANAGE_KEY}/1/dry-run",
         json={"case_id": case_id},
         headers=auth_header(admin_token),
     )

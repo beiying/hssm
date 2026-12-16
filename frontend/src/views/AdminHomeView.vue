@@ -77,11 +77,6 @@ const promptStats = computed(() => ({
   formalCount: prompts.value.filter((p) => !p.is_demo).length,
 }))
 
-const PROMPT_KEY_LABELS: Record<string, string> = {
-  ai_explanation_system: '系统提示词',
-  ai_explanation_user: '用户消息模板',
-}
-
 async function load(): Promise<void> {
   loading.value = true
   try {
@@ -196,7 +191,7 @@ async function reembedAll(): Promise<void> {
         <div class="metric">{{ promptStats.total }}<span class="unit"> 个 key</span></div>
         <div class="sub">演示 {{ promptStats.demoCount }} / 正式 {{ promptStats.formalCount }}</div>
         <div v-for="p in prompts" :key="p.key" class="prompt-line">
-          {{ PROMPT_KEY_LABELS[p.key] ?? p.key }}：v{{ p.active_version ?? '—' }}
+          {{ p.key }}：v{{ p.active_version ?? '—' }}
           <el-tag size="small" :type="p.is_demo ? 'warning' : 'success'">
             {{ p.is_demo ? '演示' : '正式' }}
           </el-tag>

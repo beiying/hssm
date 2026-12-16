@@ -22,7 +22,6 @@ from app.models.approval_record import (
 )
 from app.models.intervention_rule import InterventionRule
 from app.models.knowledge_document import KnowledgeDocument
-from app.models.prompt_template import KEY_SYSTEM, KEY_USER, PromptTemplate
 from app.models.risk_rule import RiskRule
 from app.models.state_rule import StateRule
 from app.models.user import User
@@ -77,14 +76,9 @@ def _resolve(db: Session, entity_type: str, entity_code: str) -> Any:
             raise _validation_error("知识文档标识须为数字 id") from exc
         return db.get(KnowledgeDocument, doc_id)
     if entity_type == ENTITY_PROMPT_TEMPLATE:
-        if entity_code not in (KEY_SYSTEM, KEY_USER):
-            return None
-        return db.scalar(
-            select(PromptTemplate).where(
-                PromptTemplate.key == entity_code,
-                PromptTemplate.status == "active",
-            )
-        )
+        # G6 两 key 已退役；转正端点本身 410，此处不再解析任何 Prompt 行。
+        del entity_code
+        return None
     return None
 
 
