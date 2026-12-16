@@ -99,8 +99,10 @@ class PydanticAIRunner:
         self, stage: str, context: StageContext, feedback: str | None = None
     ) -> StageResult:
         settings = get_settings()
+        system_prompt = context.prompts.get("system") or _stage_system_default(stage)
         agent = Agent(
             name=f"hssm-{stage}",
+            instructions=system_prompt,
             model=OpenAIChatModel(
                 settings.deepseek_model,
                 provider=OpenAIProvider(
@@ -126,7 +128,6 @@ class PydanticAIRunner:
             # 另做一次「语义纠正」（闭集/互斥/禁词，框架不可见）——两层各司其职
             retries=1,
         )
-        system_prompt = context.prompts.get("system") or _stage_system_default(stage)
         user_template = context.prompts.get("user") or _stage_user_default(stage)
         user_content = user_template.replace(
             default_prompts.PLACEHOLDER, self._stage_payload(stage, context)

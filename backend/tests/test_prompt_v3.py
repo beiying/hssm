@@ -115,6 +115,42 @@ def _ctx():
     )
 
 
+def _capture_requests(monkeypatch, submit_args):
+    from pydantic_ai.messages import ModelResponse, ToolCallPart
+    from pydantic_ai.models.function import FunctionModel
+
+    seen: list = []
+
+    def fake(messages, info):
+        seen.append(list(messages))
+        return ModelResponse(parts=[
+            ToolCallPart(info.output_tools[0].name, submit_args)
+        ])
+
+    monkeypatch.setattr(
+        pydantic_agent, "OpenAIChatModel", lambda *a, **kw: FunctionModel(fake)
+    )
+    return seen
+
+
+@pytest.mark.parametrize("configured", [None, "库内激活的状态系统提示词"])
+def test_run_stage_sends_system_prompt_to_model(runner, monkeypatch, configured):
+    seen = _capture_requests(monkeypatch, {"systems": [
+        {"system": s, "unassessed_reason": "no_input"} for s in SYSTEMS
+    ]})
+    ctx = StageContext(
+        stage="state",
+        prompts={"system": configured} if configured else {},
+        case_digest={"indicators": [], "text_blocks": [], "basic_info": {}},
+        rule_payload={}, risk_whitelist=[], knowledge_view={},
+    )
+    runner.run_stage("state", ctx)
+    expected = configured or prompts.FULL_STATE_SYSTEM
+    assert seen and all(
+        msgs[-1].instructions == expected for msgs in seen
+    )
+
+
 def test_search_knowledge_docstring_lists_enum_codes(runner):
     doc = runner._tool_search_knowledge(_ctx()).__doc__
     for code in SYSTEMS:
