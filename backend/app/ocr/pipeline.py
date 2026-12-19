@@ -192,12 +192,36 @@ def _split_by_tokens(text: str, tokens: list[str]) -> dict | None:
     if not name:
         return None
     unit = _clean_unit(prefix[value_idx + 1:])
+    return _place_unit_and_reference(name, value, unit, reference_raw)
+
+
+def _place_unit_and_reference(
+    name: str, value: str, unit: str | None, reference_raw: str | None
+) -> dict:
+    """单位写在参考范围之后、或参考范围被放进单位列时，把两者归位。"""
+    from app.ocr.field_check import canonical_unit, split_reference_unit
+
+    if reference_raw and not unit:
+        reference_raw, unit = split_reference_unit(reference_raw)
+    elif unit and not reference_raw:
+        body, recovered = split_reference_unit(unit)
+        if recovered and body and body[:1] in "≤≥＜＞<>":
+            reference_raw, unit = body, recovered
+        elif recovered and body and field_check_pair(body):
+            reference_raw, unit = body, recovered
     return {
         "raw_name": name,
         "value": value,
-        "unit": unit,
+        "unit": canonical_unit(unit) if unit else None,
         "reference_raw": reference_raw,
     }
+
+
+def field_check_pair(text: str) -> bool:
+    from app.ocr.field_check import parse_reference
+
+    bounds = parse_reference(text)
+    return bounds is not None and bounds[0] is not None and bounds[1] is not None
 
 
 class _TableHTMLParser(HTMLParser):

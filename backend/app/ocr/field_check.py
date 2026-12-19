@@ -8,7 +8,14 @@ parse_value / parse_reference 为全项目唯一实现（indicator_service 重�
 import re
 from collections import Counter
 
-_REFERENCE_RE = re.compile(r"(-?\d+(?:\.\d+)?)\s*[-–~－]\s*(-?\d+(?:\.\d+)?)")
+# `--` 必须先于单个 `-`：否则 `0--40` 的上限会被读成 -40
+_REFERENCE_RE = re.compile(r"(-?\d+(?:\.\d+)?)\s*(?:--|[-–~－])\s*(\d+(?:\.\d+)?)")
+_UPPER_ONLY_RE = re.compile(r"^[≤＜<]=?\s*(\d+(?:\.\d+)?)")
+_LOWER_ONLY_RE = re.compile(r"^[≥＞>]=?\s*(\d+(?:\.\d+)?)")
+_UNIT_TAIL_RE = re.compile(
+    r"^(?P<body>.*\d)\s*(?P<unit>(?:[×xX]\s*)?(?:10\s*[\^~]\s*\d+\s*/\s*[A-Za-z]+|"
+    r"[A-Za-zμu%][A-Za-z0-9μu%^/·\.]*))\s*[↑↓*]*$"
+)
 
 
 def parse_value(raw: str | None) -> float | None:
@@ -21,14 +28,62 @@ def parse_value(raw: str | None) -> float | None:
         return None
 
 
-def parse_reference(raw: str | None) -> tuple[float, float] | None:
-    """参考范围解析：'低 - 高' 取第一对数字；失败返回 None。"""
+def canonical_unit(raw: str | None) -> str | None:
+    """单位字符归一：去空白、×10^9/L→10^9/L、umol→μmol。不做数值换算。"""
     if raw is None:
         return None
-    m = _REFERENCE_RE.search(str(raw))
-    if m is None:
+    unit = re.sub(r"\s+", "", str(raw)).replace("~", "^")
+    if not unit:
         return None
-    return float(m.group(1)), float(m.group(2))
+    if unit[0] in "×xX" and unit[1:].startswith("10"):
+        unit = unit[1:]
+    if unit.lower().startswith("umol"):
+        unit = "μmol" + unit[4:]
+    return unit
+
+
+def split_reference_unit(raw: str | None) -> tuple[str | None, str | None]:
+    """把「范围 + 尾部单位」拆开。拆不出单位时原样返回，不猜测。"""
+    if raw is None:
+        return None, None
+    text = str(raw).strip()
+    if not text:
+        return None, None
+    m = _UNIT_TAIL_RE.match(text)
+    if m is None:
+        return text, None
+    return m.group("body").strip(), canonical_unit(m.group("unit"))
+
+
+def parse_reference(raw: str | None) -> tuple[float | None, float | None] | None:
+    """参考范围解析：'低 - 高' 或单侧 '≤高' / '≥低'；失败返回 None。
+
+    单侧范围的缺失一端为 None，调用方只比较存在的一端。
+    """
+    if raw is None:
+        return None
+    text = str(raw).strip()
+    body, _unit = split_reference_unit(text)
+    text = body or text
+    m = _REFERENCE_RE.search(text)
+    if m is not None:
+        return float(m.group(1)), float(m.group(2))
+    upper = _UPPER_ONLY_RE.match(text)
+    if upper is not None:
+        return None, float(upper.group(1))
+    lower = _LOWER_ONLY_RE.match(text)
+    if lower is not None:
+        return float(lower.group(1)), None
+    return None
+
+
+def value_outside_reference(value: float, bounds: tuple[float | None, float | None]) -> bool:
+    lo, hi = bounds
+    if lo is not None and value < lo:
+        return True
+    if hi is not None and value > hi:
+        return True
+    return False
 
 
 def _levenshtein_within_one(a: str, b: str) -> bool:

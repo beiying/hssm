@@ -142,9 +142,12 @@ def _indicator_out_of_range(ind: dict[str, Any]) -> bool:
     bounds = parse_reference(ind.get("reference_range"))
     if bounds is None:
         return False
-    low, high = bounds
     value = ind.get("value")
-    return isinstance(value, (int, float)) and not (low <= value <= high)
+    if not isinstance(value, (int, float)):
+        return False
+    from app.ocr.field_check import value_outside_reference
+
+    return value_outside_reference(value, bounds)
 
 
 _INSUFFICIENT_COPY = (

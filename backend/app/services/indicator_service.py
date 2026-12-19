@@ -24,10 +24,13 @@ from app.models.ocr_indicator import (
 from app.models.ocr_task import OcrTask, STATUS_CALCULABLE, STATUS_CONFIRMED, STATUS_WAITING_REVIEW
 from app.models.user import User
 from app.ocr.field_check import (
+    canonical_unit,
     check_item_fields,
     find_duplicate_names,
     parse_reference,  # noqa: F401  （单一实现在 app/ocr/field_check，此处重导出）
     parse_value,
+    split_reference_unit,
+    value_outside_reference,
 )
 
 # 低置信阈值（D01 验收口径未交付前的工程默认值）
@@ -50,13 +53,32 @@ def match_dictionary(db: Session, raw_name: str) -> IndicatorDictionary | None:
     return None
 
 
+def _effective_unit_and_reference(
+    raw_unit: str | None, raw_reference: str | None
+) -> tuple[str | None, str | None]:
+    """单位缺失或单位列里其实是参考范围时，从原文收回单位。不改 raw 留痕。"""
+    unit = canonical_unit(raw_unit)
+    reference = raw_reference
+    if reference and not unit:
+        reference, unit = split_reference_unit(reference)
+    elif unit and not reference:
+        body, recovered = split_reference_unit(raw_unit)
+        if recovered and body and (
+            body[:1] in "≤≥＜＞<>" or parse_reference(body) is not None
+        ):
+            reference, unit = body, recovered
+    return unit, reference
+
+
 def _apply_conversion(
     entry: IndicatorDictionary, raw_unit: str | None, value: float
 ) -> float | None:
-    if raw_unit == entry.standard_unit:
+    unit = canonical_unit(raw_unit)
+    standard = canonical_unit(entry.standard_unit)
+    if unit == standard:
         return value
     for rule in entry.unit_conversion or []:
-        if rule.get("from_unit") == raw_unit:
+        if canonical_unit(rule.get("from_unit")) == unit:
             return round(value * float(rule["factor"]), 4)
     return None  # 无换算规则：不换算、不猜测
 
@@ -64,6 +86,7 @@ def _apply_conversion(
 def refresh_row_state(row: OcrIndicator, entry: IndicatorDictionary | None) -> None:
     """按现行 raw 字段与映射重算 flag / normalized_*。"""
     value = parse_value(row.raw_value)
+    unit, reference = _effective_unit_and_reference(row.raw_unit, row.raw_reference_range)
     row.normalized_indicator_id = entry.id if entry is not None else None
     if entry is None:
         row.normalized_value = None
@@ -74,17 +97,13 @@ def refresh_row_state(row: OcrIndicator, entry: IndicatorDictionary | None) -> N
         if value is None:
             row.normalized_value = None
         else:
-            row.normalized_value = _apply_conversion(entry, row.raw_unit, value)
+            row.normalized_value = _apply_conversion(entry, unit, value)
         confidence = row.confidence if row.confidence is not None else 1.0
         if confidence < LOW_CONFIDENCE_THRESHOLD:
             row.flag = FLAG_LOW_CONFIDENCE
         else:
-            bounds = parse_reference(row.raw_reference_range)
-            if (
-                bounds is not None
-                and value is not None
-                and not (bounds[0] <= value <= bounds[1])
-            ):
+            bounds = parse_reference(reference)
+            if bounds is not None and value is not None and value_outside_reference(value, bounds):
                 row.flag = FLAG_ABNORMAL
             else:
                 row.flag = FLAG_NORMAL

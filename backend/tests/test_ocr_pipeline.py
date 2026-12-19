@@ -141,6 +141,43 @@ class TestSplitCompactLines:
         assert pipeline.split_four_fields("某某医院检验报告") is None
 
 
+class TestReportLayoutSplit:
+    """体检报告常见版式：单位写在参考范围之后，或参考范围是单侧上限。"""
+
+    def test_unit_after_double_dash_reference(self):
+        item = pipeline.split_four_fields("空腹血糖 7.2 3.9--6.1 mmol/L ↑")
+        assert item["raw_name"] == "空腹血糖"
+        assert item["value"] == "7.2"
+        assert item["unit"] == "mmol/L"
+        assert item["reference_raw"] == "3.9--6.1"
+
+    def test_power_unit_after_reference(self):
+        item = pipeline.split_four_fields("白细胞 5.46 3.5--9.5 ×10^9/L")
+        assert item["unit"] == "10^9/L"
+        assert item["reference_raw"] == "3.5--9.5"
+
+    def test_upper_bound_reference_is_not_unit(self):
+        item = pipeline.split_four_fields("总胆固醇 5.60 ≤5.2mmol/L↑")
+        assert item["value"] == "5.60"
+        assert item["unit"] == "mmol/L"
+        assert item["reference_raw"] == "≤5.2"
+
+    def test_ascii_upper_bound_reference(self):
+        item = pipeline.split_four_fields("甘油三酯 1.47 <1.7mmol/L")
+        assert item["unit"] == "mmol/L"
+        assert item["reference_raw"] == "<1.7"
+
+
+class TestReferenceParse:
+    def test_double_dash_keeps_positive_upper_bound(self):
+        assert field_check.parse_reference("3.9--6.1 mmol/L ↑") == (3.9, 6.1)
+        assert field_check.parse_reference("0--40 U/L") == (0.0, 40.0)
+
+    def test_upper_bound_only(self):
+        assert field_check.parse_reference("≤5.2") == (None, 5.2)
+        assert field_check.parse_reference("<1.7") == (None, 1.7)
+
+
 # ---------- 表格 HTML → 矩阵 ----------
 
 

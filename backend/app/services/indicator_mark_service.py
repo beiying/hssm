@@ -64,8 +64,12 @@ def derive_mark(
     if value is None or bounds is None:
         return MARK_NOT_COMPARABLE
     lo, hi = bounds
-    if not (lo <= value <= hi):
+    from app.ocr.field_check import value_outside_reference
+
+    if value_outside_reference(value, bounds):
         return MARK_ABNORMAL
+    if lo is None or hi is None:
+        return MARK_NORMAL  # 单侧范围没有区间宽度，不派生临界
     if min(value - lo, hi - value) <= ratio * (hi - lo):
         return MARK_BORDERLINE
     return MARK_NORMAL

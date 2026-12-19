@@ -126,13 +126,18 @@ def _build_input_snapshot(db: Session, case: AnalysisCase) -> dict[str, Any]:
         )
         .order_by(OcrIndicator.id)
     ).all()
+    from app.services.indicator_service import _effective_unit_and_reference
+
     indicators = [
         {
             "code": row.dictionary.code,
             "standard_name": row.dictionary.standard_name,
             "value": row.normalized_value,
             "unit": row.normalized_unit or row.dictionary.standard_unit,
-            "reference_range": row.raw_reference_range,
+            # 单位写在参考范围之后时，快照只保留范围本身；raw 留痕不改
+            "reference_range": _effective_unit_and_reference(
+                row.raw_unit, row.raw_reference_range
+            )[1],
             "source": {"task_id": task.id, "row_id": row.id},
         }
         for row, task in rows
