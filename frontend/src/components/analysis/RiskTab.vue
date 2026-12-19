@@ -386,7 +386,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 .demo-mark {
   background: var(--hssm-state-unassessed-tint);
   color: var(--hssm-state-unassessed);
-  font-size: 10px;
+  font-size: 12px;
   padding: 2px 8px;
   border-radius: 4px;
 }
@@ -396,7 +396,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
   align-items: center;
   flex-wrap: wrap;
   gap: 16px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-secondary);
   padding: 0 4px;
 }
@@ -461,7 +461,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 }
 
 .badge-source {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   padding: 1px 6px;
   border-radius: 4px;
@@ -471,13 +471,13 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 
 .sys-line {
   margin: 0;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
 }
 
 .block-k {
   margin: 0 0 4px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
 }
 
@@ -496,7 +496,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 }
 
 .ind-item .unit {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
   margin-left: 3px;
 }
@@ -525,7 +525,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 }
 
 .toggle-link {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-primary);
   cursor: pointer;
   align-self: flex-start;
@@ -536,7 +536,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-secondary);
   border-top: 1px solid var(--hssm-border);
   padding-top: 10px;
@@ -553,7 +553,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 
 .page-note {
   margin: 0;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.7;
   color: var(--hssm-text-muted);
 }
@@ -577,13 +577,13 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 
 .trace-empty.note {
   margin-top: 4px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
 }
 
 .trace-meta {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
 }
 
@@ -595,7 +595,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 
 .code-chip {
   font-family: var(--hssm-font-num);
-  font-size: 11px;
+  font-size: 12px;
   padding: 2px 8px;
   border-radius: 4px;
   background: var(--hssm-primary-tint);
@@ -649,7 +649,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 }
 
 .cite-meta {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
 }
 

@@ -18,7 +18,8 @@ interface Row {
 }
 
 const rows = ref<Row[]>([])
-const loading = ref(false)
+const loading = ref(true)
+const loaded = ref(false)
 const keyword = ref('')
 // 状态筛选：案例 status 恒为 created（无流转），「案例状态」列真实值仅有
 // 「已创建」徽标（有案例）/「—」两种 → 按案例有无筛选，不伪造更细状态
@@ -28,7 +29,6 @@ const dateRange = ref<[string, string] | null>(null)
 
 const pageSize = 10
 const currentPage = ref(1)
-const selectedId = ref<number | null>(null)
 
 const hasActiveFilter = computed(
   () =>
@@ -75,6 +75,7 @@ async function loadCustomers(): Promise<void> {
     if (currentPage.value > totalPages) currentPage.value = totalPages
   } finally {
     loading.value = false
+    loaded.value = true
   }
 }
 
@@ -161,11 +162,10 @@ onMounted(() => {
 <template>
   <div class="customers-page">
     <PageHeader
-      title="客户列表"
       subtitle="数据范围：本人创建的客户（机构内共享可见范围未实现）"
     >
       <template #actions>
-        <el-button type="primary" size="large" @click="goCreateCustomer">
+        <el-button type="primary" @click="goCreateCustomer">
           <el-icon class="btn-icon"><Plus /></el-icon>新建客户
         </el-button>
       </template>
@@ -200,7 +200,7 @@ onMounted(() => {
         end-placeholder="结束日期"
         clearable
       />
-      <span class="count">共 {{ rows.length }} 条{{ hasActiveFilter ? ' · 筛选中' : '' }}</span>
+      <span class="count">{{ loaded ? `共 ${rows.length} 条` : '加载中' }}{{ loaded && hasActiveFilter ? ' · 筛选中' : '' }}</span>
     </div>
 
     <div v-loading="loading" class="hssm-card table-card">
@@ -216,9 +216,7 @@ onMounted(() => {
         v-for="row in pagedRows"
         :key="row.customer.id"
         class="table-row"
-        :class="{ selected: selectedId === row.customer.id }"
-        @click="selectedId = row.customer.id"
-        @dblclick="goDetail(row)"
+        @click="goDetail(row)"
       >
         <span class="td name w-name">{{ row.customer.name }}</span>
         <span class="td w-gender">{{ genderLabel(row.customer.gender) }}</span>
@@ -243,7 +241,7 @@ onMounted(() => {
       </div>
 
       <EmptyState
-        v-if="rows.length === 0 && !loading"
+        v-if="loaded && rows.length === 0 && !loading"
         :title="hasActiveFilter ? '未找到匹配客户' : '暂无客户'"
         :desc="hasActiveFilter ? '试试放宽筛选条件，或清空搜索' : '点击右上角「新建客户」创建第一位客户'"
       />
@@ -336,7 +334,7 @@ onMounted(() => {
   white-space: nowrap;
 }
 
-.w-name { width: 90px; }
+.w-name { width: 140px; }
 .w-gender { width: 48px; }
 .w-age { width: 48px; }
 .w-phone { width: 110px; }
@@ -349,19 +347,15 @@ onMounted(() => {
 .table-row {
   height: 41px;
   border-top: 1px solid var(--hssm-border);
-  cursor: default;
+  cursor: pointer;
 }
 
 .table-row:hover {
   background: var(--hssm-surface-alt);
 }
 
-.table-row.selected {
-  background: var(--hssm-primary-tint);
-}
-
 .td {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--hssm-text-secondary);
   flex-shrink: 0;
   overflow: hidden;

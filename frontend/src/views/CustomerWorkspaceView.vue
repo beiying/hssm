@@ -338,7 +338,6 @@ onMounted(() => {
 
     <template v-if="customer && !loadError">
       <PageHeader
-        title="客户工作区"
         subtitle="上传报告 → OCR 校验 → AI 分析 → 报告预览 → 审核发布，全流程围绕当前客户与当前AI分析"
       >
         <template #actions>
@@ -366,7 +365,7 @@ onMounted(() => {
               </el-select>
             </span>
           </el-tooltip>
-          <el-button type="primary" size="large" @click="openCreateDialog">
+          <el-button type="primary" @click="openCreateDialog">
             <el-icon class="btn-icon"><Plus /></el-icon>新建AI分析
           </el-button>
         </template>
@@ -540,17 +539,17 @@ onMounted(() => {
 .info-card {
   display: flex;
   align-items: center;
-  gap: 20px;
-  padding: 20px;
+  gap: 16px;
+  padding: 12px 16px;
 }
 
 .avatar {
-  width: 64px;
-  height: 64px;
-  border-radius: 32px;
+  width: 40px;
+  height: 40px;
+  border-radius: 20px;
   background: var(--hssm-primary-tint);
   color: var(--hssm-primary);
-  font-size: 24px;
+  font-size: 16px;
   font-weight: 600;
   display: flex;
   align-items: center;
@@ -566,8 +565,8 @@ onMounted(() => {
 }
 
 .name {
-  font-size: 18px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 600;
   color: var(--hssm-text-primary);
 }
 
@@ -581,7 +580,7 @@ onMounted(() => {
   background: var(--hssm-surface-alt);
   border-radius: 999px;
   padding: 2px 9px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-secondary);
 }
 
@@ -596,7 +595,7 @@ onMounted(() => {
   flex: 1;
   display: grid;
   grid-template-columns: repeat(3, minmax(140px, 1fr));
-  gap: 10px 16px;
+  gap: 6px 12px;
 }
 
 .kv {
@@ -607,7 +606,7 @@ onMounted(() => {
 }
 
 .kv .k {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
 }
 
@@ -691,7 +690,7 @@ onMounted(() => {
   border-radius: 999px;
   background: var(--hssm-primary);
   color: #fff;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .row-sub {
@@ -702,13 +701,13 @@ onMounted(() => {
 }
 
 .row-date {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
   flex-shrink: 0;
 }
 
 .row-note {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -802,7 +801,7 @@ onMounted(() => {
   border-radius: 999px;
   background: var(--hssm-state-subhealth-tint);
   color: var(--hssm-state-subhealth);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -812,7 +811,7 @@ onMounted(() => {
   margin-left: 6px;
   padding: 1px 7px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 

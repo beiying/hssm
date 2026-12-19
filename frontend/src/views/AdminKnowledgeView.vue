@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
@@ -36,7 +36,11 @@ function kindLabel(kind: CitationKind | undefined): string {
 }
 
 const docs = ref<AdminKnowledgeDoc[]>([])
-const loading = ref(false)
+const loading = ref(true)
+const loaded = ref(false)
+const keyword = ref('')
+const pageSize = 20
+const currentPage = ref(1)
 
 const route = useRoute()
 const router = useRouter()
@@ -44,6 +48,31 @@ const router = useRouter()
 /** 导入完成跳回时带 ?highlight=<id>：高亮新行并滚动到可见位置（一次性） */
 const highlightId = ref(Number(route.query.highlight) || 0)
 const highlightScrolled = ref(false) // 滚动仅首次；轮询重载不再打断用户滚动位置
+
+const filteredDocs = computed(() => {
+  const q = keyword.value.trim().toLowerCase()
+  if (!q) return docs.value
+  return docs.value.filter((d) => d.title.toLowerCase().includes(q))
+})
+
+const pagedDocs = computed(() => {
+  const start = (currentPage.value - 1) * pageSize
+  return filteredDocs.value.slice(start, start + pageSize)
+})
+
+watch(keyword, () => {
+  currentPage.value = 1
+})
+
+const highlightPaged = ref(false)
+watch([filteredDocs, highlightId], () => {
+  if (!highlightId.value || highlightPaged.value) return
+  const idx = filteredDocs.value.findIndex((d) => d.id === highlightId.value)
+  if (idx >= 0) {
+    currentPage.value = Math.floor(idx / pageSize) + 1
+    highlightPaged.value = true
+  }
+})
 
 function rowClassName({ row }: { row: AdminKnowledgeDoc }): string {
   return row.id === highlightId.value ? 'row-highlight' : ''
@@ -57,6 +86,7 @@ async function load(): Promise<void> {
     // 拦截器已提示
   } finally {
     loading.value = false
+    loaded.value = true
   }
   schedulePoll()
   if (highlightId.value && !highlightScrolled.value) {
@@ -156,7 +186,6 @@ async function removeDoc(row: AdminKnowledgeDoc): Promise<void> {
 <template>
   <div class="admin-knowledge">
     <PageHeader
-      title="知识库管理"
       subtitle="导入即分块 + 嵌入可检索；停用=软下线；删除=无引用时物理移除（有引用则拒绝）"
     >
       <template #actions>
@@ -173,7 +202,23 @@ async function removeDoc(row: AdminKnowledgeDoc): Promise<void> {
       description="导入规则与分块预览见「导入文档」页；向量空间不一致的文档标「需重嵌入」，在「管理总览」执行全量重嵌入。"
     />
 
-    <el-table v-loading="loading" :data="docs" size="small" :row-class-name="rowClassName">
+    <div class="toolbar">
+      <el-input
+        v-model="keyword"
+        class="search"
+        clearable
+        placeholder="搜索文档标题"
+      />
+      <span class="count">{{ loaded ? `共 ${filteredDocs.length} 篇` : '加载中' }}</span>
+    </div>
+
+    <el-table
+      v-loading="loading"
+      :data="pagedDocs"
+      size="small"
+      :row-class-name="rowClassName"
+      :empty-text="loaded ? (keyword.trim() ? '未找到匹配文档' : '暂无数据') : ' '"
+    >
       <el-table-column prop="title" label="标题" min-width="160">
         <template #default="{ row }">
           <!-- flex 单元格：标题省略、徽标固定尾部不被裁（show-overflow-tooltip 会把徽标一起裁掉） -->
@@ -204,7 +249,7 @@ async function removeDoc(row: AdminKnowledgeDoc): Promise<void> {
           </el-tooltip>
           <el-tag v-else-if="row.status === 'embedding'" size="small" type="warning">嵌入中</el-tag>
           <el-tag v-else size="small" :type="row.status === 'active' ? 'success' : 'info'">
-            {{ row.status === 'active' ? '可检索' : row.status }}
+            {{ row.status === 'active' ? '可检索' : row.status === 'retired' ? '已停用' : row.status }}
           </el-tag>
         </template>
       </el-table-column>
@@ -228,13 +273,23 @@ async function removeDoc(row: AdminKnowledgeDoc): Promise<void> {
       </el-table-column>
     </el-table>
 
+    <div v-if="filteredDocs.length > pageSize" class="pagination">
+      <el-pagination
+        layout="prev, pager, next"
+        :total="filteredDocs.length"
+        :page-size="pageSize"
+        :current-page="currentPage"
+        @current-change="(page: number) => { currentPage = page }"
+      />
+    </div>
+
     <!-- 详情抽屉 -->
     <el-drawer v-model="detailOpen" :title="detail?.title ?? '文档详情'" size="620px">
       <template v-if="detail">
         <div class="kv"><span>来源</span><b>{{ detail.source_name || '—' }}</b></div>
         <div class="kv"><span>类型</span><b>{{ kindLabel(detail.doc_kind) }}</b></div>
         <div class="kv"><span>系统</span><b>{{ detail.system ?? '—' }}</b></div>
-        <div class="kv"><span>状态</span><b>{{ detail.status }} · {{ detail.is_demo ? '演示' : '正式' }} · {{ detail.chunk_count }} 块</b></div>
+        <div class="kv"><span>状态</span><b>{{ detail.status === 'active' ? '可检索' : detail.status === 'retired' ? '已停用' : detail.status === 'embedding' ? '嵌入中' : detail.status === 'embed_failed' ? '嵌入失败' : detail.status }} · {{ detail.is_demo ? '演示' : '正式' }} · {{ detail.chunk_count }} 块</b></div>
         <div class="kv"><span>嵌入空间</span><b>{{ detail.embedding_provider }}</b></div>
 
         <el-collapse class="chunks">
@@ -258,7 +313,27 @@ async function removeDoc(row: AdminKnowledgeDoc): Promise<void> {
 }
 
 .boundary {
-  margin-top: 16px;
+  margin-top: 4px;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.search {
+  width: 260px;
+}
+
+.count {
+  font-size: 12px;
+  color: var(--hssm-text-muted);
+}
+
+.pagination {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .title-cell {

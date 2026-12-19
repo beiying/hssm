@@ -49,6 +49,11 @@ interface NameSuggestion {
 
 const genderLabel = (v: string | null) => (v === 'male' ? '男' : v === 'female' ? '女' : '—')
 
+function maskPhone(phone: string): string {
+  if (phone.length < 7) return phone
+  return `${phone.slice(0, 3)}****${phone.slice(-4)}`
+}
+
 function ageLabel(birthDate: string | null): string {
   if (!birthDate) return '—'
   const birth = new Date(birthDate)
@@ -64,7 +69,7 @@ function ageLabel(birthDate: string | null): string {
 
 function suggestionSub(c: Customer): string {
   const parts = [genderLabel(c.gender), ageLabel(c.birth_date)]
-  if (c.phone) parts.push(c.phone)
+  if (c.phone) parts.push(maskPhone(c.phone))
   return parts.join(' · ')
 }
 
@@ -212,7 +217,6 @@ onMounted(async () => {
 <template>
   <div class="intake-page">
     <PageHeader
-      title="客户信息"
       subtitle="新客户建档 · 一位客户完整分析的起点：建档 → 新建AI分析 → 上传报告 → OCR 校验"
     />
 
@@ -381,8 +385,8 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.intake-page { padding: 16px 24px 32px; }
-.hssm-card { background: #fff; border: 1px solid var(--hssm-border, #e5eaf0); border-radius: 14px; padding: 20px; }
+.intake-page { padding: 0; }
+.hssm-card { background: #fff; border: 1px solid var(--hssm-border, #e5eaf0); border-radius: var(--hssm-radius-card); padding: 20px; }
 .steps-card { margin-bottom: 16px; padding: 18px 24px; }
 .card-title { font-size: 15px; font-weight: 600; margin-bottom: 14px; }
 .main-row { display: flex; gap: 16px; align-items: stretch; }
@@ -405,7 +409,7 @@ onMounted(async () => {
 /* 两个操作按钮共用描边样式（match-new / match-upload 仅作语义钩子） */
 .match-btn { flex-shrink: 0; border: 1px solid var(--hssm-primary, #0db5a7); border-radius: 6px; background: #fff; color: var(--hssm-primary, #0db5a7); font-family: inherit; font-size: 12px; line-height: 20px; padding: 2px 8px; white-space: nowrap; cursor: pointer; transition: background-color 0.15s ease, color 0.15s ease; }
 .match-btn:hover { background: var(--hssm-primary, #0db5a7); color: #fff; }
-.existing-hint { color: var(--hssm-text-muted, #9aa6b2); font-size: 11px; margin: 10px 0 0; }
+.existing-hint { color: var(--hssm-text-muted, #9aa6b2); font-size: 12px; margin: 10px 0 0; }
 .name-col { width: 100%; }
 /* el-autocomplete 根元素与 el-date-picker 同理不携带 scoped data-v，宽度经 :deep 钉住 */
 .name-col :deep(.el-autocomplete) { width: 100%; }

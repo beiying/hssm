@@ -119,17 +119,17 @@ const legacyEmpty = computed(
 )
 
 function taskBadge(status: OcrStatus): { state: StateKey; label: string } {
-  // 任务状态非医学状态：待校验用亚健康黄仅示「需要处理」，失败红、完成绿
+  // 任务状态与医学四态分开：待校验用中性未评估色，失败用失衡红，完成用稳态绿
   if (status === 'failed') return { state: 'imbalance', label: OCR_STATUS_LABELS[status] }
   if (status === 'waiting_review' || status === 'pending' || status === 'parsing')
-    return { state: status === 'waiting_review' ? 'subhealth' : 'unassessed', label: OCR_STATUS_LABELS[status] }
+    return { state: 'unassessed', label: OCR_STATUS_LABELS[status] }
   return { state: 'stable', label: OCR_STATUS_LABELS[status] }
 }
 
 function flagBadge(flag: IndicatorFlag): { state: StateKey; label: string } {
   const state: StateKey =
     flag === 'abnormal'
-      ? 'risk'
+      ? 'imbalance'
       : flag === 'low_confidence'
         ? 'subhealth'
         : flag === 'unrecognized'
@@ -420,8 +420,7 @@ onMounted(async () => {
 
     <template v-if="task && !loadError">
       <PageHeader
-        :title="`OCR 校验：${file?.original_filename ?? '…'}`"
-        :subtitle="`${task.indicators.length} 条指标 · 原始值与标准化值并存 · 逐条留痕`"
+        :subtitle="`${file?.original_filename ?? '报告'} · ${task.indicators.length} 条指标 · 原始值与标准化值并存 · 逐条留痕`"
       >
         <template #actions>
           <el-button size="large" @click="backToList">
@@ -453,6 +452,16 @@ onMounted(async () => {
           >
             确认完成（{{ reviewedCount }}/{{ task.indicators.length }}）
           </el-button>
+          <span
+            v-if="editable && (pendingRows.length > 0 || task.indicators.length === 0)"
+            class="confirm-hint"
+          >
+            {{
+              pendingRows.length > 0
+                ? `还有 ${pendingRows.length} 条未处置`
+                : '无指标行，请先重新解析'
+            }}
+          </span>
           <!-- 确认完成后同一AI分析还有待校验报告：先继续校验下一份，再去 AI 分析（用户 2026-12-05 指定） -->
           <el-button
             v-if="task.status === 'calculable' && nextWaiting"
@@ -612,7 +621,11 @@ onMounted(async () => {
               v-for="row in task.indicators"
               :key="row.id"
               class="ind-row"
-              :class="{ pending: row.needs_review, done: !row.needs_review }"
+              :class="{
+                pending: row.needs_review,
+                alert: row.flag === 'abnormal' || row.flag === 'unrecognized',
+                done: !row.needs_review,
+              }"
             >
               <span v-if="editable" class="c c-sel">
                 <input
@@ -769,7 +782,7 @@ onMounted(async () => {
 .demo-tag {
   background: var(--hssm-state-unassessed-tint);
   color: var(--hssm-state-unassessed);
-  font-size: 11px;
+  font-size: 12px;
   padding: 2px 8px;
   border-radius: 4px;
 }
@@ -790,6 +803,22 @@ onMounted(async () => {
   flex-direction: column;
   gap: 16px;
   align-items: stretch;
+}
+
+@media (min-width: 1440px) {
+  .review-layout {
+    flex-direction: row;
+    align-items: stretch;
+  }
+
+  .preview-card {
+    flex: 0 0 38%;
+    max-width: 480px;
+  }
+
+  .table-col {
+    flex: 1;
+  }
 }
 
 /* 指标表 + 文字描述同列容器：窄屏纵向堆叠；宽屏左右并排（见媒体查询） */
@@ -840,13 +869,13 @@ onMounted(async () => {
 }
 
 .card-title-row .hint {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
 }
 
 .preview-card {
   width: 100%;
-  min-width: 320px;
+  min-width: 280px;
   max-width: 960px;
   padding: 16px;
   display: flex;
@@ -887,7 +916,7 @@ onMounted(async () => {
 }
 
 .file-meta {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -896,7 +925,7 @@ onMounted(async () => {
 
 .table-card {
   flex: 1;
-  min-width: 600px;
+  min-width: 0;
   padding: 16px;
   overflow-x: auto;
 }
@@ -951,10 +980,19 @@ onMounted(async () => {
 }
 
 .ind-row.pending {
-  background: var(--hssm-state-subhealth-tint);
+  background: var(--hssm-surface);
 }
 
-/* 悬停交互：行高亮 + 操作按钮显示（触屏设备常显；键盘聚焦兜底显示） */
+.ind-row.alert {
+  background: var(--hssm-state-imbalance-tint);
+}
+
+.confirm-hint {
+  font-size: 12px;
+  color: var(--hssm-state-subhealth);
+  white-space: nowrap;
+}
+
 @media (hover: hover) {
   .ind-row {
     transition: background-color 0.15s ease;
@@ -962,18 +1000,6 @@ onMounted(async () => {
 
   .ind-row:hover {
     background: var(--hssm-primary-tint);
-  }
-
-  .ind-row .c-op .a-link {
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity 0.15s ease, visibility 0.15s ease;
-  }
-
-  .ind-row:hover .c-op .a-link,
-  .ind-row .c-op:focus-within .a-link {
-    opacity: 1;
-    visibility: visible;
   }
 }
 
@@ -1030,7 +1056,7 @@ onMounted(async () => {
 
 .tb-note {
   margin: 8px 0 4px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted, #758394);
 }
 
@@ -1064,7 +1090,7 @@ onMounted(async () => {
 .edited-mark {
   background: var(--hssm-primary-tint);
   color: var(--hssm-primary);
-  font-size: 10px;
+  font-size: 12px;
   padding: 1px 6px;
   border-radius: 4px;
   cursor: help;
@@ -1081,7 +1107,7 @@ onMounted(async () => {
 }
 
 .ok-mark {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-state-stable);
 }
 
@@ -1111,7 +1137,7 @@ onMounted(async () => {
   margin: 10px 0 0;
   padding-top: 10px;
   border-top: 1px solid var(--hssm-border);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.7;
   color: var(--hssm-text-muted);
 }
@@ -1132,7 +1158,7 @@ onMounted(async () => {
 }
 
 .map-hint {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
   line-height: 1.6;
 }

@@ -444,7 +444,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 .demo-mark {
   background: var(--hssm-state-unassessed-tint);
   color: var(--hssm-state-unassessed);
-  font-size: 10px;
+  font-size: 12px;
   padding: 2px 8px;
   border-radius: 4px;
 }
@@ -458,7 +458,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 }
 
 .filter-count {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
 }
 
@@ -480,7 +480,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 
 .ind-sub {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
   line-height: 1.5;
 }
@@ -499,7 +499,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
   gap: 5px;
   padding: 2px 9px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 16px;
   white-space: nowrap;
@@ -550,7 +550,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
   margin: 1px 6px 1px 0;
   padding: 2px 8px;
   border-radius: 4px;
-  font-size: 11px;
+  font-size: 12px;
   background: var(--hssm-state-unassessed-tint);
   color: var(--hssm-text-secondary);
   cursor: pointer;
@@ -564,7 +564,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 
 .page-note {
   margin: 0;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.7;
   color: var(--hssm-text-muted);
 }
@@ -595,7 +595,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 
 .dialog-note {
   margin: 4px 0 0;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.6;
   color: var(--hssm-text-muted);
 }

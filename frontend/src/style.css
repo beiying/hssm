@@ -26,28 +26,26 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* 通用卡片（对应 .pen 白色 r14 表面） */
+/* 通用卡片：白底 + 细边框，圆角 8px，无装饰阴影 */
 .hssm-card {
   background: var(--hssm-surface);
   border-radius: var(--hssm-radius-card);
   border: 1px solid var(--hssm-border);
 }
 
-/* 模块标题栏分色（八大系统 / 疾病风险）：卡上加 .mod-head-card 并设 --mod-tint / --mod-ink；
-   首行 .card-top 负边距铺满卡顶（卡内边距 16px），栏内徽标改白底保持对比 */
+/* 模块标题栏：系统 / 风险分类不再用彩虹底抢状态色，状态只靠四态徽标 */
 .mod-head-card {
   overflow: hidden;
-  --mod-tint: var(--hssm-state-unassessed-tint);
+  --mod-tint: var(--hssm-surface-alt);
   --mod-ink: var(--hssm-text-primary);
 }
 
 .mod-head-card > .card-top {
   margin: -16px -16px 2px;
   padding: 11px 16px 10px;
-  background: var(--mod-tint);
+  background: var(--hssm-surface-alt);
 }
 
-/* StatusBadge 的底色是内联样式，须 !important 才能改成白底 */
 .mod-head-card > .card-top .badge-source,
 .mod-head-card > .card-top .status-badge {
   background: #fff !important;
@@ -56,6 +54,17 @@ body {
 /* 主 / 次按钮（保持 Element Plus 组件，仅统一样式） */
 .el-button {
   --el-button-border-radius: var(--hssm-radius-btn);
+  font-family: inherit;
+}
+
+.el-button:focus-visible,
+.nav-item:focus-visible,
+.icon-btn:focus-visible,
+.user-btn:focus-visible,
+.link:focus-visible,
+.a-link:focus-visible {
+  outline: none;
+  box-shadow: var(--hssm-focus);
 }
 
 /* Element Plus 输入类控件统一圆角与高度 */
@@ -65,19 +74,23 @@ body {
   border-radius: var(--hssm-radius-btn) !important;
 }
 
-/* 弹窗圆角（对应 ModalDialog r14） */
+/* 弹窗圆角与卡片一致 */
 .el-dialog {
   border-radius: var(--hssm-radius-card);
 }
 
-/* 表格（对应 DataTable：表头 #F8FAFC、12px 弱色，行高 41~43px） */
+.el-drawer {
+  --el-drawer-padding-primary: 16px;
+}
+
+/* 表格：正文 13px，表头 12px 次要色 */
 .el-table {
   --el-table-header-bg-color: var(--hssm-surface-alt);
-  --el-table-header-text-color: var(--hssm-text-muted);
+  --el-table-header-text-color: var(--hssm-text-secondary);
   --el-table-row-hover-bg-color: var(--hssm-surface-alt);
   --el-table-border-color: var(--hssm-border);
   --el-table-text-color: var(--hssm-text-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .el-table th.el-table__cell {
@@ -92,15 +105,34 @@ body {
 }
 
 .el-table .cell {
-  padding: 0 16px;
-  line-height: 41px;
+  padding: 0 12px;
+  line-height: 40px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .el-dialog,
+  .el-drawer,
+  .el-overlay,
+  .el-message,
+  .el-notification {
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* 链接色统一主色 */
 .a-link {
   color: var(--hssm-primary);
   cursor: pointer;
-  font-size: 12px;
+  font-size: 13px;
+}
+
+.a-link.del,
+.a-link.danger {
+  color: var(--hssm-danger);
 }
 
 .a-link:hover {

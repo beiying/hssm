@@ -149,4 +149,9 @@ router.beforeEach((to) => {
   }
 })
 
+router.afterEach((to) => {
+  const pageTitle = typeof to.meta.title === 'string' ? to.meta.title : ''
+  document.title = pageTitle ? `${pageTitle} · HSSM` : 'HSSM 医生工作台'
+})
+
 export default router

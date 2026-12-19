@@ -8,6 +8,7 @@ from app.api.v1 import (
     auth,
     cases,
     customers,
+    dashboard,
     indicators,
     interventions,
     knowledge,
@@ -25,6 +26,7 @@ api_router.include_router(admin.router)
 api_router.include_router(auth.router)
 api_router.include_router(customers.router)
 api_router.include_router(cases.router)
+api_router.include_router(dashboard.router)
 api_router.include_router(reports.router)
 api_router.include_router(ocr.router)
 api_router.include_router(indicators.router)

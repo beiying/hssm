@@ -23,6 +23,9 @@ function load(): void {
     })
     .finally(() => {
       loading.value = false
+      document.title = report.value
+        ? `${report.value.content.customer.name} · 健康分析报告`
+        : '健康分析报告'
     })
 }
 
@@ -39,6 +42,7 @@ onMounted(load)
     <div v-if="loading" class="h5-status">报告加载中…</div>
 
     <div v-else-if="invalid" class="h5-status">
+      <p class="invalid-brand">HSSM 健康分析报告</p>
       <p class="invalid-title">链接无效或已失效</p>
       <p class="invalid-desc">
         该链接不存在、已过期（7 天）或已被医生重新生成。请联系您的医生获取新链接。
@@ -77,13 +81,14 @@ onMounted(load)
   padding: 16px 14px 32px;
   box-sizing: border-box;
 }
-.h5-status { padding: 48px 16px; text-align: center; color: var(--hssm-text-secondary, #758394); }
+.h5-status { padding: 48px 16px; text-align: center; color: var(--hssm-text-secondary, #5b6775); }
+.invalid-brand { font-size: 12px; color: var(--hssm-primary); margin: 0 0 12px; }
 .invalid-title { font-size: 16px; color: var(--hssm-text-primary, #171c24); margin-bottom: 8px; }
 .invalid-desc { font-size: 13px; line-height: 1.8; }
 .h5-header {
   background: #fff;
   border: 1px solid var(--hssm-border, #e5eaf0);
-  border-radius: 14px;
+  border-radius: var(--hssm-radius-card);
   padding: 16px;
   margin-bottom: 12px;
   text-align: center;
@@ -95,30 +100,30 @@ onMounted(load)
   border: 1px solid var(--hssm-primary, #0db5a7);
   color: var(--hssm-primary, #0db5a7);
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   padding: 1px 10px;
   margin: 2px 0 0;
 }
 .h5-report :deep(.r-section) {
   background: #fff;
   border: 1px solid var(--hssm-border, #e5eaf0);
-  border-radius: 14px;
+  border-radius: var(--hssm-radius-card);
   padding: 12px;
 }
 .h5-actions { margin-top: 16px; text-align: center; }
 .h5-btn {
-  background: var(--hssm-primary, #0db5a7);
+  background: var(--hssm-primary);
   color: #fff;
   border: none;
-  border-radius: 9px;
+  border-radius: var(--hssm-radius-btn);
   padding: 10px 24px;
   font-size: 14px;
   cursor: pointer;
 }
 .h5-footer {
   margin-top: 16px;
-  color: var(--hssm-text-secondary, #9aa6b2);
-  font-size: 11px;
+  color: var(--hssm-text-secondary);
+  font-size: 12px;
   line-height: 1.8;
   text-align: center;
 }

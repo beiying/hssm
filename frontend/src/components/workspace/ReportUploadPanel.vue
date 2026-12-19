@@ -219,13 +219,14 @@ onBeforeUnmount(stopPoll)
     <div
       class="hssm-card dropzone"
       :class="{ over: dragOver, busy: uploading }"
+      @click="fileInput?.click()"
       @dragover.prevent="dragOver = true"
       @dragleave.prevent="dragOver = false"
       @drop.prevent="onDrop"
     >
       <div class="dz-title">点击或拖拽文件到此处上传</div>
       <div class="dz-sub">支持 PDF / JPG / PNG / 结构化 Excel · 单文件 ≤ {{ MAX_UPLOAD_MB }}MB · 可一次上传多份</div>
-      <el-button type="primary" :loading="uploading" @click="fileInput?.click()">
+      <el-button type="primary" :loading="uploading" @click.stop="fileInput?.click()">
         {{ uploading ? '上传中…' : '选择文件' }}
       </el-button>
       <input
@@ -289,9 +290,9 @@ onBeforeUnmount(stopPoll)
 </template>
 
 <style scoped>
-.hssm-card { background: #fff; border: 1px solid var(--hssm-border, #e5eaf0); border-radius: 14px; padding: 16px 20px; margin-bottom: 16px; }
+.hssm-card { background: #fff; border: 1px solid var(--hssm-border, #e5eaf0); border-radius: var(--hssm-radius-card); padding: 16px 20px; margin-bottom: 16px; }
 .ctx-bar { display: flex; align-items: center; gap: 20px; font-size: 13px; color: var(--hssm-text-secondary, #758394); padding: 10px 20px; }
-.ctx-bar .warn { color: var(--el-color-warning, #e6a23c); font-weight: 600; }
+.ctx-bar .warn { color: var(--hssm-state-subhealth); font-weight: 600; }
 .dropzone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; border: 1px dashed var(--hssm-primary, #0db5a7); padding: 34px 20px; }
 .dropzone.over { background: rgba(13, 181, 167, 0.05); }
 .dropzone.busy { opacity: 0.7; }
@@ -309,7 +310,7 @@ onBeforeUnmount(stopPoll)
 .status { width: 100px; }
 
 .a-link.del {
-  color: var(--hssm-state-risk, #d9534f);
+  color: var(--hssm-danger);
   margin-left: 10px;
 }
 
@@ -319,6 +320,6 @@ onBeforeUnmount(stopPoll)
 }
 .op { width: 150px; }
 .a-link { color: var(--hssm-primary, #0db5a7); font-size: 13px; cursor: pointer; }
-.a-link:hover { text-decoration: underline; }
+.a-link:hover { color: var(--hssm-primary-hover); }
 .page-footer { margin-top: 4px; color: var(--hssm-text-secondary, #9aa6b2); font-size: 12px; border-top: 1px solid var(--hssm-border, #e5eaf0); padding-top: 8px; line-height: 1.8; }
 </style>

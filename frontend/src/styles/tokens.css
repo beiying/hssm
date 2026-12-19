@@ -2,15 +2,17 @@
  * HSSM 设计 Token —— 与 Pencil 设计变量一一对应
  * 来源：docs/design/hssm-v1.pen（GetVariables）
  * 变更设计变量时须同步更新本文件（见 docs/design/pencil-code-mapping.md）
+ * 2026-12-20：主色 / 文字 / 四态墨色按 WCAG AA 对比度收紧，色相保持原体系。
  */
 :root {
-  /* 品牌色 */
-  --hssm-primary: #0db5a7;
-  --hssm-primary-hover: #07998d;
+  /* 品牌色：填充按钮白字对比度 ≥ 4.5:1 */
+  --hssm-primary: #0b7a70;
+  --hssm-primary-hover: #096b63;
   --hssm-primary-tint: #e6f7f5;
 
   /* 背景 / 表面 / 边框 */
   --hssm-bg: #f5f7fa;
+  --hssm-bg-light: var(--hssm-bg);
   --hssm-surface: #ffffff;
   --hssm-surface-alt: #f8fafc;
   --hssm-border: #e5eaf0;
@@ -18,20 +20,29 @@
 
   /* 文字 */
   --hssm-text-primary: #171c24;
-  --hssm-text-secondary: #758394;
-  --hssm-text-muted: #9aa6b6;
+  --hssm-text-secondary: #5b6775;
+  --hssm-text-muted: #667280;
 
-  /* 医学四态（颜色 + 文字双表达，见 Master-Prompt 十二） */
-  --hssm-state-stable: #22a95e;
+  /* 医学四态（颜色 + 文字双表达；墨色用于浅底与白底） */
+  --hssm-state-stable: #176b3c;
   --hssm-state-stable-tint: #e8f7ee;
-  --hssm-state-subhealth: #e8a23b;
+  --hssm-state-subhealth: #8a5a10;
   --hssm-state-subhealth-tint: #fcf4e4;
-  --hssm-state-risk: #f97316;
+  --hssm-state-risk: #c2410c;
   --hssm-state-risk-tint: #fef0e6;
-  --hssm-state-imbalance: #e5484d;
+  --hssm-state-imbalance: #b4232a;
   --hssm-state-imbalance-tint: #fdebec;
-  --hssm-state-unassessed: #98a4b3;
+  --hssm-state-unassessed: #5b6775;
   --hssm-state-unassessed-tint: #f1f4f8;
+
+  /* 任务流转与破坏性操作：不复用医学四态 */
+  --hssm-task-pending: #5b6775;
+  --hssm-task-pending-tint: #f1f4f8;
+  --hssm-task-action: #8a5a10;
+  --hssm-task-action-tint: #fcf4e4;
+  --hssm-task-done: #176b3c;
+  --hssm-task-done-tint: #e8f7ee;
+  --hssm-danger: #b4232a;
 
   /* 类别色（结构化干预五类 + 复查）：标题栏背景 tint 与标题墨色成对；
      与状态色（稳态 / 亚健康 / 风险）分离，避免与徽标语义冲突 */
@@ -66,20 +77,26 @@
 
   /* 圆角 */
   --hssm-radius-sm: 6px;
-  --hssm-radius-card: 14px;
-  --hssm-radius-btn: 9px;
+  --hssm-radius-card: 8px;
+  --hssm-radius-btn: 6px;
 
   /* 布局尺寸 */
-  --hssm-sidebar-w: 240px;
-  --hssm-header-h: 68px;
+  --hssm-sidebar-w: 220px;
+  --hssm-header-h: 56px;
+  --hssm-content-pad: 20px;
+  --hssm-focus: 0 0 0 2px var(--hssm-surface), 0 0 0 4px var(--hssm-primary);
 
   /* Element Plus 主色映射到 HSSM Token */
   --el-color-primary: var(--hssm-primary);
   --el-color-primary-dark-2: var(--hssm-primary-hover);
-  --el-color-primary-light-3: #4cc6ba;
-  --el-color-primary-light-5: #86dad1;
-  --el-color-primary-light-7: #bfede8;
-  --el-color-primary-light-8: #d9f4f0;
+  --el-color-primary-light-3: #3d9a91;
+  --el-color-primary-light-5: #6bb3ac;
+  --el-color-primary-light-7: #a9d4cf;
+  --el-color-primary-light-8: #cce6e3;
   --el-color-primary-light-9: var(--hssm-primary-tint);
+  --el-color-success: var(--hssm-state-stable);
+  --el-color-warning: var(--hssm-state-subhealth);
+  --el-color-danger: var(--hssm-danger);
+  --el-color-error: var(--hssm-danger);
   --el-border-radius-base: var(--hssm-radius-sm);
 }

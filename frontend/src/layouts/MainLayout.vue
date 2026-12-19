@@ -36,6 +36,6 @@ import AppSidebar from '@/components/AppSidebar.vue'
 
 .app-content {
   flex: 1;
-  padding: 24px;
+  padding: var(--hssm-content-pad);
 }
 </style>

@@ -67,8 +67,8 @@ function goPublish(): void {
     <template v-if="!stateGatePassed">
       <div class="hssm-card">
         <EmptyState
-          title="尚未计算八大系统状态"
-          desc="报告章节消费 State / 异常指标 / AI 解读 / 风险 / 干预的已落库结果，请先完成系统总览计算"
+          title="尚未完成 AI 分析"
+          desc="报告章节使用已落库的系统状态、异常指标、解读、风险与干预结果。请先完成 OCR 校验并运行 AI 分析。"
         >
           <el-button
             v-for="g in gate.filter((i) => !i.passed)"
@@ -137,7 +137,7 @@ function goPublish(): void {
 
 <style scoped>
 .demo-banner { margin-bottom: 12px; }
-.hssm-card { background: #fff; border: 1px solid var(--hssm-border, #e5eaf0); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
+.hssm-card { background: #fff; border: 1px solid var(--hssm-border, #e5eaf0); border-radius: var(--hssm-radius-card); padding: 16px; margin-bottom: 12px; }
 .card-title { font-size: 15px; font-weight: 600; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
 .version-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .version-bar-label { font-size: 13px; color: var(--hssm-text-secondary, #758394); }

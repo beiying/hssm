@@ -1,30 +1,33 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
 import {
   CircleCheck,
   Close,
   Document,
   DocumentCopy,
   Plus,
-  Upload,
   User,
 } from '@element-plus/icons-vue'
-import { listCustomers } from '@/api/customers'
-import { listCases } from '@/api/cases'
+import { getDashboard } from '@/api/dashboard'
 import { useAuthStore } from '@/stores/auth'
 import MetricCard from '@/components/MetricCard.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
-import { GENDER_LABELS, type AnalysisCase, type Customer, type Gender } from '@/types/api'
+import {
+  GENDER_LABELS,
+  type DashboardPendingTask,
+  type DashboardStats,
+  type Gender,
+} from '@/types/api'
 
 const router = useRouter()
 const auth = useAuthStore()
 
-const customers = ref<Customer[]>([])
-const latestCases = ref<Record<number, AnalysisCase | null>>({})
-const loading = ref(false)
+const stats = ref<DashboardStats | null>(null)
+const loading = ref(true)
+const loaded = ref(false)
+const loadError = ref('')
 
 const greeting = computed(() => {
   const hour = new Date().getHours()
@@ -36,96 +39,120 @@ const greeting = computed(() => {
 
 const displayName = computed(() => auth.user?.display_name ?? '医生')
 
-// 真实指标：客户总数 / 本周新增（来自 /customers）
-const customerTotal = computed(() => customers.value.length)
-
-const weeklyNew = computed(() => {
-  const weekAgo = Date.now() - 7 * 24 * 3600 * 1000
-  return customers.value.filter(
-    (c) => new Date(c.created_at).getTime() >= weekAgo
-  ).length
+const subtitle = computed(() => {
+  if (!loaded.value) return '正在加载工作台数据'
+  if (loadError.value) return loadError.value
+  const data = stats.value
+  if (!data) return '正在加载工作台数据'
+  return `待处理报告 ${data.pending_reports} 份 · 待 OCR 校验 ${data.ocr_waiting_review} 份 · 待审核报告 ${data.pending_report_review} 份`
 })
 
-const recentCustomers = computed(() => customers.value.slice(0, 5))
+const donutSegments = computed(() => {
+  const counts = stats.value?.ocr_status_counts
+  if (!counts) return []
+  return [
+    { label: '解析中', value: counts.pending + counts.parsing, color: 'var(--hssm-primary)' },
+    { label: '待校验', value: counts.waiting_review, color: 'var(--hssm-task-action)' },
+    { label: '已确认', value: counts.confirmed, color: 'var(--hssm-task-done)' },
+    { label: '可计算', value: counts.calculable, color: 'var(--hssm-primary-hover)' },
+    { label: '失败', value: counts.failed, color: 'var(--hssm-danger)' },
+    { label: '已取消', value: counts.cancelled, color: 'var(--hssm-task-pending)' },
+  ].filter((seg) => seg.value > 0)
+})
 
-// 报告处理状态分布（示例：对应统计 API 待 G2+）
-const donutSegments = [
-  { label: '解析中', value: 2, color: 'var(--hssm-primary)' },
-  { label: '待校验', value: 7, color: 'var(--hssm-state-subhealth)' },
-  { label: '已确认', value: 45, color: 'var(--hssm-state-stable)' },
-  { label: '可计算', value: 30, color: 'var(--hssm-primary-hover)' },
-]
-const donutTotal = donutSegments.reduce((s, seg) => s + seg.value, 0)
+const donutTotal = computed(() => stats.value?.ocr_total ?? 0)
+
 const donutGradient = computed(() => {
+  if (donutTotal.value === 0 || donutSegments.value.length === 0) {
+    return 'conic-gradient(var(--hssm-border) 0deg 360deg)'
+  }
   let acc = 0
-  const stops = donutSegments.map((seg) => {
-    const start = (acc / donutTotal) * 360
+  const stops = donutSegments.value.map((seg) => {
+    const start = (acc / donutTotal.value) * 360
     acc += seg.value
-    const end = (acc / donutTotal) * 360
+    const end = (acc / donutTotal.value) * 360
     return `${seg.color} ${start}deg ${end}deg`
   })
   return `conic-gradient(${stops.join(', ')})`
 })
 
-// 近 14 天趋势（示例）
-const trendBars = [34, 52, 40, 66, 48, 80, 58, 92, 64, 76, 50, 88, 70, 104]
+const dailyMax = computed(() =>
+  Math.max(1, ...(stats.value?.ocr_daily.map((item) => item.count) ?? [0]))
+)
 
-// AI 任务状态（示例）
-const aiTaskStats = [
-  { label: '成功', value: 18, color: 'var(--hssm-state-stable)' },
-  { label: '分析中', value: 2, color: 'var(--hssm-primary)' },
-  { label: '失败', value: 1, color: 'var(--hssm-state-imbalance)' },
-  { label: '已过期', value: 0, color: 'var(--hssm-state-unassessed)' },
-  { label: '已取消', value: 0, color: 'var(--hssm-state-unassessed)' },
-]
+const dailyTotal = computed(() =>
+  (stats.value?.ocr_daily ?? []).reduce((sum, item) => sum + item.count, 0)
+)
 
-// 待处理任务（示例：OCR / 审核 / 解析均属 G2+ 模块）
-const sampleTasks = [
-  { icon: DocumentCopy, tint: 'subhealth', text: 'OCR 校验 · 张伟 · 血脂四项化验单', tag: '待校验' },
-  { icon: Document, tint: 'subhealth', text: '报告审核 · 李敏 · V1.2 草稿', tag: '待审核' },
-  { icon: Close, tint: 'imbalance', text: '报告解析 · 王强 · 2025 年度报告', tag: '失败重试' },
-  { icon: CircleCheck, tint: 'stable', text: 'AI 分析 · 赵雪 · 血脂专项复查', tag: '已完成' },
-] as const
+const aiRows = computed(() => {
+  const counts = stats.value?.ai_status_counts
+  if (!counts) return []
+  return [
+    { label: '成功', value: counts.succeeded, color: 'var(--hssm-task-done)' },
+    { label: '分析中', value: counts.pending + counts.running, color: 'var(--hssm-primary)' },
+    { label: '失败', value: counts.failed, color: 'var(--hssm-danger)' },
+    { label: '已过期', value: counts.expired, color: 'var(--hssm-task-pending)' },
+    { label: '已取消', value: counts.cancelled, color: 'var(--hssm-task-pending)' },
+  ]
+})
+
+const TASK_TAG: Record<DashboardPendingTask['kind'], string> = {
+  ocr_review: '待校验',
+  ocr_failed: '失败重试',
+  report_review: '待审核',
+  ai_failed: '分析失败',
+}
 
 async function loadDashboard(): Promise<void> {
   loading.value = true
+  loadError.value = ''
   try {
-    const result = await listCustomers()
-    customers.value = result.items
-    // 最近 5 位客户的最新案例（真实数据；仅首页可见范围）
-    const top = result.items.slice(0, 5)
-    const entries = await Promise.all(
-      top.map(async (c) => {
-        const cases = await listCases(c.id)
-        return [c.id, cases.items[0] ?? null] as const
-      })
-    )
-    latestCases.value = Object.fromEntries(entries)
+    stats.value = await getDashboard()
+    loaded.value = true
+  } catch {
+    stats.value = null
+    loaded.value = true
+    loadError.value = '工作台数据加载失败，请稍后重试'
   } finally {
     loading.value = false
   }
 }
 
-/** 最近AI分析 → 客户工作区并落到「AI 分析」Tab（带上该客户最新的AI分析） */
-function goCustomer(id: number): void {
-  const latest = latestCases.value[id]
+function goCustomer(id: number, caseId?: number, tab = 'analysis'): void {
   void router.push({
     path: `/customers/${id}`,
-    query: { tab: 'analysis', ...(latest ? { caseId: String(latest.id) } : {}) },
+    query: { tab, ...(caseId ? { caseId: String(caseId) } : {}) },
   })
 }
 
-function pendingFeature(name: string): void {
-  ElMessage.info(`「${name}」待后续关卡实现（G2+）`)
+function openTask(task: DashboardPendingTask): void {
+  if (task.kind === 'ocr_review' || task.kind === 'ocr_failed') {
+    if (task.task_id != null) {
+      void router.push(`/ocr-review/${task.task_id}`)
+      return
+    }
+  }
+  if (task.kind === 'report_review') {
+    goCustomer(task.customer_id, task.case_id, 'publish')
+    return
+  }
+  goCustomer(task.customer_id, task.case_id, 'analysis')
 }
 
 function createCustomer(): void {
-  // 新建客户统一走建档向导（与列表页「新建客户」、侧栏「客户信息」同页）
   void router.push('/customer-intake')
 }
 
 function genderLabel(gender: string | null): string {
   return gender ? GENDER_LABELS[gender as Gender] : '—'
+}
+
+function caseStatusLabel(status: string | undefined): string {
+  return status === 'created' ? '已创建' : (status ?? '—')
+}
+
+function formatDay(value: string): string {
+  return value.slice(5)
 }
 
 onMounted(() => {
@@ -137,148 +164,159 @@ onMounted(() => {
   <div v-loading="loading" class="dashboard">
     <PageHeader
       :title="`${greeting}，${displayName}`"
-      subtitle="今天有 12 份报告待处理、7 项指标待人工校验（示例数据，统计接口待 G2+）"
+      :subtitle="subtitle"
     >
       <template #actions>
-        <el-button size="large" @click="pendingFeature('上传报告')">
-          <el-icon class="btn-icon"><Upload /></el-icon>上传报告
-        </el-button>
-        <el-button type="primary" size="large" @click="createCustomer">
+        <el-button @click="router.push('/ocr-review')">OCR 校验</el-button>
+        <el-button @click="router.push('/customers')">客户列表</el-button>
+        <el-button type="primary" @click="createCustomer">
           <el-icon class="btn-icon"><Plus /></el-icon>新建客户
         </el-button>
       </template>
     </PageHeader>
 
-    <div class="metrics">
-      <MetricCard
-        :icon="User"
-        :value="customerTotal"
-        label="我的客户数"
-        :delta="`本周新增 ${weeklyNew} 位`"
-      />
-      <MetricCard
-        :icon="Document"
-        value="12"
-        label="待处理报告"
-        delta="今日上传 4 份（示例）"
-        demo
-      />
-      <MetricCard
-        :icon="DocumentCopy"
-        value="7"
-        label="待 OCR 校验"
-        delta="含低置信 5 项（示例）"
-        demo
-      />
-      <MetricCard
-        :icon="CircleCheck"
-        value="3"
-        label="待审核 / 发布报告"
-        delta="已发布版本 26（示例）"
-        demo
-      />
-    </div>
+    <template v-if="loaded && stats">
+      <div class="metrics">
+        <MetricCard
+          :icon="User"
+          :value="stats.customer_total"
+          label="我的客户数"
+          :delta="`本周新增 ${stats.weekly_new} 位`"
+        />
+        <MetricCard
+          :icon="DocumentCopy"
+          :value="stats.pending_reports"
+          label="待处理报告"
+          :delta="`今日上传 ${stats.uploaded_today} 份`"
+        />
+        <MetricCard
+          :icon="DocumentCopy"
+          :value="stats.ocr_waiting_review"
+          label="待 OCR 校验"
+          :delta="`含低置信 ${stats.ocr_low_confidence_rows} 项`"
+        />
+        <MetricCard
+          :icon="CircleCheck"
+          :value="stats.pending_report_review"
+          label="待审核 / 发布报告"
+          :delta="`已发布版本 ${stats.published_reports}`"
+        />
+      </div>
 
-    <div class="mid">
-      <div class="hssm-card donut-card">
-        <div class="card-title">报告处理状态分布（示例）</div>
-        <div class="donut-body">
-          <div class="donut" :style="{ background: donutGradient }">
-            <div class="donut-hole">
-              <span class="v num">{{ donutTotal }}</span>
-              <span class="l">报告总数</span>
+      <div class="mid">
+        <div class="hssm-card donut-card">
+          <div class="card-title">报告处理状态分布</div>
+          <div class="donut-body">
+            <div class="donut" :style="{ background: donutGradient }">
+              <div class="donut-hole">
+                <span class="v num">{{ donutTotal }}</span>
+                <span class="l">报告总数</span>
+              </div>
+            </div>
+            <div class="legend">
+              <div v-if="donutSegments.length === 0" class="empty-inline">暂无报告</div>
+              <div v-for="seg in donutSegments" :key="seg.label" class="legend-row">
+                <span class="dot" :style="{ background: seg.color }" />
+                <span class="name">{{ seg.label }}</span>
+                <span class="val num">{{ seg.value }}</span>
+              </div>
             </div>
           </div>
-          <div class="legend">
-            <div v-for="seg in donutSegments" :key="seg.label" class="legend-row">
-              <span class="dot" :style="{ background: seg.color }" />
-              <span class="name">{{ seg.label }}</span>
-              <span class="val num">{{ seg.value }}</span>
+        </div>
+
+        <div class="hssm-card bar-card">
+          <div class="card-title">近 14 天报告处理趋势</div>
+          <div v-if="dailyTotal === 0" class="empty-area trend-empty">近 14 天暂无新上传报告</div>
+          <div v-else class="bars">
+            <div
+              v-for="item in stats.ocr_daily"
+              :key="item.date"
+              class="bar-col"
+              :title="`${item.date} · ${item.count} 份`"
+            >
+              <div
+                class="bar"
+                :style="{ height: `${Math.round((item.count / dailyMax) * 104)}px` }"
+              />
+            </div>
+          </div>
+          <div class="x-labels">
+            <span>{{ formatDay(stats.ocr_daily[0]?.date ?? '') }}</span>
+            <span>{{ formatDay(stats.ocr_daily[6]?.date ?? '') }}</span>
+            <span>{{ formatDay(stats.ocr_daily[13]?.date ?? '') }}</span>
+          </div>
+        </div>
+
+        <div class="hssm-card ai-card">
+          <div class="card-title">AI 分析任务状态</div>
+          <div class="ai-rows">
+            <div v-for="row in aiRows" :key="row.label" class="ai-row">
+              <span class="dot" :style="{ background: row.color }" />
+              <span class="name">{{ row.label }}</span>
+              <span class="val num">{{ row.value }}</span>
             </div>
           </div>
         </div>
       </div>
 
-      <div class="hssm-card bar-card">
-        <div class="card-title">近 14 天报告处理趋势（示例）</div>
-        <div class="bars">
+      <div class="bottom">
+        <div class="hssm-card table-card">
+          <div class="table-head">
+            <span class="th name">姓名</span>
+            <span class="th">性别</span>
+            <span class="th grow">最近AI分析</span>
+            <span class="th">AI分析状态</span>
+            <span class="th">操作</span>
+          </div>
           <div
-            v-for="(h, i) in trendBars"
-            :key="i"
-            class="bar"
-            :style="{ height: `${h}px` }"
-          />
-        </div>
-        <div class="x-labels">
-          <span>10-05</span><span>10-08</span><span>10-11</span><span>10-14</span><span>10-18</span>
-        </div>
-      </div>
-
-      <div class="hssm-card ai-card">
-        <div class="card-title">AI 分析任务状态（示例）</div>
-        <div class="ai-rows">
-          <div v-for="row in aiTaskStats" :key="row.label" class="ai-row">
-            <span class="dot" :style="{ background: row.color }" />
-            <span class="name">{{ row.label }}</span>
-            <span class="val num">{{ row.value }}</span>
+            v-for="c in stats.recent_customers"
+            :key="c.id"
+            class="table-row"
+            @click="goCustomer(c.id, c.latest_case?.id)"
+          >
+            <span class="td name" :title="c.name">{{ c.name }}</span>
+            <span class="td">{{ genderLabel(c.gender) }}</span>
+            <span class="td grow">{{ c.latest_case?.name ?? '—' }}</span>
+            <span class="td">
+              <StatusBadge
+                v-if="c.latest_case"
+                state="unassessed"
+                :label="caseStatusLabel(c.latest_case.status)"
+              />
+              <span v-else>—</span>
+            </span>
+            <span class="td">
+              <a class="a-link" @click.stop="goCustomer(c.id, c.latest_case?.id)">查看</a>
+            </span>
+          </div>
+          <div v-if="stats.recent_customers.length === 0" class="empty-area">
+            暂无客户，点击右上角「新建客户」开始
           </div>
         </div>
-        <div class="divider" />
-        <a class="a-link" @click="pendingFeature('AI 任务列表')">查看全部任务 →</a>
-      </div>
-    </div>
 
-    <div class="bottom">
-      <div class="hssm-card table-card">
-        <div class="table-head">
-          <span class="th">姓名</span><span class="th">性别</span>
-          <span class="th grow">最近AI分析</span><span class="th">AI分析状态</span>
-          <span class="th">操作</span>
-        </div>
-        <div
-          v-for="c in recentCustomers"
-          :key="c.id"
-          class="table-row"
-          @click="goCustomer(c.id)"
-        >
-          <span class="td name">{{ c.name }}</span>
-          <span class="td">{{ genderLabel(c.gender) }}</span>
-          <span class="td grow">{{ latestCases[c.id]?.name ?? '—' }}</span>
-          <span class="td">
-            <StatusBadge
-              v-if="latestCases[c.id]"
-              state="unassessed"
-              :label="latestCases[c.id]?.status === 'created' ? '已创建' : latestCases[c.id]!.status"
-            />
-            <span v-else class="td">—</span>
-          </span>
-          <span class="td"><a class="a-link" @click.stop="goCustomer(c.id)">查看</a></span>
-        </div>
-        <div v-if="recentCustomers.length === 0 && !loading" class="empty-area">
-          暂无客户，点击右上角「新建客户」开始
+        <div class="hssm-card task-card">
+          <div class="card-title">待处理任务</div>
+          <div v-if="stats.pending_tasks.length === 0" class="empty-area">
+            当前没有待处理任务
+          </div>
+          <button
+            v-for="task in stats.pending_tasks"
+            :key="`${task.kind}-${task.task_id}-${task.case_id}`"
+            type="button"
+            class="task-row"
+            @click="openTask(task)"
+          >
+            <el-icon class="task-icon">
+              <Close v-if="task.kind === 'ocr_failed' || task.kind === 'ai_failed'" />
+              <Document v-else-if="task.kind === 'report_review'" />
+              <DocumentCopy v-else />
+            </el-icon>
+            <span class="task-text" :title="task.title">{{ task.title }}</span>
+            <span class="task-tag">{{ TASK_TAG[task.kind] }}</span>
+          </button>
         </div>
       </div>
-
-      <div class="hssm-card tasks-card">
-        <div class="card-title">待处理任务（示例）</div>
-        <div v-for="(t, i) in sampleTasks" :key="i" class="task-row">
-          <span class="tint-box" :class="t.tint">
-            <el-icon :size="14"><component :is="t.icon" /></el-icon>
-          </span>
-          <span class="text">{{ t.text }}</span>
-          <StatusBadge
-            :state="t.tint === 'stable' ? 'stable' : t.tint === 'imbalance' ? 'imbalance' : 'subhealth'"
-            :label="t.tag"
-          />
-        </div>
-      </div>
-    </div>
-
-    <p class="page-note">
-      除「我的客户数 / 本周新增」及最近客户表为真实数据外，本页其余指标均为示例数据（对应统计
-      API 待 G2+ 实现，G1 仅客户 / AI分析数据模型）· 不展示机构经营、疗效统计、死亡率、再入院率等
-      V1 范围外指标
-    </p>
+    </template>
   </div>
 </template>
 
@@ -286,164 +324,152 @@ onMounted(() => {
 .dashboard {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
 }
 
 .btn-icon {
   margin-right: 6px;
 }
 
-.card-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--hssm-text-primary);
-  margin-bottom: 12px;
-}
-
 .metrics {
   display: flex;
-  gap: 20px;
-  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.mid,
+.bottom {
+  display: grid;
+  gap: 12px;
 }
 
 .mid {
-  display: flex;
-  gap: 20px;
-  flex-wrap: wrap;
-  align-items: flex-start;
+  grid-template-columns: 1.1fr 1.2fr 0.9fr;
 }
 
-.mid > .hssm-card {
-  padding: 16px;
+.bottom {
+  grid-template-columns: 1.6fr 1fr;
 }
 
-.donut-card {
-  width: 340px;
+.card-title {
+  padding: 12px 16px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--hssm-text-primary);
+}
+
+.donut-card,
+.bar-card,
+.ai-card,
+.task-card {
+  min-height: 196px;
 }
 
 .donut-body {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 16px;
+  padding: 16px;
 }
 
 .donut {
-  width: 130px;
-  height: 130px;
+  width: 112px;
+  height: 112px;
   border-radius: 50%;
-  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
 }
 
 .donut-hole {
-  position: absolute;
-  inset: 18px;
-  background: var(--hssm-surface);
+  width: 72px;
+  height: 72px;
   border-radius: 50%;
+  background: var(--hssm-surface);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
 }
 
 .donut-hole .v {
-  font-size: 22px;
+  font-size: 18px;
   font-weight: 700;
   color: var(--hssm-text-primary);
 }
 
-.donut-hole .l {
-  font-size: 10px;
+.donut-hole .l,
+.legend .name,
+.ai-row .name {
+  font-size: 12px;
   color: var(--hssm-text-secondary);
 }
 
-.legend {
+.legend,
+.ai-rows {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 8px;
+  flex: 1;
 }
 
 .legend-row,
 .ai-row {
   display: flex;
   align-items: center;
-  gap: 7px;
-  font-size: 12px;
+  gap: 8px;
 }
 
-.dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.legend-row .name,
-.ai-row .name {
-  color: var(--hssm-text-secondary);
-}
-
-.legend-row .val,
+.legend .val,
 .ai-row .val {
-  font-weight: 600;
+  margin-left: auto;
+  font-size: 13px;
   color: var(--hssm-text-primary);
 }
 
-.bar-card {
-  flex: 1;
-  min-width: 320px;
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
 }
 
 .bars {
   display: flex;
   align-items: flex-end;
-  gap: 8px;
-  height: 118px;
+  gap: 6px;
+  height: 112px;
+  padding: 16px 16px 0;
+}
+
+.bar-col {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  height: 104px;
 }
 
 .bar {
-  flex: 1;
-  max-width: 24px;
+  width: 100%;
+  min-height: 0;
   background: var(--hssm-primary);
-  border-radius: 3px 3px 0 0;
+  border-radius: 2px 2px 0 0;
 }
 
 .x-labels {
   display: flex;
   justify-content: space-between;
-  font-size: 10px;
-  font-family: var(--hssm-font-num);
+  padding: 8px 16px 16px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
-  margin-top: 8px;
 }
 
-.ai-card {
-  width: 300px;
+.ai-card .ai-rows {
+  padding: 16px;
 }
 
-.ai-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.divider {
-  height: 1px;
-  background: var(--hssm-border);
-  margin: 12px 0 10px;
-}
-
-.bottom {
-  display: flex;
-  gap: 20px;
-  flex-wrap: wrap;
-  align-items: flex-start;
-}
-
-.table-card {
-  flex: 1;
-  min-width: 480px;
+.table-card,
+.task-card {
   overflow: hidden;
 }
 
@@ -456,7 +482,7 @@ onMounted(() => {
 }
 
 .table-head {
-  height: 38px;
+  height: 36px;
   background: var(--hssm-surface-alt);
 }
 
@@ -464,8 +490,13 @@ onMounted(() => {
   font-size: 12px;
   font-weight: 500;
   color: var(--hssm-text-muted);
-  width: 70px;
+  width: 88px;
   flex-shrink: 0;
+}
+
+.th.name,
+.td.name {
+  width: 140px;
 }
 
 .th.grow,
@@ -478,7 +509,7 @@ onMounted(() => {
 }
 
 .table-row {
-  height: 41px;
+  height: 40px;
   border-top: 1px solid var(--hssm-border);
   cursor: pointer;
 }
@@ -488,9 +519,9 @@ onMounted(() => {
 }
 
 .td {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--hssm-text-secondary);
-  width: 70px;
+  width: 88px;
   flex-shrink: 0;
 }
 
@@ -498,65 +529,84 @@ onMounted(() => {
   font-size: 13px;
   font-weight: 500;
   color: var(--hssm-text-primary);
-}
-
-.empty-area {
-  padding: 24px;
-  text-align: center;
-  font-size: 12px;
-  color: var(--hssm-text-muted);
-}
-
-.tasks-card {
-  width: 380px;
-  padding: 16px;
-}
-
-.task-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 7px 0;
-}
-
-.tint-box {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.tint-box.stable {
-  background: var(--hssm-state-stable-tint);
-  color: var(--hssm-state-stable);
-}
-
-.tint-box.subhealth {
-  background: var(--hssm-state-subhealth-tint);
-  color: var(--hssm-state-subhealth);
-}
-
-.tint-box.imbalance {
-  background: var(--hssm-state-imbalance-tint);
-  color: var(--hssm-state-imbalance);
-}
-
-.task-row .text {
-  flex: 1;
-  min-width: 0;
-  font-size: 12px;
-  color: var(--hssm-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.page-note {
-  margin: 0;
-  font-size: 11px;
+.task-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-top: 1px solid var(--hssm-border);
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+
+.task-row:hover,
+.task-row:focus-visible {
+  background: var(--hssm-surface-alt);
+}
+
+.task-row:focus-visible {
+  outline: 2px solid var(--hssm-primary);
+  outline-offset: -2px;
+}
+
+.task-icon {
+  color: var(--hssm-text-secondary);
+}
+
+.task-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--hssm-text-primary);
+}
+
+.task-tag {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--hssm-task-action);
+  background: var(--hssm-task-action-tint);
+  padding: 2px 6px;
+  border-radius: var(--hssm-radius-sm);
+}
+
+.empty-area,
+.empty-inline {
+  padding: 24px 16px;
+  text-align: center;
+  font-size: 12px;
   color: var(--hssm-text-muted);
+}
+
+.empty-inline {
+  padding: 0;
+  text-align: left;
+}
+
+.trend-empty {
+  min-height: 132px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (max-width: 1280px) {
+  .metrics,
+  .mid,
+  .bottom {
+    display: flex;
+    flex-direction: column;
+  }
 }
 </style>

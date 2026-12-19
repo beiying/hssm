@@ -92,6 +92,13 @@ function ownership(row: AdminRuleRow): string {
   return row.priority_label ?? ''
 }
 
+function statusLabel(status: string): string {
+  if (status === 'active') return '生效'
+  if (status === 'draft') return '草稿'
+  if (status === 'retired') return '已停用'
+  return status
+}
+
 // ---------------- 编辑（表单 + JSON 双模式） ----------------
 
 const editorOpen = ref(false)
@@ -344,7 +351,6 @@ async function handleApprove(evidenceRef: string, note: string): Promise<void> {
 <template>
   <div class="admin-rules">
     <PageHeader
-      title="规则管理"
       subtitle="界面全编辑（版本化 + 回滚 + 审计）；激活新版只影响下一次计算，已算快照与已发布报告逐字不变"
     >
       <template #actions>
@@ -392,11 +398,11 @@ async function handleApprove(evidenceRef: string, note: string): Promise<void> {
       <el-table-column label="归属" min-width="90">
         <template #default="{ row }">{{ ownership(row) }}</template>
       </el-table-column>
-      <el-table-column prop="version" label="版本" width="100" />
-      <el-table-column label="状态" width="80">
+      <el-table-column prop="version" label="版本" min-width="128" show-overflow-tooltip />
+      <el-table-column label="状态" width="88">
         <template #default="{ row }">
           <el-tag size="small" :type="row.status === 'active' ? 'success' : row.status === 'draft' ? 'info' : 'warning'">
-            {{ row.status }}
+            {{ statusLabel(row.status) }}
           </el-tag>
         </template>
       </el-table-column>
@@ -527,7 +533,7 @@ async function handleApprove(evidenceRef: string, note: string): Promise<void> {
         <el-table-column label="状态" width="80">
           <template #default="{ row }">
             <el-tag size="small" :type="row.status === 'active' ? 'success' : row.status === 'draft' ? 'info' : 'warning'">
-              {{ row.status }}
+              {{ statusLabel(row.status) }}
             </el-tag>
           </template>
         </el-table-column>
@@ -606,7 +612,7 @@ async function handleApprove(evidenceRef: string, note: string): Promise<void> {
 
 .hint-inline {
   margin-left: 10px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
 }
 

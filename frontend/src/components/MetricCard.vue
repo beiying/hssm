@@ -7,10 +7,8 @@ withDefaults(
     value: string | number
     label: string
     delta?: string
-    /** 示例标记：无真实后端数据的指标必须显式标注（不得伪装真实统计） */
-    demo?: boolean
   }>(),
-  { demo: false, delta: '' }
+  { delta: '' }
 )
 </script>
 
@@ -18,9 +16,8 @@ withDefaults(
   <div class="metric-card hssm-card">
     <div class="top">
       <div class="icon-box">
-        <el-icon :size="20"><component :is="icon" /></el-icon>
+        <el-icon :size="18"><component :is="icon" /></el-icon>
       </div>
-      <span v-if="demo" class="demo-tag">示例</span>
     </div>
     <div class="value num">{{ value }}</div>
     <div class="label">{{ label }}</div>
@@ -31,11 +28,11 @@ withDefaults(
 <style scoped>
 .metric-card {
   flex: 1;
-  min-width: 220px;
-  padding: 18px;
+  min-width: 180px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
 }
 
 .top {
@@ -45,9 +42,9 @@ withDefaults(
 }
 
 .icon-box {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--hssm-radius-btn);
   background: var(--hssm-primary-tint);
   color: var(--hssm-primary);
   display: flex;
@@ -55,16 +52,8 @@ withDefaults(
   justify-content: center;
 }
 
-.demo-tag {
-  background: var(--hssm-state-unassessed-tint);
-  color: var(--hssm-state-unassessed);
-  font-size: 10px;
-  padding: 2px 6px;
-  border-radius: var(--hssm-radius-sm);
-}
-
 .value {
-  font-size: 26px;
+  font-size: 24px;
   font-weight: 700;
   color: var(--hssm-text-primary);
 }
@@ -75,7 +64,7 @@ withDefaults(
 }
 
 .delta {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
 }
 </style>

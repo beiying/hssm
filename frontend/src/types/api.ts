@@ -1290,3 +1290,71 @@ export interface AdminApprovalResult {
   is_demo: boolean
   evidence_ref: string
 }
+
+export interface DashboardOcrStatusCounts {
+  pending: number
+  parsing: number
+  waiting_review: number
+  confirmed: number
+  calculable: number
+  failed: number
+  cancelled: number
+}
+
+export interface DashboardAiStatusCounts {
+  pending: number
+  running: number
+  succeeded: number
+  failed: number
+  cancelled: number
+  expired: number
+}
+
+export interface DashboardDailyCount {
+  date: string
+  count: number
+}
+
+export interface DashboardLatestCase {
+  id: number
+  name: string
+  status: string
+}
+
+export interface DashboardRecentCustomer {
+  id: number
+  name: string
+  gender: Gender | null
+  created_at: string
+  latest_case: DashboardLatestCase | null
+}
+
+export type DashboardTaskKind = 'ocr_review' | 'ocr_failed' | 'report_review' | 'ai_failed'
+
+export interface DashboardPendingTask {
+  kind: DashboardTaskKind
+  title: string
+  customer_id: number
+  customer_name: string
+  case_id: number
+  case_name: string
+  task_id: number | null
+  created_at: string
+}
+
+export interface DashboardStats {
+  customer_total: number
+  weekly_new: number
+  pending_reports: number
+  uploaded_today: number
+  ocr_waiting_review: number
+  ocr_low_confidence_rows: number
+  pending_report_review: number
+  published_reports: number
+  ocr_total: number
+  ocr_status_counts: DashboardOcrStatusCounts
+  ocr_daily: DashboardDailyCount[]
+  ai_status_counts: DashboardAiStatusCounts
+  pending_tasks: DashboardPendingTask[]
+  recent_customers: DashboardRecentCustomer[]
+}

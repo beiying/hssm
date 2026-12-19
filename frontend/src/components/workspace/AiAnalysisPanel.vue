@@ -477,7 +477,7 @@ onActivated(() => {
 .demo-mark {
   background: var(--hssm-state-unassessed-tint);
   color: var(--hssm-state-unassessed);
-  font-size: 10px;
+  font-size: 12px;
   padding: 2px 8px;
   border-radius: 4px;
   align-self: center;
@@ -513,7 +513,7 @@ onActivated(() => {
 
 .progress-note {
   margin: 0;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
 }
 
@@ -547,7 +547,7 @@ onActivated(() => {
 
 .strip-note {
   margin-left: auto;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
 }
 
@@ -587,7 +587,7 @@ onActivated(() => {
 
 .report-meta {
   flex: 0 0 auto;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
 }
 
@@ -606,7 +606,7 @@ onActivated(() => {
 
 .page-note {
   margin: 0;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.7;
   color: var(--hssm-text-muted);
 }

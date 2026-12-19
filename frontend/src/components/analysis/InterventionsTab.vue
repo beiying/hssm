@@ -445,7 +445,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 .demo-mark {
   background: var(--hssm-state-unassessed-tint);
   color: var(--hssm-state-unassessed);
-  font-size: 10px;
+  font-size: 12px;
   padding: 2px 8px;
   border-radius: 4px;
 }
@@ -535,7 +535,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 }
 
 .badge-source {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   padding: 1px 6px;
   border-radius: 4px;
@@ -570,7 +570,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 
 /* 优先级徽标：颜色+文字双通道（优先=风险橙 / 建议=亚健康黄 / 可选=主色青） */
 .pr-tag {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   padding: 2px 10px;
   border-radius: 999px;
@@ -605,7 +605,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 14px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
 }
 
@@ -628,14 +628,14 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 .review-flag {
   background: var(--hssm-state-subhealth-tint);
   color: var(--hssm-state-subhealth);
-  font-size: 10px;
+  font-size: 12px;
   padding: 2px 8px;
   border-radius: 4px;
 }
 
 .filtered-line {
   margin: 0;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
 }
 
@@ -646,7 +646,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 
 .card-foot-note {
   margin: 0;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.6;
   color: var(--hssm-text-muted);
   border-top: 1px solid var(--hssm-border);
@@ -683,13 +683,13 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 
 .empty-reason {
   margin: 2px 0 0;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
 }
 
 .page-note {
   margin: 0;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.7;
   color: var(--hssm-text-muted);
 }
@@ -752,7 +752,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 
 .drawer-note {
   margin: 12px 0 0;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.7;
   color: var(--hssm-text-muted);
 }

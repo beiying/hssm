@@ -39,7 +39,7 @@ const { setContext } = usePageContext()
 const caseContext = useCaseContextStore()
 
 const tasks = ref<OcrTaskListItem[]>([])
-const loading = ref(false)
+const loading = ref(true)
 const loadError = ref(false)
 const filter = ref<FilterKey>('all')  // 默认全部（用户 2026-12-04 指定）
 /** 客户/案例筛选（前端级联：任务列表自带上下文，零后端查询） */
@@ -92,13 +92,24 @@ const shown = computed(() =>
   )
 )
 
+const pageSize = 20
+const currentPage = ref(1)
+const pagedShown = computed(() => {
+  const start = (currentPage.value - 1) * pageSize
+  return shown.value.slice(start, start + pageSize)
+})
+
+watch([filter, customerFilter, caseFilter], () => {
+  currentPage.value = 1
+})
+
 const waitingCount = computed(
   () => tasks.value.filter((t) => t.status === 'waiting_review').length
 )
 
 function taskBadge(status: OcrStatus): { state: StateKey; label: string } {
   if (status === 'failed') return { state: 'imbalance', label: OCR_STATUS_LABELS[status] }
-  if (status === 'waiting_review') return { state: 'subhealth', label: OCR_STATUS_LABELS[status] }
+  if (status === 'waiting_review') return { state: 'unassessed', label: OCR_STATUS_LABELS[status] }
   if (status === 'confirmed' || status === 'calculable')
     return { state: 'stable', label: OCR_STATUS_LABELS[status] }
   return { state: 'unassessed', label: OCR_STATUS_LABELS[status] }
@@ -248,8 +259,7 @@ onActivated(async () => {
   <div class="list-page">
     <PageHeader
       v-if="page && !isFixed"
-      title="OCR 校验"
-      :subtitle="`待校验 ${waitingCount} 项 · 低置信 / 超出参考范围 / 未映射指标需逐条人工处置`"
+      :subtitle="loading ? '正在加载校验队列' : `待校验 ${waitingCount} 项 · 低置信 / 超出参考范围 / 未映射指标需逐条人工处置`"
     >
       <template #actions>
         <el-select
@@ -307,7 +317,7 @@ onActivated(async () => {
         <span class="th w-status">状态</span><span class="th w-time">时间</span>
         <span class="th w-op">操作</span>
       </div>
-      <div v-for="t in shown" :key="t.id" class="t-row" :class="{ deselected: filter === 'all' && t.status === 'calculable' && !t.selected_for_analysis }">
+      <div v-for="t in pagedShown" :key="t.id" class="t-row" :class="{ deselected: filter === 'all' && t.status === 'calculable' && !t.selected_for_analysis }">
         <span v-if="showSelection" class="td w-check">
           <el-checkbox
             v-if="t.status === 'calculable'"
@@ -357,7 +367,7 @@ onActivated(async () => {
       </div>
       <EmptyState
         v-if="shown.length === 0 && !loading"
-        title="暂无待校验任务"
+        :title="filter === 'waiting_review' ? '暂无待校验任务' : '暂无校验任务'"
         :desc="
           isFixed
             ? '当前筛选条件下没有任务，可切换「全部」查看该AI分析的全部报告'
@@ -366,6 +376,16 @@ onActivated(async () => {
             : '在客户详情上传检测报告后，解析完成的任务会出现在这里'
         "
       />
+      <div v-if="shown.length > pageSize" class="pagination">
+        <span class="page-info">共 {{ shown.length }} 条 · 每页 {{ pageSize }} 条</span>
+        <el-pagination
+          layout="prev, pager, next"
+          :total="shown.length"
+          :page-size="pageSize"
+          :current-page="currentPage"
+          @current-change="(page: number) => { currentPage = page }"
+        />
+      </div>
       <p class="foot-note">
         校验门禁：全部待校验行处置完成方可确认；「可计算」仅表示数据资格，不构成任何医学结论。
         参与分析：勾选的报告才进入 AI 分析（已校验默认全部选中），取消勾选的报告其指标同步从指标页与报告中排除。
@@ -476,7 +496,7 @@ onActivated(async () => {
 }
 
 .td.ctx .case {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
 }
 
@@ -510,16 +530,28 @@ onActivated(async () => {
 .demo-mark {
   background: var(--hssm-state-unassessed-tint);
   color: var(--hssm-state-unassessed);
-  font-size: 10px;
+  font-size: 12px;
   padding: 1px 6px;
   border-radius: 4px;
+}
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+}
+
+.page-info {
+  font-size: 12px;
+  color: var(--hssm-text-muted);
 }
 
 .foot-note {
   margin: 10px 0 0;
   padding-top: 10px;
   border-top: 1px solid var(--hssm-border);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
 }
 </style>

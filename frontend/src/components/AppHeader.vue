@@ -13,14 +13,15 @@ const { pageContext } = usePageContext()
 
 const keyword = ref('')
 
-const roleLabel = computed(() =>
-  auth.user?.role === 'health_manager' ? '健康管理师' : '医生'
-)
+const roleLabel = computed(() => {
+  if (auth.user?.role === 'admin') return '管理员'
+  return auth.user?.role === 'health_manager' ? '健康管理师' : '医生'
+})
 const initial = computed(() => auth.user?.display_name?.charAt(0) ?? '用')
 
 // 路由默认标题 → 页面可通过 usePageContext 覆盖
 watch(
-  () => route.fullPath,
+  () => route.path,
   () => {
     pageContext.title = typeof route.meta.title === 'string' ? route.meta.title : ''
     pageContext.context =
@@ -60,9 +61,10 @@ function handleUserCommand(cmd: string): void {
 
     <div class="right">
       <el-input
+        v-if="route.path !== '/customers'"
         v-model="keyword"
         class="search"
-        placeholder="搜索客户 / AI分析"
+        placeholder="搜索客户"
         :prefix-icon="Search"
         @keyup.enter="handleSearch"
       />
@@ -101,7 +103,7 @@ function handleUserCommand(cmd: string): void {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 24px;
+  padding: 0 20px;
 }
 
 .left {
@@ -112,7 +114,7 @@ function handleUserCommand(cmd: string): void {
 }
 
 .page-title {
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--hssm-text-primary);
   white-space: nowrap;
@@ -141,8 +143,8 @@ function handleUserCommand(cmd: string): void {
 }
 
 .icon-btn {
-  width: 24px;
-  height: 24px;
+  width: 32px;
+  height: 32px;
   border: none;
   background: transparent;
   color: var(--hssm-text-secondary);
@@ -195,7 +197,7 @@ function handleUserCommand(cmd: string): void {
 }
 
 .user-col .role {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--hssm-text-secondary);
 }
 

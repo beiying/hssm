@@ -12,6 +12,7 @@ const route = useRoute()
 const auth = useAuthStore()
 
 const formRef = ref<FormInstance>()
+const passwordRef = ref<{ focus: () => void }>()
 const loading = ref(false)
 const form = ref({ username: '', password: '' })
 
@@ -42,6 +43,7 @@ async function handleLogin(): Promise<void> {
       const body = err.response.data as ApiErrorBody | undefined
       ElMessage.error(body?.message ?? '用户名或密码错误')
       form.value.password = ''
+      passwordRef.value?.focus()
     } else {
       ElMessage.error('登录失败，请稍后重试')
     }
@@ -61,7 +63,7 @@ async function handleLogin(): Promise<void> {
           <span class="s">健康决策操作系统 V1.0</span>
         </div>
       </div>
-      <h1 class="headline">让每一份健康数据，都成为可执行的决策</h1>
+      <h1 class="headline">让每一份健康数据，<br />都成为可执行的决策</h1>
       <p class="desc">
         面向医生与健康管理师的 AI
         健康决策辅助平台：报告结构化 → 八大系统状态 → 三维医学解释 → 五大干预 →
@@ -104,6 +106,7 @@ async function handleLogin(): Promise<void> {
               <span class="forgot">请联系管理员重置</span>
             </div>
             <el-input
+              ref="passwordRef"
               v-model="form.password"
               size="large"
               type="password"
@@ -146,7 +149,7 @@ async function handleLogin(): Promise<void> {
   flex-direction: column;
   gap: 28px;
   padding: 0 64px;
-  background: linear-gradient(180deg, var(--hssm-primary-tint) 0%, var(--hssm-bg) 100%);
+  background: var(--hssm-primary-tint);
 }
 
 /* 原型内容在 900 高度内近似垂直居中（LogoRow y=280） */
@@ -163,7 +166,7 @@ async function handleLogin(): Promise<void> {
 .logo {
   width: 44px;
   height: 44px;
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--hssm-primary);
   color: #fff;
   font-size: 20px;
@@ -191,7 +194,7 @@ async function handleLogin(): Promise<void> {
 
 .headline {
   margin: 0;
-  max-width: 297px;
+  max-width: 100%;
   font-size: 28px;
   line-height: 1.36;
   color: var(--hssm-text-primary);
@@ -250,7 +253,7 @@ async function handleLogin(): Promise<void> {
   width: 400px;
   background: var(--hssm-surface);
   border: 1px solid var(--hssm-border);
-  border-radius: 16px;
+  border-radius: var(--hssm-radius-card);
   padding: 32px;
   display: flex;
   flex-direction: column;
@@ -287,7 +290,7 @@ async function handleLogin(): Promise<void> {
 }
 
 .forgot {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
 }
 
@@ -295,11 +298,11 @@ async function handleLogin(): Promise<void> {
   width: 100%;
   height: 44px;
   font-size: 14px;
-  letter-spacing: 2px;
+  letter-spacing: 0;
 }
 
 .foot {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
   text-align: center;
 }

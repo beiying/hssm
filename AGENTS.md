@@ -2,7 +2,7 @@
 
 ## 一、先读上下文
 执行任务前优先检查当前仓库与 Git 状态，然后阅读：
-1. `docs/workflow/current-status.md` 和本次指定的 `docs/tasks/*.md`；
+1. `docs/workflow/current-status.md` 和本次指定的 `docs/tasks/*.md`；改 UI 前先读根目录 `DESIGN.md`；
 2. `docs/baseline/Master-Prompt.txt` 中对应的技术/安全/执行条款；
 3. `docs/baseline/HSSM_V1.0_PRD_V1.2.md` 中对应的业务章节（正式依据仍以同目录 DOCX 为准）；
 4. 相关源码、已有 API/migration/测试。不要依赖前一次聊天记录替代仓库事实。

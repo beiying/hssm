@@ -90,7 +90,7 @@ const initial = computed(() => auth.user?.display_name?.charAt(0) ?? '用')
 const navGroups: NavGroup[] = [
   {
     items: [
-      { label: 'Dashboard 工作台', icon: Odometer, to: '/' },
+      { label: '工作台', icon: Odometer, to: '/' },
       { label: '客户列表', icon: User, to: '/customers' },
       // 客户信息 = 建档向导起点（新客户）；OCR 校验 = 跨客户全局队列（工作区内另有固定到当前案例的「OCR 校验」Tab）
       { label: '客户信息', icon: Files, to: '/customer-intake' },
@@ -187,6 +187,7 @@ function handleUserAction(action: 'profile' | 'logout'): void {
   display: flex;
   flex-direction: column;
   background: var(--hssm-surface);
+  border-right: 1px solid var(--hssm-border);
 }
 
 .brand {
@@ -194,14 +195,14 @@ function handleUserAction(action: 'profile' | 'logout'): void {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 20px;
+  padding: 0 16px;
   flex-shrink: 0;
 }
 
 .logo {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
   background: var(--hssm-primary);
   color: #fff;
   font-size: 16px;
@@ -224,7 +225,7 @@ function handleUserAction(action: 'profile' | 'logout'): void {
 }
 
 .brand-name .s {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--hssm-text-secondary);
 }
 
@@ -244,7 +245,7 @@ function handleUserAction(action: 'profile' | 'logout'): void {
 }
 
 .group-title {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--hssm-text-muted);
   padding: 10px 0 2px;
@@ -325,7 +326,7 @@ function handleUserAction(action: 'profile' | 'logout'): void {
 }
 
 .user-col .role {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-secondary);
 }
 

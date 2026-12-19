@@ -15,7 +15,7 @@ import { CITATION_KIND_LABELS, EVIDENCE_MODE_LABELS } from '@/types/api'
 
 /** 系统管理总览：三类资产计数（演示/正式分计）+ AI Provider 与依据模式现状（只读）+ 全量重嵌入入口。 */
 
-const loading = ref(false)
+const loading = ref(true)
 const aiConfig = ref<AdminAiConfig | null>(null)
 const prompts = ref<AdminPromptSummary[]>([])
 const knowledgeDocs = ref<AdminKnowledgeDoc[]>([])
@@ -29,6 +29,19 @@ const FAMILY_LABELS: Record<AdminRuleFamily, string> = {
   state: '状态规则',
   risk: '风险规则',
   intervention: '干预规则',
+}
+
+const PROMPT_KEY_LABELS: Record<string, string> = {
+  full_analysis_state_system: '八大系统状态（系统提示词）',
+  full_analysis_state_user: '八大系统状态（用户消息）',
+  full_analysis_decision_system: '风险与干预决策（系统提示词）',
+  full_analysis_decision_user: '风险与干预决策（用户消息）',
+  full_analysis_knowledge_system: '专业解读（系统提示词）',
+  full_analysis_knowledge_user: '专业解读（用户消息）',
+}
+
+function promptLabel(key: string): string {
+  return PROMPT_KEY_LABELS[key] ?? key
 }
 
 const ruleStats = computed(() =>
@@ -143,7 +156,7 @@ async function reembedAll(): Promise<void> {
 
 <template>
   <div class="admin-home">
-    <PageHeader title="系统管理总览" subtitle="最小管理台（D14 登记）：规则 / 知识库 / Prompt 三类资产与规则转正台账入口" />
+    <PageHeader subtitle="最小管理台（D14 登记）：规则 / 知识库 / Prompt 三类资产与规则转正台账入口" />
 
     <el-alert
       class="boundary"
@@ -164,17 +177,17 @@ async function reembedAll(): Promise<void> {
         class="card"
       >
         <div class="card-title">{{ stat.label }}</div>
-        <div class="metric">{{ stat.activeCount }}<span class="unit"> 生效</span></div>
-        <div class="sub">共 {{ stat.total }} 条 · 演示 {{ stat.demoCount }} / 正式 {{ stat.formalCount }}</div>
+        <div class="metric">{{ loading ? '—' : stat.activeCount }}<span class="unit"> 生效</span></div>
+        <div class="sub">共 {{ loading ? '—' : stat.total }} 条 · 演示 {{ loading ? '—' : stat.demoCount }} / 正式 {{ loading ? '—' : stat.formalCount }}</div>
         <router-link class="a-link" to="/admin/rules">进入规则管理 →</router-link>
       </el-card>
 
       <el-card shadow="never" class="card">
         <div class="card-title">知识库文档</div>
-        <div class="metric">{{ knowledgeStats.activeCount }}<span class="unit"> 生效</span></div>
+        <div class="metric">{{ loading ? '—' : knowledgeStats.activeCount }}<span class="unit"> 生效</span></div>
         <div class="sub">
-          共 {{ knowledgeStats.total }} 篇（{{ knowledgeStats.chunkCount }} 块）· 正式
-          {{ knowledgeStats.formalCount }}
+          共 {{ loading ? '—' : knowledgeStats.total }} 篇（{{ loading ? '—' : knowledgeStats.chunkCount }} 块）· 正式
+          {{ loading ? '—' : knowledgeStats.formalCount }}
         </div>
         <!-- 规则型文档按子类计数（Knowledge-evidence-mode：每次分析全量投喂） -->
         <div class="rule-docs">
@@ -188,10 +201,10 @@ async function reembedAll(): Promise<void> {
 
       <el-card shadow="never" class="card">
         <div class="card-title">Prompt 模板</div>
-        <div class="metric">{{ promptStats.total }}<span class="unit"> 个 key</span></div>
-        <div class="sub">演示 {{ promptStats.demoCount }} / 正式 {{ promptStats.formalCount }}</div>
+        <div class="metric">{{ loading ? '—' : promptStats.total }}<span class="unit"> 个 key</span></div>
+        <div class="sub">演示 {{ loading ? '—' : promptStats.demoCount }} / 正式 {{ loading ? '—' : promptStats.formalCount }}</div>
         <div v-for="p in prompts" :key="p.key" class="prompt-line">
-          {{ p.key }}：v{{ p.active_version ?? '—' }}
+          {{ promptLabel(p.key) }}：v{{ p.active_version ?? '—' }}
           <el-tag size="small" :type="p.is_demo ? 'warning' : 'success'">
             {{ p.is_demo ? '演示' : '正式' }}
           </el-tag>
@@ -399,7 +412,7 @@ async function reembedAll(): Promise<void> {
 
 .page-note {
   margin: 4px 0 0;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
 }
 </style>

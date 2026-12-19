@@ -629,12 +629,12 @@ onMounted(async () => {
 
 .cols {
   display: grid;
-  grid-template-columns: 766px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr);
   gap: 12px;
   align-items: start;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1360px) {
   .cols {
     grid-template-columns: 1fr;
   }

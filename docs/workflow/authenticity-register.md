@@ -17,10 +17,10 @@
 | 客户 CRUD、搜索、owner 隔离 | ✅ | 越权 404 实测 |
 | 分析案例 CRUD、归属校验 | ✅ | 同上 |
 | 审计（login/view_sensitive_data/created 等） | ✅ | `hssm.audit_logs` 实际落库验证 |
-| Dashboard「我的客户数/本周新增/最近客户表」 | ✅ | 来自 /customers、/cases 真实数据 |
+| Dashboard「我的客户数/本周新增/最近客户表」 | ✅ | 来自 `GET /api/v1/dashboard` 真实聚合 |
 | 前端 4 页（登录/工作台/客户列表/客户详情） | ✅ | 构建+截图+浏览器复核通过 |
 | 数据库 | 🔧 | 共享库 dj_studio 独立 schema `hssm`（Aliyun RDS 真实实例）；生产建议独立实例 |
-| Dashboard 其余指标与图表（待处理报告/OCR/审核数、环形图/柱状图/AI 任务/待办卡） | 🎭 | DemoTag+（示例）+页底注释；统计 API 随 G2+/G6+ 落地 |
+| Dashboard 其余指标与图表（待处理报告/OCR/审核数、环形图/柱状图/AI 任务/待办卡） | ✅ | 来自 `GET /api/v1/dashboard`；无数据为 0 / 空态，禁止示例数字 |
 | 机构内数据共享可见范围 | ⬜ | PRD 留待实施方案 |
 | 个人中心 / 通知中心 | ⬜ | 点击提示待实现 |
 

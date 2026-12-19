@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import {
   CITATION_KIND_LABELS,
+  GENDER_LABELS,
   REPORT_CITATION_FROM_LABELS,
   STATE_LEVEL_LABELS,
   type ReportCitation,
@@ -9,6 +10,7 @@ import {
   type ReportContent,
   type ReportIndicatorRow,
   type ReportInterventionCategory,
+  type Gender,
   type ReportStateSystem,
 } from '@/types/api'
 
@@ -29,6 +31,11 @@ const DIMENSION_LABELS: Record<string, string> = {
   clinical: '临床解释',
   functional: '功能医学解释',
   longevity: '长寿医学解释',
+}
+
+function genderLabel(value: string | null): string {
+  if (!value) return '—'
+  return GENDER_LABELS[value as Gender] ?? value
 }
 
 function stateLabel(value: string | null): string {
@@ -89,7 +96,7 @@ const filledCategories = computed(() =>
       <h3>一、客户基本信息与数据来源</h3>
       <div class="r-kv">
         <span class="kv-label">客户</span><span>{{ content.customer.name }}</span>
-        <span class="kv-label">性别</span><span>{{ content.customer.gender ?? '—' }}</span>
+        <span class="kv-label">性别</span><span>{{ genderLabel(content.customer.gender) }}</span>
         <span class="kv-label">检测日期</span><span>{{ content.customer.case_date }}</span>
         <span class="kv-label">AI分析</span><span>{{ content.customer.case_name }}</span>
       </div>
@@ -301,7 +308,7 @@ const filledCategories = computed(() =>
   border: 1px solid var(--hssm-border, #e5eaf0);
   border-radius: 4px;
   padding: 0 4px;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--hssm-text-secondary, #758394);
   margin-left: 4px;
 }

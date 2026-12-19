@@ -226,12 +226,12 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 
     <template v-else>
       <!-- 健康评分卡（仅 full_analysis 成功任务；D15 登记演示公式） -->
-      <div v-if="score !== null" class="hssm-card score-card">
+      <div v-if="score !== null" class="hssm-card score-card" :class="{ subdued: assessedCount < 4 }">
         <div class="score-left">
           <span class="score-num">{{ score }}</span>
           <div class="score-meta">
             <el-tag
-              :type="score >= 90 ? 'success' : score >= 80 ? 'primary' : score >= 70 ? 'warning' : 'danger'"
+              :type="score >= 90 ? 'success' : score >= 80 ? 'info' : score >= 70 ? 'warning' : 'danger'"
               effect="dark"
               size="small"
             >
@@ -533,25 +533,30 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 }
 
 .band-0 {
-  background: var(--hssm-state-risk);
+  background: var(--hssm-state-risk-tint);
 }
 
 .band-1 {
-  background: var(--hssm-state-subhealth);
+  background: var(--hssm-state-subhealth-tint);
 }
 
 .band-2 {
-  background: var(--hssm-primary);
+  background: var(--hssm-accent-5-tint);
 }
 
 .band-3 {
-  background: var(--hssm-state-stable);
+  background: var(--hssm-state-stable-tint);
 }
 
 .band-label {
-  font-size: 10px;
-  color: #fff;
+  font-size: 12px;
+  color: var(--hssm-text-primary);
   white-space: nowrap;
+}
+
+.score-card.subdued .score-num {
+  font-size: 28px;
+  color: var(--hssm-text-secondary);
 }
 
 .band-marker {
@@ -600,7 +605,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 
 .formula-note {
   margin-left: auto;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
   color: var(--hssm-text-muted);
 }
@@ -625,7 +630,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 .demo-mark {
   background: var(--hssm-state-unassessed-tint);
   color: var(--hssm-state-unassessed);
-  font-size: 10px;
+  font-size: 12px;
   padding: 2px 8px;
   border-radius: 4px;
 }
@@ -704,7 +709,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 }
 
 .badge-source {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   padding: 1px 6px;
   border-radius: 4px;
@@ -733,13 +738,13 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 }
 
 .trace-meta {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
 }
 
 .page-note {
   margin: 0;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.7;
   color: var(--hssm-text-muted);
 }
@@ -767,7 +772,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 }
 
 .compare-label {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
 }
 
@@ -777,7 +782,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 }
 
 .compare-meta {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.6;
   color: var(--hssm-text-secondary);
   word-break: break-all;
@@ -815,7 +820,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 
 .code-chip {
   font-family: var(--hssm-font-num);
-  font-size: 11px;
+  font-size: 12px;
   padding: 2px 8px;
   border-radius: 4px;
   background: var(--hssm-primary-tint);
@@ -848,7 +853,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 }
 
 .ai-cite-collapse :deep(.el-collapse-item__header) {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
   height: 30px;
   line-height: 30px;
@@ -883,7 +888,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 }
 
 .cite-meta {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
 }
 
@@ -892,7 +897,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
   padding: 6px 10px;
   border-left: 3px solid var(--hssm-border);
   border-radius: 0 6px 6px 0;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.6;
   color: var(--hssm-text-secondary);
   background: #fff;
@@ -900,7 +905,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 
 .drawer-note {
   margin: 16px 0 0;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.7;
   color: var(--hssm-text-muted);
 }

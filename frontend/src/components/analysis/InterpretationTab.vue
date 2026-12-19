@@ -180,14 +180,14 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 
 .readonly-hint {
   margin-left: auto;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
 }
 
 .demo-mark {
   background: var(--hssm-state-unassessed-tint);
   color: var(--hssm-state-unassessed);
-  font-size: 10px;
+  font-size: 12px;
   padding: 2px 8px;
   border-radius: 4px;
 }
@@ -213,7 +213,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 }
 
 .group-count {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
 }
 
@@ -251,7 +251,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 }
 
 .cite-collapse :deep(.el-collapse-item__header) {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
   height: 30px;
   line-height: 30px;
@@ -292,7 +292,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 }
 
 .cite-meta {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
 }
 
@@ -301,7 +301,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
   padding: 6px 10px;
   border-left: 3px solid var(--hssm-border);
   border-radius: 0 6px 6px 0;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.6;
   color: var(--hssm-text-secondary);
   background: #fff;
@@ -354,7 +354,7 @@ watch(() => [props.caseId, props.refreshToken], () => void load(), { immediate: 
 
 .page-note {
   margin: 0;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.7;
   color: var(--hssm-text-muted);
 }

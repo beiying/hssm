@@ -65,8 +65,8 @@ function goPreview(): void {
     <template v-if="!stateGatePassed">
       <div class="hssm-card">
         <EmptyState
-          title="尚未计算八大系统状态"
-          desc="报告章节消费 State / 异常指标 / AI 解读 / 风险 / 干预的已落库结果，请先完成系统总览计算"
+          title="尚未完成 AI 分析"
+          desc="报告章节使用已落库的系统状态、异常指标、解读、风险与干预结果。请先完成 OCR 校验并运行 AI 分析。"
         >
           <el-button
             v-for="g in gate.filter((i) => !i.passed)"
@@ -94,7 +94,7 @@ function goPreview(): void {
             @click="!g.passed && goTarget(g.target)"
             @keydown.enter="!g.passed && goTarget(g.target)"
           >
-            <el-icon :color="g.passed ? '#0db5a7' : '#f56c6c'">
+            <el-icon :color="g.passed ? 'var(--hssm-primary)' : 'var(--hssm-danger)'">
               <CircleCheck v-if="g.passed" />
               <CircleClose v-else />
             </el-icon>
@@ -227,7 +227,7 @@ function goPreview(): void {
 
 <style scoped>
 .demo-banner { margin-bottom: 12px; }
-.hssm-card { background: #fff; border: 1px solid var(--hssm-border, #e5eaf0); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
+.hssm-card { background: #fff; border: 1px solid var(--hssm-border, #e5eaf0); border-radius: var(--hssm-radius-card); padding: 16px; margin-bottom: 12px; }
 .card-title { font-size: 15px; font-weight: 600; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
 .gate-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 8px; margin-bottom: 12px; }
 .gate-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--hssm-border, #e5eaf0); border-radius: 8px; font-size: 13px; cursor: default; }

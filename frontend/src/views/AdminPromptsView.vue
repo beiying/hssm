@@ -38,6 +38,13 @@ function promptLabel(key: string): string {
   return PROMPT_KEY_LABELS[key] ?? key
 }
 
+function statusLabel(status: string): string {
+  if (status === 'active') return '生效'
+  if (status === 'draft') return '草稿'
+  if (status === 'retired') return '已停用'
+  return status
+}
+
 /** 与一次分析的调用次序一致：状态 → 风险与干预 → 专业解读；每段先系统提示词再用户消息 */
 const PROMPT_CALL_ORDER = [
   'full_analysis_state_system',
@@ -252,7 +259,6 @@ async function refreshDryRunVersions(): Promise<void> {
 <template>
   <div class="admin-prompts">
     <PageHeader
-      title="Prompt 管理"
       subtitle="整段模板入库、版本化与回滚；禁词与输出完整性校验在代码层，不随模板可改"
     />
 
@@ -312,7 +318,7 @@ async function refreshDryRunVersions(): Promise<void> {
         <el-table-column label="状态" width="90">
           <template #default="{ row }">
             <el-tag size="small" :type="row.status === 'active' ? 'success' : row.status === 'draft' ? 'info' : 'warning'">
-              {{ row.status }}
+              {{ statusLabel(row.status) }}
             </el-tag>
           </template>
         </el-table-column>
@@ -443,7 +449,7 @@ async function refreshDryRunVersions(): Promise<void> {
 
 .key {
   margin-top: 2px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
 }
 
@@ -551,7 +557,7 @@ async function refreshDryRunVersions(): Promise<void> {
 
 .page-note {
   margin: 4px 0 0;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hssm-text-muted);
 }
 </style>

@@ -24,13 +24,13 @@ defineProps<{
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
-  min-height: 47px;
+  min-height: 36px;
 }
 
 .title {
   margin: 0;
-  font-size: 18px;
-  font-weight: 700;
+  font-size: 16px;
+  font-weight: 600;
   color: var(--hssm-text-primary);
 }
 
