@@ -57,7 +57,10 @@ def test_build_retrieval_rule_mode_keeps_mapped_query_and_truncation(monkeypatch
     monkeypatch.setattr(orch, "search_chunks", rec)
     snapshot = _snapshot(40)
     system_codes = {"metabolic": {"IND001", "IND002"}}
-    orch._build_retrieval(db=None, snapshot=snapshot, system_codes=system_codes, knowledge_only=False)
+    with SessionLocal() as db:
+        orch._build_retrieval(
+            db=db, snapshot=snapshot, system_codes=system_codes, knowledge_only=False
+        )
 
     q, kw = _call_by_system(rec)["metabolic"]
     assert q.startswith("代谢 指标001标准名 指标002标准名")
@@ -72,7 +75,10 @@ def test_build_retrieval_knowledge_mode_uses_all_indicators_untruncated(monkeypa
     rec = _Recorder()
     monkeypatch.setattr(orch, "search_chunks", rec)
     snapshot = _snapshot(80)  # 80 项远超 200 / 300 字
-    orch._build_retrieval(db=None, snapshot=snapshot, system_codes={}, knowledge_only=True)
+    with SessionLocal() as db:
+        orch._build_retrieval(
+            db=db, snapshot=snapshot, system_codes={}, knowledge_only=True
+        )
 
     q, kw = _call_by_system(rec)["metabolic"]
     assert q.startswith("代谢 指标000标准名:50 mg/L 指标001标准名:51 mg/L")

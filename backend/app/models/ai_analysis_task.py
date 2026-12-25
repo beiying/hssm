@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -85,6 +85,9 @@ class AiAnalysisTask(Base):
     evidence_mode: Mapped[str] = mapped_column(
         String(20), nullable=False, default=EVIDENCE_RULE_CORPUS
     )
+    # Admin-runtime-ai-settings（迁移 0021）：执行时点检索参数快照；存量行可空
+    knowledge_top_k: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    knowledge_min_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

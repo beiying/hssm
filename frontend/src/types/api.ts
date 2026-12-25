@@ -1166,12 +1166,17 @@ export const EVIDENCE_MODE_LABELS: Record<EvidenceMode, string> = {
 /** 规则型文档子类（doc_kind 中非 literature 的三项） */
 export type RuleDocKind = Exclude<CitationKind, 'literature'>
 
+export type RuntimeSettingSource = 'env' | 'admin'
+
 export interface AdminAiConfig {
   ai_provider: string
   /** 依据模式 AI_EVIDENCE_MODE（rule_corpus 默认；knowledge_only 时规则表不参与分析） */
   evidence_mode: EvidenceMode
   /** 知识模式每系统文献检索条数 AI_KNOWLEDGE_TOP_K */
   knowledge_top_k: number
+  evidence_mode_source: RuntimeSettingSource
+  knowledge_top_k_source: RuntimeSettingSource
+  knowledge_min_score_source: RuntimeSettingSource
   /** active 规则型文档按子类计数（状态 / 风险 / 干预规则） */
   rule_doc_counts: Record<RuleDocKind, number>
   /** embedding 提供方设置值（local_hash / openai_compatible） */

@@ -94,6 +94,15 @@ def client() -> TestClient:
     return TestClient(app)
 
 
+@pytest.fixture(autouse=True)
+def _clear_runtime_ai_settings(migrated_test_schema):
+    """运行时覆盖行会压过 conftest 钉死的 env 基线；每例结束后清空。"""
+    yield
+    with SessionLocal() as db:
+        db.execute(sa.text("DELETE FROM runtime_settings"))
+        db.commit()
+
+
 def _create_user(username: str, display_name: str) -> int:
     with SessionLocal() as db:
         user = User(

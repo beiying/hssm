@@ -6,10 +6,11 @@
 """
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_admin
+from app.audit import logger as audit
 from app.core.config import get_settings
 from app.db.base import get_db
 from app.knowledge.provider import get_embedding_provider
@@ -29,6 +30,7 @@ from app.schemas.admin import (
     PromptSummaryOut,
     PromptVersionIn,
     PromptVersionOut,
+    RuntimeAiSettingsIn,
     SourceName,
 )
 from app.schemas.citation import DocKind
@@ -37,6 +39,7 @@ from app.services import (
     admin_rule_service,
     approval_service,
     prompt_service,
+    runtime_settings,
 )
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
@@ -53,6 +56,7 @@ def ai_config(
     Knowledge-evidence-mode 卡 A：附依据模式 / 文献 top-k / 规则型文档按子类计数。
     """
     settings = get_settings()
+    runtime = runtime_settings.resolve_runtime_ai_settings(db)
     key = settings.deepseek_api_key
     embedding_key = settings.embedding_api_key
     try:
@@ -61,15 +65,18 @@ def ai_config(
         pending = None
     return {
         "ai_provider": settings.ai_provider,
-        "evidence_mode": settings.ai_evidence_mode,
-        "knowledge_top_k": settings.ai_knowledge_top_k,
+        "evidence_mode": runtime.evidence_mode,
+        "knowledge_top_k": runtime.knowledge_top_k,
+        "evidence_mode_source": runtime.evidence_mode_source,
+        "knowledge_top_k_source": runtime.knowledge_top_k_source,
+        "knowledge_min_score_source": runtime.knowledge_min_score_source,
         "rule_doc_counts": admin_knowledge_service.rule_doc_counts(db),
         "embedding_provider": settings.embedding_provider,
         "embedding_model": settings.embedding_model,
         "embedding_dimension": settings.embedding_dimension,
         "embedding_key_configured": bool(embedding_key),
         "embedding_key_masked": f"{embedding_key[:5]}***" if embedding_key else None,
-        "knowledge_min_score": settings.knowledge_min_score,
+        "knowledge_min_score": runtime.knowledge_min_score,
         "pending_reembed_count": pending,
         "deepseek_model": settings.deepseek_model,
         "deepseek_base_url": settings.deepseek_base_url,
@@ -78,6 +85,53 @@ def ai_config(
         "deepseek_key_configured": bool(key),
         "deepseek_key_masked": f"{key[:5]}***" if key else None,
     }
+
+
+@router.put("/ai-config/runtime")
+def update_runtime_ai_settings(
+    payload: RuntimeAiSettingsIn,
+    request: Request,
+    user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """保存依据模式 / top-k / 检索阈值。库覆盖环境默认；下一次分析与检索生效。"""
+    before = runtime_settings.resolve_runtime_ai_settings(db)
+    after = runtime_settings.save_runtime_ai_settings(
+        db,
+        user,
+        evidence_mode=payload.evidence_mode,
+        knowledge_top_k=payload.knowledge_top_k,
+        knowledge_min_score=payload.knowledge_min_score,
+    )
+    audit.record(
+        db,
+        event_type=audit.EVENT_RUNTIME_AI_SETTINGS_CHANGED,
+        user_id=user.id,
+        entity_type="runtime_settings",
+        meta={"before": before.as_dict(), "after": after.as_dict()},
+        request=request,
+    )
+    return ai_config(user=user, db=db)
+
+
+@router.post("/ai-config/runtime/reset")
+def reset_runtime_ai_settings(
+    request: Request,
+    user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """清除三项库覆盖，重新跟随 .env / Settings 默认。"""
+    before = runtime_settings.resolve_runtime_ai_settings(db)
+    after = runtime_settings.reset_runtime_ai_settings(db)
+    audit.record(
+        db,
+        event_type=audit.EVENT_RUNTIME_AI_SETTINGS_RESET,
+        user_id=user.id,
+        entity_type="runtime_settings",
+        meta={"before": before.as_dict(), "after": after.as_dict()},
+        request=request,
+    )
+    return ai_config(user=user, db=db)
 
 
 @router.get("/prompts", response_model=list[PromptSummaryOut])

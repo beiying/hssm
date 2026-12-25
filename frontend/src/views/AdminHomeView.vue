@@ -2,7 +2,16 @@
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
-import { getAiConfig, listKnowledgeDocs, listPrompts, listRules, reembedKnowledge } from '@/api/admin'
+import {
+  getAiConfig,
+  listKnowledgeDocs,
+  listPrompts,
+  listRules,
+  reembedKnowledge,
+  resetRuntimeAiSettings,
+  updateRuntimeAiSettings,
+} from '@/api/admin'
+import { useAdminRuntimeStore } from '@/stores/adminRuntime'
 import type {
   AdminAiConfig,
   AdminKnowledgeDoc,
@@ -11,9 +20,11 @@ import type {
   AdminRuleRow,
   RuleDocKind,
 } from '@/types/api'
-import { CITATION_KIND_LABELS, EVIDENCE_MODE_LABELS } from '@/types/api'
+import { CITATION_KIND_LABELS } from '@/types/api'
 
-/** 系统管理总览：三类资产计数（演示/正式分计）+ AI Provider 与依据模式现状（只读）+ 全量重嵌入入口。 */
+/** 系统管理总览：三类资产计数 + 可改的分析依据三项 + AI Provider 只读现状 + 全量重嵌入入口。 */
+
+const adminRuntime = useAdminRuntimeStore()
 
 const loading = ref(true)
 const aiConfig = ref<AdminAiConfig | null>(null)
@@ -71,9 +82,6 @@ const knowledgeStats = computed(() => {
 
 // 依据模式（Knowledge-evidence-mode 卡 A）：knowledge_only 时规则表不参与分析（关闸不拆）
 const isKnowledgeMode = computed(() => aiConfig.value?.evidence_mode === 'knowledge_only')
-const evidenceModeLabel = computed(() =>
-  aiConfig.value ? (EVIDENCE_MODE_LABELS[aiConfig.value.evidence_mode] ?? aiConfig.value.evidence_mode) : '—',
-)
 const RULE_DOC_KINDS: RuleDocKind[] = ['rule_state', 'rule_risk', 'rule_intervention']
 const ruleDocLines = computed(() =>
   RULE_DOC_KINDS.map((kind) => ({
@@ -102,6 +110,8 @@ async function load(): Promise<void> {
       listRules('intervention'),
     ])
     aiConfig.value = config
+    adminRuntime.apply(config)
+    syncRuntimeDraft(config)
     prompts.value = promptList
     knowledgeDocs.value = docs
     ruleRows.value = { state, risk, intervention }
@@ -113,6 +123,103 @@ async function load(): Promise<void> {
 }
 
 onMounted(load)
+
+const draftMode = ref<AdminAiConfig['evidence_mode']>('rule_corpus')
+const draftTopK = ref(3)
+const draftMinScore = ref(0.1)
+const savingRuntime = ref(false)
+const resettingRuntime = ref(false)
+
+function syncRuntimeDraft(config: AdminAiConfig): void {
+  draftMode.value = config.evidence_mode
+  draftTopK.value = config.knowledge_top_k
+  draftMinScore.value = config.knowledge_min_score
+}
+
+function sourceLabel(source: AdminAiConfig['evidence_mode_source'] | undefined): string {
+  return source === 'admin' ? '管理员已改' : '环境默认'
+}
+
+const runtimeDirty = computed(() => {
+  const config = aiConfig.value
+  if (!config) return false
+  return (
+    draftMode.value !== config.evidence_mode ||
+    draftTopK.value !== config.knowledge_top_k ||
+    draftMinScore.value !== config.knowledge_min_score
+  )
+})
+
+const hasAdminOverride = computed(() => {
+  const config = aiConfig.value
+  if (!config) return false
+  return (
+    config.evidence_mode_source === 'admin' ||
+    config.knowledge_top_k_source === 'admin' ||
+    config.knowledge_min_score_source === 'admin'
+  )
+})
+
+async function saveRuntimeSettings(): Promise<void> {
+  const config = aiConfig.value
+  if (!config) return
+  const switchingToKnowledge =
+    config.evidence_mode !== 'knowledge_only' && draftMode.value === 'knowledge_only'
+  const knowledgeWarn =
+    switchingToKnowledge &&
+    (config.embedding_provider === 'local_hash' || ruleDocTotal.value === 0)
+      ? '当前规则型文档为 0 篇，或 Embedding 仍为演示级 local_hash。切换后部分系统可能显示「知识库无依据」。'
+      : ''
+  try {
+    await ElMessageBox.confirm(
+      `将保存依据模式、文献 top-k 与检索阈值。只影响之后新发起的分析和检索，进行中的任务与历史结果不变。${knowledgeWarn}继续？`,
+      '保存分析依据配置',
+      { type: 'warning', confirmButtonText: '保存并立即生效', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
+  savingRuntime.value = true
+  try {
+    const next = await updateRuntimeAiSettings({
+      evidence_mode: draftMode.value,
+      knowledge_top_k: draftTopK.value,
+      knowledge_min_score: draftMinScore.value,
+    })
+    aiConfig.value = next
+    adminRuntime.apply(next)
+    syncRuntimeDraft(next)
+    ElMessage.success('已保存，下一次分析与检索将使用新配置')
+  } catch {
+    // 拦截器已提示
+  } finally {
+    savingRuntime.value = false
+  }
+}
+
+async function restoreRuntimeDefaults(): Promise<void> {
+  try {
+    await ElMessageBox.confirm(
+      '将清除管理台对依据模式、top-k、检索阈值的覆盖，重新跟随服务器 .env 默认值。只影响之后的新分析与检索。继续？',
+      '恢复环境默认',
+      { type: 'warning', confirmButtonText: '恢复默认', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
+  resettingRuntime.value = true
+  try {
+    const next = await resetRuntimeAiSettings()
+    aiConfig.value = next
+    adminRuntime.apply(next)
+    syncRuntimeDraft(next)
+    ElMessage.success('已恢复为环境默认')
+  } catch {
+    // 拦截器已提示
+  } finally {
+    resettingRuntime.value = false
+  }
+}
 
 // ---------------- 全量重嵌入（Knowledge-embedding 卡 B） ----------------
 
@@ -213,22 +320,73 @@ async function reembedAll(): Promise<void> {
       </el-card>
 
       <el-card shadow="never" class="card wide">
+        <div class="card-title">分析依据（保存后下一次分析 / 检索生效）</div>
+        <template v-if="aiConfig">
+          <div class="runtime-row">
+            <span>依据模式</span>
+            <div class="runtime-controls">
+              <el-radio-group v-model="draftMode" size="small">
+                <el-radio-button value="rule_corpus">规则语料</el-radio-button>
+                <el-radio-button value="knowledge_only">知识库</el-radio-button>
+              </el-radio-group>
+              <el-tag size="small" effect="plain">{{ sourceLabel(aiConfig.evidence_mode_source) }}</el-tag>
+            </div>
+          </div>
+          <div class="runtime-row">
+            <span>文献检索 top-k / 系统</span>
+            <div class="runtime-controls">
+              <el-input-number v-model="draftTopK" :min="1" :max="20" size="small" />
+              <el-tag size="small" effect="plain">{{ sourceLabel(aiConfig.knowledge_top_k_source) }}</el-tag>
+            </div>
+          </div>
+          <div class="runtime-row">
+            <span>检索阈值</span>
+            <div class="runtime-controls">
+              <el-input-number
+                v-model="draftMinScore"
+                :min="0"
+                :max="1"
+                :step="0.01"
+                :precision="2"
+                size="small"
+              />
+              <el-tag size="small" effect="plain">{{ sourceLabel(aiConfig.knowledge_min_score_source) }}</el-tag>
+            </div>
+          </div>
+          <div class="reembed-row">
+            <el-button
+              size="small"
+              type="primary"
+              :disabled="!runtimeDirty"
+              :loading="savingRuntime"
+              @click="saveRuntimeSettings"
+            >
+              保存依据配置
+            </el-button>
+            <el-button
+              size="small"
+              :disabled="!hasAdminOverride"
+              :loading="resettingRuntime"
+              @click="restoreRuntimeDefaults"
+            >
+              恢复环境默认
+            </el-button>
+            <span class="sub">无需重启服务。进行中的任务与历史结果保持原快照。</span>
+          </div>
+          <el-tag
+            size="small"
+            :type="isKnowledgeMode ? 'warning' : 'info'"
+            effect="plain"
+            class="mode-tag"
+          >
+            {{ isKnowledgeMode ? '当前生效：知识库，规则表已关闸' : '当前生效：规则语料，规则表参与分析' }}
+          </el-tag>
+        </template>
+      </el-card>
+
+      <el-card shadow="never" class="card wide">
         <div class="card-title">AI Provider（只读，密钥不入库）</div>
         <template v-if="aiConfig">
-          <!-- 依据模式（Knowledge-evidence-mode 卡 A） -->
-          <div class="kv">
-            <span>依据模式 AI_EVIDENCE_MODE</span>
-            <b>
-              {{ evidenceModeLabel }}
-              <el-tag size="small" :type="isKnowledgeMode ? 'warning' : 'info'" effect="plain" class="mode-tag">
-                {{ isKnowledgeMode ? '规则表已关闸，不参与分析' : '规则表参与分析' }}
-              </el-tag>
-            </b>
-          </div>
-          <div class="kv">
-            <span>文献检索 top-k / 系统</span>
-            <b>{{ aiConfig.knowledge_top_k }}（AI_KNOWLEDGE_TOP_K，知识模式生效）</b>
-          </div>
           <div class="kv"><span>LLM Provider</span><b>{{ aiConfig.ai_provider }}</b></div>
           <div class="kv"><span>模型</span><b>{{ aiConfig.deepseek_model }}</b></div>
           <div class="kv">
@@ -249,7 +407,6 @@ async function reembedAll(): Promise<void> {
             <span>Embedding API Key</span>
             <b>{{ aiConfig.embedding_key_configured ? aiConfig.embedding_key_masked : '未配置' }}</b>
           </div>
-          <div class="kv"><span>检索阈值 KNOWLEDGE_MIN_SCORE</span><b>{{ aiConfig.knowledge_min_score }}</b></div>
           <div class="kv">
             <span>需重嵌入文档</span>
             <b>
@@ -290,7 +447,7 @@ async function reembedAll(): Promise<void> {
           />
         </template>
         <div class="sub">
-          配置经 backend/.env 注入（AI_EVIDENCE_MODE / AI_KNOWLEDGE_TOP_K、EMBEDDING_PROVIDER / _BASE_URL / _MODEL / _API_KEY / _DIMENSION、KNOWLEDGE_MIN_SCORE）；密钥仅存服务器。
+          Provider、Embedding 与密钥仍经 backend/.env 注入；依据模式 / top-k / 检索阈值可在上方保存，未改过时跟随 .env。密钥仅存服务器。
         </div>
       </el-card>
     </div>
@@ -396,7 +553,27 @@ async function reembedAll(): Promise<void> {
 }
 
 .mode-tag {
-  margin-left: 6px;
+  margin-top: 10px;
+}
+
+.runtime-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  font-size: 12px;
+  border-bottom: 1px dashed var(--hssm-border);
+}
+
+.runtime-row > span {
+  color: var(--hssm-text-secondary);
+}
+
+.runtime-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .rule-docs {

@@ -165,6 +165,8 @@ def trace_full_analysis(
     prompt_versions: dict[str, Any] | None,
     rule_set_version: str | None,
     is_demo: bool,
+    knowledge_top_k: int | None = None,
+    knowledge_min_score: float | None = None,
 ) -> Iterator[Any]:
     """三引擎 full_analysis 任务级根 Trace。
 
@@ -183,6 +185,10 @@ def trace_full_analysis(
         "model_version": str(model_version or ""),
         "rule_set_version": str(rule_set_version or ""),
         "is_demo": str(is_demo),
+        "knowledge_top_k": str(knowledge_top_k if knowledge_top_k is not None else ""),
+        "knowledge_min_score": str(
+            knowledge_min_score if knowledge_min_score is not None else ""
+        ),
     }
     root_meta: dict[str, Any] = {
         "task_id": task_id,
@@ -192,6 +198,8 @@ def trace_full_analysis(
         "prompt_versions": prompt_versions or {},
         "rule_set_version": rule_set_version,
         "is_demo": is_demo,
+        "knowledge_top_k": knowledge_top_k,
+        "knowledge_min_score": knowledge_min_score,
     }
     tags = [settings.env, evidence_mode, "full_analysis"]
 
@@ -290,6 +298,209 @@ def record_stage_usage(span: Any, usage: dict[str, Any] | None) -> None:
     if span is None or not usage:
         return
     _safe_update(span, metadata={"usage": usage})
+
+
+_RETRIEVER_CONTENT_LIMIT = 400
+
+
+def _observation_client() -> Any | None:
+    """检索打点可发生在根 Trace 启动后；未初始化时按当前配置补一次。"""
+    if _client is not None:
+        return _client
+    return init_observability()
+
+
+def _retriever_input(query: str) -> dict[str, Any]:
+    if get_settings().langfuse_capture_content:
+        return {"query": query}
+    return {"query_chars": len(query)}
+
+
+def _retriever_hits(hits: list[Any]) -> list[dict[str, Any]]:
+    capture = get_settings().langfuse_capture_content
+    rows: list[dict[str, Any]] = []
+    for item in hits:
+        data = item.model_dump() if hasattr(item, "model_dump") else dict(item)
+        row = {
+            "chunk_id": data.get("chunk_id"),
+            "document_id": data.get("document_id"),
+            "title": data.get("title"),
+            "section": data.get("section"),
+            "system": data.get("system"),
+            "version": data.get("version"),
+            "score": data.get("score"),
+            "doc_kind": data.get("doc_kind"),
+        }
+        if capture:
+            row["content"] = str(data.get("content") or "")[:_RETRIEVER_CONTENT_LIMIT]
+        rows.append(row)
+    return rows
+
+
+@contextmanager
+def trace_span(name: str, metadata: dict[str, Any] | None = None) -> Iterator[Any]:
+    """通用子 Span；Langfuse 关闭或打点失败时降级为 no-op。"""
+    client = _observation_client()
+    if client is None:
+        yield None
+        return
+
+    cm: Any = None
+    span: Any = None
+    try:
+        cm = client.start_as_current_observation(
+            name=name,
+            as_type="span",
+            metadata=metadata or {},
+        )
+        span = cm.__enter__()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Langfuse 启动 span 失败（已忽略）：%s", exc)
+        cm = None
+        span = None
+
+    if cm is None:
+        yield None
+        return
+
+    try:
+        yield span
+    except BaseException as exc:
+        _safe_update(span, level="ERROR", status_message=str(exc)[:500])
+        raise
+    finally:
+        try:
+            cm.__exit__(None, None, None)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Langfuse 关闭 span 失败（已忽略）：%s", exc)
+
+
+@contextmanager
+def trace_retriever(
+    name: str, query: str, metadata: dict[str, Any] | None = None
+) -> Iterator[Any]:
+    """单次向量检索观测。query 正文受 LANGFUSE_CAPTURE_CONTENT 控制。"""
+    client = _observation_client()
+    if client is None:
+        yield None
+        return
+
+    cm: Any = None
+    span: Any = None
+    try:
+        cm = client.start_as_current_observation(
+            name=name,
+            as_type="retriever",
+            input=_retriever_input(query),
+            metadata=metadata or {},
+        )
+        span = cm.__enter__()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Langfuse 启动 retriever 失败（已忽略）：%s", exc)
+        cm = None
+        span = None
+
+    if cm is None:
+        yield None
+        return
+
+    try:
+        yield span
+    except BaseException as exc:
+        _safe_update(span, level="ERROR", status_message=str(exc)[:500])
+        raise
+    finally:
+        try:
+            cm.__exit__(None, None, None)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Langfuse 关闭 retriever 失败（已忽略）：%s", exc)
+
+
+def record_retriever_hits(span: Any, hits: list[Any]) -> None:
+    """把本次检索命中写回 retriever 观测。"""
+    if span is None:
+        return
+    serialized = _retriever_hits(hits)
+    _safe_update(
+        span,
+        metadata={"hit_count": len(serialized)},
+        output={"hit_count": len(serialized), "hits": serialized},
+    )
+
+
+def record_span_output(
+    span: Any,
+    output: dict[str, Any],
+    metadata: dict[str, Any] | None = None,
+) -> None:
+    """把子 Span 的输出写回观测。"""
+    if span is None:
+        return
+    payload: dict[str, Any] = {"output": output}
+    if metadata:
+        payload["metadata"] = metadata
+    _safe_update(span, **payload)
+
+
+@contextmanager
+def trace_embedding(query: str, provider_name: str) -> Iterator[Any]:
+    """检索配套的 embedding 观测。仅在分析 Trace 已启动时记录，避免管理台检索误开客户端。"""
+    client = _client
+    if client is None:
+        yield None
+        return
+
+    cm: Any = None
+    span: Any = None
+    try:
+        cm = client.start_as_current_observation(
+            name="embedding.query",
+            as_type="embedding",
+            input=_retriever_input(query),
+            metadata={"provider": provider_name},
+        )
+        span = cm.__enter__()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Langfuse 启动 embedding 失败（已忽略）：%s", exc)
+        cm = None
+        span = None
+
+    if cm is None:
+        yield None
+        return
+
+    try:
+        yield span
+    except BaseException as exc:
+        _safe_update(span, level="ERROR", status_message=str(exc)[:500])
+        raise
+    finally:
+        try:
+            cm.__exit__(None, None, None)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Langfuse 关闭 embedding 失败（已忽略）：%s", exc)
+
+
+def record_embedding_result(span: Any, dimension: int) -> None:
+    """embedding 只回写维度，不上传向量。"""
+    if span is None:
+        return
+    _safe_update(span, output={"dimension": dimension})
+
+
+def record_guardrail_event(name: str, metadata: dict[str, Any]) -> None:
+    """记录预算 / 轮次等护栏拦截事件。"""
+    client = _client
+    if client is None:
+        return
+    try:
+        client.create_event(
+            name=name,
+            level="WARNING",
+            metadata=metadata,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Langfuse 记录护栏事件失败（已忽略）：%s", exc)
 
 
 def record_wall_rejection(stage: str, attempt: int, issues: list[str]) -> None:

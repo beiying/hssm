@@ -9,7 +9,6 @@ KNOWLEDGE_MIN_SCORE（默认 0.1 按 local_hash 标定，真实 embedding 须重
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
 from app.knowledge.provider import EMBEDDING_DIM, EmbeddingProvider, get_embedding_provider
 from app.knowledge.vector_type import VectorColumn, vector_literal
 from app.models.knowledge_chunk import KnowledgeChunk
@@ -38,8 +37,17 @@ def search_chunks(
     避免重复编号；默认 True 为 rule 模式现状零变化。
     """
     provider = provider or get_embedding_provider()
-    threshold = get_settings().knowledge_min_score if min_score is None else min_score
-    query_vector = provider.embed_texts([query])[0]
+    if min_score is None:
+        from app.services.runtime_settings import resolve_runtime_ai_settings
+
+        threshold = resolve_runtime_ai_settings(db).knowledge_min_score
+    else:
+        threshold = min_score
+    from app.ai.observability import record_embedding_result, trace_embedding
+
+    with trace_embedding(query, provider.name) as embed_span:
+        query_vector = provider.embed_texts([query])[0]
+        record_embedding_result(embed_span, len(query_vector))
 
     # <=> 为 pgvector 余弦距离（0=同向，1=正交，2=反向）；return_type=Float 保证
     # 「1.0 - 距离」按浮点运算而非向量类型处理

@@ -44,6 +44,9 @@ class AiTaskBrief(BaseModel):
     score_formula_version: str | None = None
     # Knowledge-evidence-mode（卡 A）：任务执行时点的依据模式快照（历史任务恒 rule_corpus）
     evidence_mode: Literal["rule_corpus", "knowledge_only"] = "rule_corpus"
+    # Admin-runtime-ai-settings：执行时点检索参数快照（存量任务可空）
+    knowledge_top_k: int | None = None
+    knowledge_min_score: float | None = None
     created_at: datetime
 
 

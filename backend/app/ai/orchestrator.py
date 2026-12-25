@@ -47,12 +47,14 @@ from app.ai.runner import (
     STAGE_DECISION,
     STAGE_KNOWLEDGE,
     STAGE_STATE,
+    RunnerGuardError,
     StageContext,
     StageResult,
 )
 from app.ai.provider import citation_snapshot
 from app.ai.scoring import ScoreResult, compute_score
 from app.core.config import get_settings
+from app.services.runtime_settings import resolve_runtime_ai_settings
 from app.knowledge.search_service import search_chunks
 from app.models.ai_agent_step import AiAgentStep
 from app.models.ai_analysis_task import (
@@ -203,7 +205,7 @@ def _load_evidence(db: Session) -> EvidenceLoad:
     rule_set_version=none），改调 load_rule_documents（规则型三子类全量分组）；
     rule_corpus（默认）：现状逐字不变。
     """
-    mode = get_settings().ai_evidence_mode
+    mode = resolve_runtime_ai_settings(db).evidence_mode
     if mode == EVIDENCE_KNOWLEDGE_ONLY:
         return EvidenceLoad(mode, True, RuleCorpus(), load_rule_documents(db))
     return EvidenceLoad(mode, False, load_rule_corpus(db), {})
@@ -224,29 +226,57 @@ def _build_retrieval(
     决定，超限如实失败）；向量检索排除规则型文档（已全量装载编号，避免重复）。
     """
     retrieval: dict[str, list[dict[str, Any]]] = {}
-    top_k = get_settings().ai_knowledge_top_k
-    for system in SYSTEMS:
-        label = SYSTEM_LABELS.get(system, system)
-        if knowledge_only:
-            query = " ".join(
-                [
-                    label,
-                    *(
-                        f"{i['standard_name']}:{i['value']} {i['unit']}"
-                        for i in snapshot["indicators"]
-                    ),
+    runtime = resolve_runtime_ai_settings(db)
+    top_k = runtime.knowledge_top_k
+    min_score = runtime.knowledge_min_score
+    with obs.trace_span(
+        "retrieval.systems",
+        {
+            "knowledge_only": knowledge_only,
+            "top_k": top_k,
+            "min_score": min_score,
+        },
+    ):
+        for system in SYSTEMS:
+            label = SYSTEM_LABELS.get(system, system)
+            if knowledge_only:
+                query = " ".join(
+                    [
+                        label,
+                        *(
+                            f"{i['standard_name']}:{i['value']} {i['unit']}"
+                            for i in snapshot["indicators"]
+                        ),
+                    ]
+                )
+                include_rule_kinds = False
+            else:
+                names = [
+                    i["standard_name"]
+                    for i in snapshot["indicators"]
+                    if i["code"] in system_codes.get(system, set())
                 ]
-            )
-            hits = search_chunks(db, query, top_k, system, include_rule_kinds=False)
-        else:
-            names = [
-                i["standard_name"]
-                for i in snapshot["indicators"]
-                if i["code"] in system_codes.get(system, set())
-            ]
-            query = " ".join([label, *names])[:200]
-            hits = search_chunks(db, query, top_k, system)
-        retrieval[system] = [item.model_dump() for item in hits]
+                query = " ".join([label, *names])[:200]
+                include_rule_kinds = True
+            with obs.trace_retriever(
+                f"retrieval.system.{system}",
+                query,
+                {
+                    "system": system,
+                    "top_k": top_k,
+                    "min_score": min_score,
+                    "include_rule_kinds": include_rule_kinds,
+                    "knowledge_only": knowledge_only,
+                },
+            ) as span:
+                if knowledge_only:
+                    hits = search_chunks(
+                        db, query, top_k, system, include_rule_kinds=False
+                    )
+                else:
+                    hits = search_chunks(db, query, top_k, system)
+                obs.record_retriever_hits(span, hits)
+            retrieval[system] = [item.model_dump() for item in hits]
     return retrieval
 
 
@@ -263,13 +293,31 @@ def search_intervention_literature(
     """干预文献检索：State 段之后、无系统过滤、top_k 6、排除规则型；Decision 与
     Knowledge 段可见、State 段不可见。结果按 chunk_id 与已编号块去重后追加编号
     （接线归批 4）。"""
-    return search_chunks(
-        db,
-        build_intervention_query(state_systems),
-        INTERVENTION_LIT_TOP_K,
-        None,
-        include_rule_kinds=False,
-    )
+    query = build_intervention_query(state_systems)
+    if db is not None:
+        min_score = resolve_runtime_ai_settings(db).knowledge_min_score
+    else:
+        min_score = get_settings().knowledge_min_score
+    with obs.trace_retriever(
+        "retrieval.intervention",
+        query,
+        {
+            "system": None,
+            "top_k": INTERVENTION_LIT_TOP_K,
+            "min_score": min_score,
+            "include_rule_kinds": False,
+            "kind": "intervention",
+        },
+    ) as span:
+        hits = search_chunks(
+            db,
+            query,
+            INTERVENTION_LIT_TOP_K,
+            None,
+            include_rule_kinds=False,
+        )
+        obs.record_retriever_hits(span, hits)
+        return hits
 
 
 def _kind_refs(refs: dict[int, dict], *kinds: str) -> set[int]:
@@ -375,6 +423,143 @@ def _is_demo_or_chain(
 # ---------------------------------------------------------------- 主流程
 
 
+def _capture_content() -> bool:
+    return bool(get_settings().langfuse_capture_content)
+
+
+def _trace_input_snapshot(snapshot: dict[str, Any]) -> None:
+    indicators = snapshot.get("indicators") or []
+    text_blocks = snapshot.get("text_blocks") or []
+    with obs.trace_span(
+        "input.snapshot",
+        {
+            "indicator_count": len(indicators),
+            "text_block_count": len(text_blocks),
+        },
+    ) as span:
+        output: dict[str, Any] = {
+            "indicator_count": len(indicators),
+            "text_block_count": len(text_blocks),
+            "basic_info": snapshot.get("basic_info") or {},
+        }
+        if _capture_content():
+            output["indicators"] = indicators
+            output["text_blocks"] = text_blocks
+        obs.record_span_output(span, output)
+
+
+def _trace_evidence_load(evidence: EvidenceLoad) -> None:
+    corpus = evidence.corpus
+    rule_docs = evidence.rule_documents
+    metadata = {
+        "evidence_mode": evidence.mode,
+        "knowledge_only": evidence.knowledge_only,
+        "rule_set_version": corpus.rule_set_version,
+        "state_rule_count": len(corpus.state_blocks),
+        "risk_rule_count": len(corpus.risk_blocks),
+        "intervention_rule_count": len(corpus.intervention_blocks),
+        "rule_state_doc_blocks": len(rule_docs.get("rule_state") or []),
+        "rule_risk_doc_blocks": len(rule_docs.get("rule_risk") or []),
+        "rule_intervention_doc_blocks": len(rule_docs.get("rule_intervention") or []),
+    }
+    with obs.trace_span("evidence.load", metadata) as span:
+        obs.record_span_output(span, metadata)
+
+
+def _trace_refs(
+    refs: dict[int, dict[str, Any]],
+    ref_system: dict[int, str | None],
+) -> None:
+    capture = _capture_content()
+    rows = []
+    for ref, snap in sorted(refs.items()):
+        row = {
+            "ref": ref,
+            "chunk_id": snap.get("chunk_id"),
+            "document_id": snap.get("document_id"),
+            "title": snap.get("title"),
+            "version": snap.get("version"),
+            "kind": snap.get("kind"),
+            "system": ref_system.get(ref),
+        }
+        if capture:
+            row["quote"] = str(snap.get("quote") or "")[:400]
+        rows.append(row)
+    with obs.trace_span("evidence.refs", {"ref_count": len(rows)}) as span:
+        obs.record_span_output(span, {"ref_count": len(rows), "refs": rows})
+
+
+def _trace_stage_visibility(
+    stage: str,
+    *,
+    knowledge_only: bool,
+    visible: EvidenceVisibility | None,
+    materials: list[dict[str, Any]],
+    corpus: RuleCorpus,
+    knowledge_view: dict[str, list[dict[str, Any]]],
+) -> None:
+    if knowledge_only and visible is not None:
+        output = {
+            "stage": stage,
+            "visible_ref_count": len(visible.refs),
+            "visible_refs": sorted(visible.refs),
+            "by_system": {
+                key: sorted(values) for key, values in visible.by_system.items()
+            },
+            "material_count": len(materials),
+        }
+    else:
+        output = {
+            "stage": stage,
+            "rule_state_count": len(corpus.state_blocks),
+            "rule_risk_count": len(corpus.risk_blocks),
+            "rule_intervention_count": len(corpus.intervention_blocks),
+            "knowledge_view_count": sum(len(items) for items in knowledge_view.values()),
+        }
+    with obs.trace_span(f"evidence.stage.{stage}", {"stage": stage}) as span:
+        obs.record_span_output(span, output)
+
+
+def _trace_official_score(
+    state_out: StateOutput,
+    decision_out: DecisionOutput,
+    score: ScoreResult,
+) -> None:
+    with obs.trace_span(
+        "scoring.compute",
+        {"formula_version": score.formula_version},
+    ) as span:
+        obs.record_span_output(
+            span,
+            {
+                "score": score.score,
+                "grade": score.grade,
+                "formula_version": score.formula_version,
+                "state_deduction": score.state_deduction,
+                "risk_deduction": score.risk_deduction,
+                "inputs": {
+                    "systems": [
+                        {
+                            "system": item.system,
+                            "state": item.state,
+                            "unassessed_reason": item.unassessed_reason,
+                        }
+                        for item in state_out.systems
+                    ],
+                    "risks": [
+                        {
+                            "risk_code": item.risk_code,
+                            "status": item.status,
+                            "level": item.level,
+                        }
+                        for item in decision_out.risks
+                    ],
+                },
+            },
+            metadata={"formula_version": score.formula_version},
+        )
+
+
 def run_full_analysis(db: Session, task: AiAnalysisTask) -> None:
     """执行三段分析并在全部校验通过后统一落库；失败抛 OrchestratorError。"""
     if task.analysis_type != ANALYSIS_FULL:
@@ -383,60 +568,10 @@ def run_full_analysis(db: Session, task: AiAnalysisTask) -> None:
     if case is None:
         raise OrchestratorError(f"AI分析 {task.case_id} 不存在")
 
-    snapshot = _build_input_snapshot(db, case)
-    task.input_snapshot = snapshot
-    evidence = _load_evidence(db)
-    corpus = evidence.corpus
-    risk_whitelist = load_risk_whitelist(db)
-    system_codes = _system_indicator_codes(corpus)
-    category_codes = _category_indicator_codes(corpus)
-    retrieval = _build_retrieval(
-        db, snapshot, system_codes, knowledge_only=evidence.knowledge_only
-    )
-    if evidence.knowledge_only:
-        # 统一编号空间：规则型（状态→风险→干预）→ 各系统文献（干预文献批 4 接线追加）
-        refs, _snaps_by_system, ref_system, _ref_kind = build_knowledge_refs(
-            evidence.rule_documents, retrieval
-        )
-    else:
-        refs, _snaps_by_system, ref_system = build_ref_snapshots(retrieval)
-    supported_pairs = sorted(
-        (system, dimension)
-        for system, items in retrieval.items()
-        if items
-        for dimension in DIMENSIONS
-    )
-
-    from app.services.prompt_service import load_active_full_analysis_prompts
-
-    stage_prompts, prompt_versions = load_active_full_analysis_prompts(db)
-    task.prompt_versions = prompt_versions
-    task.rule_set_version = corpus.rule_set_version
-    # 任务执行时点的依据模式快照（Knowledge-evidence-mode 卡 A；存量回填 rule_corpus）
-    task.evidence_mode = evidence.mode
-    db.commit()
-
+    runtime = resolve_runtime_ai_settings(db)
     # 经模块属性调用时解析（monkeypatch 换 runner 时可被测试替换；顶层
     # from-import 会在惰性导入期固化绑定，见 test_failed_task_retry_succeeds）
     runner = runner_mod.get_full_analysis_runner()
-    knowledge_view: dict[str, list[dict[str, Any]]] = {
-        system: [
-            {
-                "ref": ref,
-                "title": snap["title"],
-                "section": snap["section"],
-                "content": str(snap["quote"])[:400],
-                "is_demo": snap["is_demo"],
-            }
-            for ref, snap in refs.items()
-            if ref_system.get(ref) == system
-        ]
-        for system in SYSTEMS
-    }
-    refs_by_system: dict[str, list[int]] = {
-        system: [ref for ref in refs if ref_system.get(ref) == system]
-        for system in SYSTEMS
-    }
 
     token_total = 0
     outputs: dict[str, dict[str, Any]] = {}
@@ -445,20 +580,86 @@ def run_full_analysis(db: Session, task: AiAnalysisTask) -> None:
         STAGE_DECISION: DecisionOutput,
         STAGE_KNOWLEDGE: KnowledgeOutput,
     }
-    # 知识模式：三段各见其可见依据（见 _stage_visibility）；rule 模式 visible=None、材料为空
-    category_systems = load_category_systems(db) if evidence.knowledge_only else {}
     intervention_ref_nums: set[int] = set()
     intervention_materials: list[dict[str, Any]] = []
     with obs.trace_full_analysis(
         task_id=task.id,
         case_id=task.case_id,
         triggered_by=task.triggered_by,
-        evidence_mode=evidence.mode,
+        evidence_mode=runtime.evidence_mode,
         model_version=runner.model_version,
-        prompt_versions=prompt_versions,
-        rule_set_version=corpus.rule_set_version,
+        prompt_versions={},
+        rule_set_version="",
         is_demo=bool(task.is_demo or runner.is_demo),
+        knowledge_top_k=runtime.knowledge_top_k,
+        knowledge_min_score=runtime.knowledge_min_score,
     ) as root_span:
+        snapshot = _build_input_snapshot(db, case)
+        task.input_snapshot = snapshot
+        _trace_input_snapshot(snapshot)
+        evidence = _load_evidence(db)
+        _trace_evidence_load(evidence)
+        corpus = evidence.corpus
+        risk_whitelist = load_risk_whitelist(db)
+        system_codes = _system_indicator_codes(corpus)
+        category_codes = _category_indicator_codes(corpus)
+        from app.services.prompt_service import load_active_full_analysis_prompts
+
+        stage_prompts, prompt_versions = load_active_full_analysis_prompts(db)
+        obs.record_span_output(
+            root_span,
+            {},
+            metadata={
+                "prompt_versions": prompt_versions,
+                "rule_set_version": corpus.rule_set_version,
+                "evidence_mode": evidence.mode,
+            },
+        )
+        # 知识模式：三段各见其可见依据（见 _stage_visibility）；rule 模式 visible=None、材料为空
+        category_systems = load_category_systems(db) if evidence.knowledge_only else {}
+        retrieval = _build_retrieval(
+            db, snapshot, system_codes, knowledge_only=evidence.knowledge_only
+        )
+        if evidence.knowledge_only:
+            # 统一编号空间：规则型（状态→风险→干预）→ 各系统文献（干预文献批 4 接线追加）
+            refs, _snaps_by_system, ref_system, _ref_kind = build_knowledge_refs(
+                evidence.rule_documents, retrieval
+            )
+        else:
+            refs, _snaps_by_system, ref_system = build_ref_snapshots(retrieval)
+        _trace_refs(refs, ref_system)
+        supported_pairs = sorted(
+            (system, dimension)
+            for system, items in retrieval.items()
+            if items
+            for dimension in DIMENSIONS
+        )
+        task.prompt_versions = prompt_versions
+        task.rule_set_version = corpus.rule_set_version
+        # 任务执行时点的依据模式快照（Knowledge-evidence-mode 卡 A；存量回填 rule_corpus）
+        task.evidence_mode = evidence.mode
+        runtime = resolve_runtime_ai_settings(db)
+        task.knowledge_top_k = runtime.knowledge_top_k
+        task.knowledge_min_score = runtime.knowledge_min_score
+        db.commit()
+        knowledge_view: dict[str, list[dict[str, Any]]] = {
+            system: [
+                {
+                    "ref": ref,
+                    "title": snap["title"],
+                    "section": snap["section"],
+                    "content": str(snap["quote"])[:400],
+                    "is_demo": snap["is_demo"],
+                }
+                for ref, snap in refs.items()
+                if ref_system.get(ref) == system
+            ]
+            for system in SYSTEMS
+        }
+        refs_by_system: dict[str, list[int]] = {
+            system: [ref for ref in refs if ref_system.get(ref) == system]
+            for system in SYSTEMS
+        }
         for stage in (STAGE_STATE, STAGE_DECISION, STAGE_KNOWLEDGE):
             task.stage = stage
             db.commit()
@@ -479,6 +680,14 @@ def run_full_analysis(db: Session, task: AiAnalysisTask) -> None:
                 materials = _evidence_materials(refs, visible.refs)
             else:
                 visible, materials = None, []
+            _trace_stage_visibility(
+                stage,
+                knowledge_only=evidence.knowledge_only,
+                visible=visible,
+                materials=materials,
+                corpus=corpus,
+                knowledge_view=knowledge_view if stage == STAGE_KNOWLEDGE else {},
+            )
             context = StageContext(
                 stage=stage,
                 prompts=stage_prompts[stage],
@@ -524,6 +733,14 @@ def run_full_analysis(db: Session, task: AiAnalysisTask) -> None:
             )
             budget = get_settings().ai_task_token_budget
             if budget and token_total > budget:
+                obs.record_guardrail_event(
+                    "token_budget_exceeded",
+                    {
+                        "stage": stage,
+                        "token_total": token_total,
+                        "budget": budget,
+                    },
+                )
                 raise OrchestratorError(
                     f"单任务 token 用量 {token_total} 超过预算 {budget}"
                     "（护栏拦截，如实失败）"
@@ -533,6 +750,7 @@ def run_full_analysis(db: Session, task: AiAnalysisTask) -> None:
         decision_out = DecisionOutput.model_validate(outputs[STAGE_DECISION])
         knowledge_out = KnowledgeOutput.model_validate(outputs[STAGE_KNOWLEDGE])
         score = compute_score(state_out, decision_out)
+        _trace_official_score(state_out, decision_out, score)
         _persist(
             db, task, case, corpus, refs, supported_pairs,
             state_out, decision_out, knowledge_out, score,
@@ -567,7 +785,18 @@ def _run_stage_with_wall(
     for _attempt in (1, 2):
         feedback = "；".join(last_issues) if last_issues else None
         with obs.trace_stage(stage, _attempt) as stage_span:
-            result: StageResult = runner.run_stage(stage, context, feedback)
+            try:
+                result: StageResult = runner.run_stage(stage, context, feedback)
+            except RunnerGuardError as exc:
+                obs.record_guardrail_event(
+                    "turn_limit_exceeded",
+                    {
+                        "stage": stage,
+                        "attempt": _attempt,
+                        "error": str(exc)[:500],
+                    },
+                )
+                raise
             obs.record_stage_usage(stage_span, result.usage)
             _persist_steps(db, task, result.steps)
             task.token_usage = _merge_usage(task.token_usage, stage, result.usage)

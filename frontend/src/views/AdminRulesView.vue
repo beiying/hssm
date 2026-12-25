@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import AdminApproveDialog from '@/components/admin/AdminApproveDialog.vue'
@@ -8,7 +8,6 @@ import {
   approveRule,
   createRule,
   dryRunRule,
-  getAiConfig,
   listRules,
   listRuleVersions,
   retireRule,
@@ -21,6 +20,7 @@ import type {
   AnalysisCase,
 } from '@/types/api'
 import { STATE_OVERVIEW_ORDER } from '@/types/api'
+import { useAdminRuntimeStore } from '@/stores/adminRuntime'
 
 /** 规则管理（三类参数化）：界面全编辑（表单 + JSON 双模式）、版本流转/回滚、试算、转正。 */
 
@@ -58,16 +58,8 @@ const loading = ref(false)
 const q = ref('')
 
 // 依据模式（Knowledge-evidence-mode）：knowledge_only 下规则表已关闸、不参与分析；读取失败按 rule_corpus
-const knowledgeMode = ref(false)
-
-async function loadEvidenceMode(): Promise<void> {
-  try {
-    const config = await getAiConfig()
-    knowledgeMode.value = config.evidence_mode === 'knowledge_only'
-  } catch {
-    knowledgeMode.value = false
-  }
-}
+const adminRuntime = useAdminRuntimeStore()
+const knowledgeMode = computed(() => adminRuntime.knowledgeMode)
 
 async function load(): Promise<void> {
   loading.value = true
@@ -83,7 +75,7 @@ async function load(): Promise<void> {
 watch(family, load)
 onMounted(() => {
   void load()
-  void loadEvidenceMode()
+  void adminRuntime.refresh()
 })
 
 function ownership(row: AdminRuleRow): string {

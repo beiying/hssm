@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
@@ -15,7 +15,7 @@ import {
   UserFilled,
 } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
-import { getAiConfig } from '@/api/admin'
+import { useAdminRuntimeStore } from '@/stores/adminRuntime'
 
 interface NavItem {
   label: string
@@ -35,25 +35,17 @@ interface NavGroup {
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const adminRuntime = useAdminRuntimeStore()
 
 // 依据模式（Knowledge-evidence-mode 卡 A）：knowledge_only 下隐藏「规则管理」入口
 // （规则表已关闸、不参与分析；直接访问 /admin/rules 仍可见页面横幅）。
 // 读取失败按 rule_corpus 显示——不因配置页故障而隐藏功能。
-const knowledgeMode = ref(false)
-
-async function loadEvidenceMode(): Promise<void> {
-  try {
-    const config = await getAiConfig()
-    knowledgeMode.value = config.evidence_mode === 'knowledge_only'
-  } catch {
-    knowledgeMode.value = false
-  }
-}
+const knowledgeMode = computed(() => adminRuntime.knowledgeMode)
 
 watch(
   () => auth.user?.role,
   (role) => {
-    if (role === 'admin') void loadEvidenceMode()
+    if (role === 'admin') void adminRuntime.refresh()
   },
   { immediate: true },
 )

@@ -590,6 +590,8 @@ def _task_brief(task: AiAnalysisTask) -> AiTaskBrief:
         score_formula_version=task.score_formula_version,
         # 任务执行时点的依据模式（Knowledge-evidence-mode 卡 A；显式传入，默认值会掩盖真实值）
         evidence_mode=task.evidence_mode,
+        knowledge_top_k=task.knowledge_top_k,
+        knowledge_min_score=task.knowledge_min_score,
         created_at=task.created_at,
     )
 

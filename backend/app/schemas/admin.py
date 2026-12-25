@@ -102,6 +102,14 @@ class KnowledgePreviewIn(BaseModel):
     text: str = Field(min_length=1)
 
 
+class RuntimeAiSettingsIn(BaseModel):
+    """管理台可改的分析依据三项；保存后下一次分析 / 检索生效。"""
+
+    evidence_mode: Literal["rule_corpus", "knowledge_only"]
+    knowledge_top_k: int = Field(ge=1, le=20)
+    knowledge_min_score: float = Field(ge=0, le=1)
+
+
 class ApprovalIn(BaseModel):
     """转正入参：凭证号必填（D 系列）；单向不可逆。"""
 

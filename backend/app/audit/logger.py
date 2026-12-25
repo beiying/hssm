@@ -59,6 +59,9 @@ EVENT_KNOWLEDGE_DELETED = "knowledge_deleted"
 EVENT_KNOWLEDGE_APPROVED = "knowledge_approved"
 # Knowledge-embedding 卡 B：全量重嵌入（挂全库事件，meta 含 Provider 名与计数）
 EVENT_KNOWLEDGE_REEMBEDDED = "knowledge_reembedded"
+# Admin-runtime-ai-settings：管理台改依据模式 / top-k / 检索阈值
+EVENT_RUNTIME_AI_SETTINGS_CHANGED = "runtime_ai_settings_changed"
+EVENT_RUNTIME_AI_SETTINGS_RESET = "runtime_ai_settings_reset"
 EVENT_RULE_APPROVED = "rule_approved"
 EVENT_PROMPT_APPROVED = "prompt_approved"
 

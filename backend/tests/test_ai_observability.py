@@ -225,13 +225,222 @@ def test_full_analysis_traces_root_stages_outcome_and_desensitizes(
     assert "rule_corpus" in attrs["tags"]
     serialized = str(attrs) + str(lf.observations)
     assert "sk-lf-test-placeholder" not in serialized
-    assert "138" not in serialized
+    # 检索分数是浮点，可能碰巧含连续数字；脱敏按测试客户完整手机号核对
+    assert "13800000000" not in serialized
 
     # 终态 score 与 flush
     score_names = {s["name"]: s["value"] for s in lf.scores}
     assert score_names["task_succeeded"] == 1
     assert "health_score" in score_names
     assert lf.flushed >= 1
+
+
+def test_full_analysis_traces_per_system_retrieval_before_stages(
+    client, alice_token, scripted, monkeypatch
+):
+    """八系统预检索必须进入同一条 full_analysis Trace，且早于状态段。"""
+    created = _enable_langfuse(monkeypatch, _FakeLangfuse)
+
+    task = _run(client, alice_token, "观测-系统检索")
+    assert task.status == "succeeded"
+
+    lf: _FakeLangfuse = created[0]
+    names = [o["name"] for o in lf.observations]
+    assert names[0] == "full_analysis"
+    assert "retrieval.systems" in names
+    system_names = [f"retrieval.system.{code}" for code in (
+        "liver", "vascular", "gut", "metabolic", "immune",
+        "endocrine", "nerve", "musculoskeletal",
+    )]
+    for name in system_names:
+        assert name in names
+        obs_rec = next(o for o in lf.observations if o["name"] == name)
+        assert obs_rec["as_type"] == "retriever"
+        meta = obs_rec["metadata"]
+        assert meta["top_k"] == 3
+        assert meta["min_score"] == 0.1
+        assert obs_rec.get("input", {}).get("query")
+        updates = obs_rec.get("updates") or []
+        output = next(u["output"] for u in updates if "output" in u)
+        assert "hit_count" in output
+        assert output["hit_count"] == len(output["hits"])
+
+    first_stage = names.index("stage.state.attempt_1")
+    assert names.index("retrieval.systems") < first_stage
+    assert max(names.index(n) for n in system_names) < first_stage
+
+
+def test_retrieval_trace_omits_query_and_chunk_text_when_capture_disabled(
+    client, alice_token, scripted, monkeypatch
+):
+    """关闭正文上报时，检索观测只留长度与命中标识，不含 query / chunk 正文。"""
+    created = _enable_langfuse(monkeypatch, _FakeLangfuse, capture_content=False)
+
+    task = _run(client, alice_token, "观测-检索脱敏")
+    assert task.status == "succeeded"
+
+    lf: _FakeLangfuse = created[0]
+    retrievers = [o for o in lf.observations if o.get("as_type") == "retriever"]
+    assert len(retrievers) >= 8
+    for rec in retrievers:
+        payload = rec.get("input") or {}
+        assert "query" not in payload
+        assert isinstance(payload.get("query_chars"), int)
+        for update in rec.get("updates") or []:
+            output = update.get("output") or {}
+            for hit in output.get("hits") or []:
+                assert "content" not in hit
+                assert "chunk_id" in hit
+
+
+def test_knowledge_mode_traces_intervention_retrieval(
+    client, alice_token, scripted, monkeypatch
+):
+    """知识模式在状态段之后记录干预文献检索。"""
+    created = _enable_langfuse(monkeypatch, _FakeLangfuse)
+    monkeypatch.setenv("AI_EVIDENCE_MODE", "knowledge_only")
+    get_settings.cache_clear()
+
+    task = _run(client, alice_token, "观测-干预检索")
+    assert task.status == "succeeded"
+    assert task.evidence_mode == "knowledge_only"
+
+    lf: _FakeLangfuse = created[0]
+    names = [o["name"] for o in lf.observations]
+    assert "retrieval.intervention" in names
+    rec = next(o for o in lf.observations if o["name"] == "retrieval.intervention")
+    assert rec["as_type"] == "retriever"
+    assert rec["metadata"]["top_k"] == 6
+    assert rec["metadata"]["system"] is None
+    assert names.index("stage.state.attempt_1") < names.index("retrieval.intervention")
+    assert names.index("retrieval.intervention") < names.index("stage.decision.attempt_1")
+
+
+def test_full_analysis_traces_snapshot_evidence_visibility_and_score(
+    client, alice_token, scripted, monkeypatch
+):
+    """根 Trace 从输入快照开始，并记录依据装载、引用编号、各段可见依据与正式评分。"""
+    created = _enable_langfuse(monkeypatch, _FakeLangfuse)
+
+    task = _run(client, alice_token, "观测-主路径补齐")
+    assert task.status == "succeeded"
+
+    lf: _FakeLangfuse = created[0]
+    names = [o["name"] for o in lf.observations]
+    assert names[0] == "full_analysis"
+    for name in (
+        "input.snapshot",
+        "evidence.load",
+        "evidence.refs",
+        "evidence.stage.state",
+        "evidence.stage.decision",
+        "evidence.stage.knowledge",
+        "scoring.compute",
+    ):
+        assert name in names
+
+    assert names.index("input.snapshot") < names.index("retrieval.systems")
+    assert names.index("evidence.load") < names.index("retrieval.systems")
+    assert names.index("retrieval.systems") < names.index("evidence.refs")
+    assert names.index("evidence.refs") < names.index("stage.state.attempt_1")
+    assert names.index("stage.knowledge.attempt_1") < names.index("scoring.compute")
+
+    root = lf.observations[0]
+    assert root["metadata"]["knowledge_top_k"] == 3
+    assert root["metadata"]["knowledge_min_score"] == 0.1
+
+    snapshot = next(o for o in lf.observations if o["name"] == "input.snapshot")
+    snap_out = next(u["output"] for u in snapshot.get("updates") or [] if "output" in u)
+    assert snap_out["indicator_count"] >= 1
+    assert "indicators" in snap_out
+
+    refs = next(o for o in lf.observations if o["name"] == "evidence.refs")
+    refs_out = next(u["output"] for u in refs.get("updates") or [] if "output" in u)
+    assert refs_out["ref_count"] == len(refs_out["refs"])
+    if refs_out["refs"]:
+        assert {"ref", "chunk_id", "document_id", "kind"} <= set(refs_out["refs"][0])
+
+    score = next(o for o in lf.observations if o["name"] == "scoring.compute")
+    score_out = next(u["output"] for u in score.get("updates") or [] if "output" in u)
+    assert score_out["score"] == task.score
+    assert score_out["formula_version"]
+
+
+def test_snapshot_and_refs_omit_content_when_capture_disabled(
+    client, alice_token, scripted, monkeypatch
+):
+    """关闭正文时，输入快照与引用编号表不含指标值和 quote。"""
+    created = _enable_langfuse(monkeypatch, _FakeLangfuse, capture_content=False)
+
+    task = _run(client, alice_token, "观测-主路径脱敏")
+    assert task.status == "succeeded"
+
+    lf: _FakeLangfuse = created[0]
+    snapshot = next(o for o in lf.observations if o["name"] == "input.snapshot")
+    snap_out = next(u["output"] for u in snapshot.get("updates") or [] if "output" in u)
+    assert "indicators" not in snap_out
+    assert "text_blocks" not in snap_out
+    assert snap_out["indicator_count"] >= 1
+
+    refs = next(o for o in lf.observations if o["name"] == "evidence.refs")
+    refs_out = next(u["output"] for u in refs.get("updates") or [] if "output" in u)
+    for item in refs_out["refs"]:
+        assert "quote" not in item
+
+
+def test_retrieval_emits_embedding_observation(
+    client, alice_token, scripted, monkeypatch
+):
+    """每次向量检索附带 embedding 观测，且不上传向量本身。"""
+    created = _enable_langfuse(monkeypatch, _FakeLangfuse)
+
+    task = _run(client, alice_token, "观测-embedding")
+    assert task.status == "succeeded"
+
+    lf: _FakeLangfuse = created[0]
+    embeddings = [o for o in lf.observations if o.get("as_type") == "embedding"]
+    assert len(embeddings) >= 8
+    for rec in embeddings:
+        assert rec["name"] == "embedding.query"
+        assert rec["metadata"]["provider"]
+        output = next(u["output"] for u in rec.get("updates") or [] if "output" in u)
+        assert output["dimension"] > 0
+        assert "vector" not in output
+
+
+def test_token_budget_records_guardrail_event(
+    client, alice_token, scripted, monkeypatch
+):
+    """token 预算超限时记录 guardrail 事件，任务仍 failed。"""
+    created = _enable_langfuse(monkeypatch, _FakeLangfuse)
+    scripted.queue_stage_override(
+        "state", {"output": _eight(), "usage": {"total_tokens": 99_999_999}}
+    )
+
+    task = _run(client, alice_token, "观测-预算超限")
+    assert task.status == "failed"
+
+    lf: _FakeLangfuse = created[0]
+    events = [e for e in lf.events if e["name"] == "token_budget_exceeded"]
+    assert len(events) == 1
+    assert events[0]["metadata"]["token_total"] >= 99_999_999
+
+
+def test_turn_limit_records_guardrail_event(
+    client, alice_token, scripted, monkeypatch
+):
+    """单阶段轮次超限时记录 guardrail 事件，任务仍 failed。"""
+    created = _enable_langfuse(monkeypatch, _FakeLangfuse)
+    monkeypatch.setenv("AI_AGENT_MAX_TURNS", "1")
+    get_settings.cache_clear()
+
+    task = _run(client, alice_token, "观测-轮次超限")
+    assert task.status == "failed"
+
+    lf: _FakeLangfuse = created[0]
+    events = [e for e in lf.events if e["name"] == "turn_limit_exceeded"]
+    assert len(events) == 1
+    assert events[0]["metadata"]["stage"] == "state"
 
 
 def test_wall_rejection_and_retry_recorded_on_trace(

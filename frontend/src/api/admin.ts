@@ -28,6 +28,24 @@ export async function getAiConfig(): Promise<AdminAiConfig> {
   return data
 }
 
+export interface RuntimeAiSettingsPayload {
+  evidence_mode: AdminAiConfig['evidence_mode']
+  knowledge_top_k: number
+  knowledge_min_score: number
+}
+
+export async function updateRuntimeAiSettings(
+  payload: RuntimeAiSettingsPayload,
+): Promise<AdminAiConfig> {
+  const { data } = await http.put<AdminAiConfig>('/admin/ai-config/runtime', payload)
+  return data
+}
+
+export async function resetRuntimeAiSettings(): Promise<AdminAiConfig> {
+  const { data } = await http.post<AdminAiConfig>('/admin/ai-config/runtime/reset')
+  return data
+}
+
 // ---------------- Prompt 模板 ----------------
 
 export async function listPrompts(): Promise<AdminPromptSummary[]> {
